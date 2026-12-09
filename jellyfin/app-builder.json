@@ -1,0 +1,34 @@
+{
+  "package_name": "finch-jellyfin",
+  "version": "0.1.0",
+  "app_name": "Finch",
+  "bin_name": "finch",
+  "description": "Jellyfin client for videos and music on the Cardputer Zero. Not an official Jellyfin app.",
+  "store": {
+    "summary": "Watch videos and play music from your Jellyfin server, built to never crash.",
+    "description": "Finch is an unofficial Jellyfin client made for the 320x170 screen and the keyboard of the Cardputer Zero.\n\nSign in with Quick Connect or a password, or let Finch find the server on your network. Browse movies, shows, music, playlists and favorites, continue where you stopped, see what is next, and search everything. Videos play on the screen, with a choice of audio track and subtitles. Music keeps playing while you browse, with the album queued.\n\nFinch asks the server for a small stream, so playback stays smooth and light on the battery and Wi-Fi. It is built for stability: bad server answers, lost Wi-Fi and huge libraries are handled without crashing, and if something ever goes wrong a report is saved for a fix.\n\nTry it without a server: start with FINCH_DEMO=1 for a demo library. Jellyfin is a trademark of its owners; Finch is not made or endorsed by the Jellyfin project.",
+    "categories": ["Media"],
+    "screenshots": [
+      "screenshots/03-home.png",
+      "screenshots/04-movies.png",
+      "screenshots/05-detail.png",
+      "screenshots/06-player-video.png",
+      "screenshots/10-now-playing.png",
+      "screenshots/02-quickconnect.png"
+    ],
+    "icon": "assets/images/finch-256.png",
+    "license": "MIT",
+    "source_repo": "https://github.com/Moo93egy/cardputer-zero-apps",
+    "author": { "github": "Moo93egy", "display_name": "Osama" },
+    "share_code": "FNCH",
+    "permissions": {
+      "camera": false,
+      "microphone": false,
+      "imu": false,
+      "network": true,
+      "additional_hardware": false,
+      "background_service": false,
+      "external_display": false
+    }
+  }
+}

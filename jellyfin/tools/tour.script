@@ -1,0 +1,90 @@
+# Screenshot tour with the demo server (FINCH_DEMO=1). Run with tools/screenshots.sh.
+wait 400
+shot 01-login
+key enter
+wait 400
+idle
+shot 02-quickconnect
+wait 7000
+idle
+wait 500
+shot 03-home
+key down
+key down
+key enter
+idle
+wait 300
+shot 04-movies
+key down
+key down
+key enter
+idle
+wait 300
+shot 05-detail
+key enter
+idle
+wait 1500
+shot 06-player-video
+key esc
+wait 200
+key esc
+wait 200
+key esc
+wait 300
+key home
+key down
+key down
+key down
+key enter
+idle
+shot 07-shows
+key enter
+idle
+key enter
+idle
+wait 300
+shot 08-episodes
+key esc
+key esc
+key esc
+wait 300
+key home
+key down
+key down
+key down
+key down
+key enter
+idle
+wait 200
+key enter
+idle
+wait 200
+shot 09-tracks
+key down
+key enter
+idle
+wait 1200
+shot 10-now-playing
+key esc
+wait 200
+key esc
+wait 200
+key esc
+wait 1300
+shot 11-home-nowplaying
+key end
+key up
+key enter
+wait 200
+type dar
+wait 900
+idle
+wait 200
+shot 12-search
+key esc
+wait 200
+key end
+key enter
+wait 300
+shot 13-settings
+quit

@@ -1,0 +1,14 @@
+#!/bin/sh
+# Cross-builds the arm64 .deb for the Cardputer Zero. Usage: tools/build-deb.sh [sysroot-dir]
+# Writes dist/finch-jellyfin_<version>_arm64.deb
+set -eu
+cd "$(dirname "$0")/.."
+SYSROOT="${1:-$HOME/sysroot-arm64}"
+[ -d "$SYSROOT/usr/lib/aarch64-linux-gnu" ] || tools/make-sysroot.sh "$SYSROOT"
+cmake -S . -B build-arm64 -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/aarch64-cross.cmake -DFINCH_SYSROOT="$SYSROOT" \
+  -DUSE_DESKTOP=OFF -DFINCH_BUILD_TESTS=OFF -DCMAKE_BUILD_TYPE=Release
+cmake --build build-arm64
+mkdir -p dist
+(cd build-arm64 && cpack -G DEB -B "$PWD/../dist" >/dev/null)
+rm -rf dist/_CPack_Packages
+ls -l dist/*.deb

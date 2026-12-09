@@ -7,6 +7,7 @@ Each app builds an arm64 `.deb` and is published to the on-device Store with
 | Folder | App | What it does | Status |
 |---|---|---|---|
 | [`podshelf/`](podshelf/) | PodShelf | Podcasts and Audiobookshelf player | In development |
+| [`jellyfin/`](jellyfin/) | Finch | Jellyfin videos and music | In development |
 
 ## Conventions
 
