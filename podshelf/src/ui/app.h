@@ -1,0 +1,155 @@
+#pragma once
+
+#include <condition_variable>
+#include <deque>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "core/abs.h"
+#include "core/http.h"
+#include "core/models.h"
+#include "core/state.h"
+#include "lvgl.h"
+#include "platform/keys.h"
+#include "platform/platform.h"
+#include "player/player.h"
+
+namespace podshelf::app {
+
+struct Fonts {
+  const lv_font_t* small = nullptr;   // 12 px
+  const lv_font_t* normal = nullptr;  // 14 px
+  const lv_font_t* bold = nullptr;    // 14 px bold
+  const lv_font_t* title = nullptr;   // 18 px bold
+};
+
+class App;
+
+// One full screen. The App keeps a stack of them; only the top one is shown and gets keys.
+class Screen {
+ public:
+  explicit Screen(App& app) : app_(app), alive_(std::make_shared<bool>(true)) {}
+  virtual ~Screen();
+
+  // Creates the widgets inside `root` (320x170, already styled).
+  virtual void build(lv_obj_t* root) = 0;
+  // Returns true when the key was used. Esc that is not used goes back.
+  virtual bool key(const ui::KeyEvent& e) = 0;
+  // Every frame while on top.
+  virtual void tick() {}
+  // When the screen comes back on top after the one above it closed.
+  virtual void resumed() {}
+  // Screens with a text field get the letters F X Z C as text, not as arrows.
+  virtual bool takes_text() const { return false; }
+
+  lv_obj_t* root() const { return root_; }
+  void set_root(lv_obj_t* r) { root_ = r; }
+
+ protected:
+  // Runs `job` on the worker thread. The function it returns runs on the UI thread afterwards,
+  // but only if this screen still exists.
+  void async(std::function<std::function<void()>()> job);
+  // Audiobookshelf work with the saved account; the returned function runs only if this screen exists.
+  void abs(std::function<std::function<void()>(AbsClient&)> job);
+
+  App& app_;
+
+ private:
+  lv_obj_t* root_ = nullptr;
+  std::shared_ptr<bool> alive_;
+};
+
+// What is playing now.
+struct NowPlaying {
+  bool active = false;
+  PlayItem item;
+  std::vector<Chapter> chapters;
+  std::string abs_session;     // Audiobookshelf playback session id
+  double listened = 0;         // seconds listened since the last Audiobookshelf sync
+  double last_position = 0;
+  uint32_t last_save_ms = 0;
+  bool was_paused = false;
+};
+
+class App {
+ public:
+  App(platform::Platform& platform, State& state, Http& http, Player& player, bool demo);
+  ~App();
+
+  int run();
+  void quit() { quit_ = true; }
+
+  void push(std::unique_ptr<Screen> screen);
+  void pop();
+  void pop_to_root();
+
+  State& state() { return state_; }
+  Http& http() { return http_; }
+  Player& player() { return player_; }
+  const Fonts& fonts() const { return fonts_; }
+  bool demo() const { return demo_; }
+  void toast(const std::string& text, bool error = false);
+  void save_state();
+
+  // Work on the worker thread; the returned function runs on the UI thread.
+  void run_async(std::function<std::function<void()>()> job);
+
+  // Audiobookshelf work on the worker thread with a copy of the account. New tokens are saved.
+  // The job's returned function runs on the UI thread afterwards.
+  void abs_async(std::function<std::function<void()>(AbsClient&)> job, std::weak_ptr<bool> alive = {});
+
+  // Playback.
+  void play_podcast(const Podcast& podcast, const Episode& episode, double start = -1);
+  void play_abs(const std::string& item_id, const std::string& episode_id, const std::string& title,
+                const std::string& subtitle, double start = -1);
+  void resume_last();
+  void stop_playback();
+  const NowPlaying& now() const { return now_; }
+  void skip(double seconds);
+  void cycle_speed();
+  void change_volume(int delta);
+  // Sleep timer: minutes from now, 0 turns it off, -1 means at the end of the episode or chapter.
+  void cycle_sleep();
+  std::string sleep_label() const;
+  // Chapter at the current position, -1 when none.
+  int current_chapter() const;
+  void open_now_playing();
+
+ private:
+  void load_fonts();
+  void handle_key(ui::KeyEvent e);
+  void tick_playback();
+  void save_progress(bool force);
+  void finish_session(bool blocking);
+  void worker_loop();
+  void drain_ui_queue();
+
+  platform::Platform& platform_;
+  State& state_;
+  Http& http_;
+  Player& player_;
+  bool demo_;
+  bool quit_ = false;
+  Fonts fonts_;
+  std::vector<std::unique_ptr<Screen>> stack_;
+  lv_obj_t* toast_ = nullptr;
+  uint32_t toast_until_ = 0;
+
+  NowPlaying now_;
+  int sleep_minutes_ = 0;      // 0 off, -1 end of item/chapter
+  uint32_t sleep_deadline_ = 0;
+  int sleep_chapter_ = -1;
+
+  std::thread worker_;
+  std::mutex mu_;
+  std::condition_variable cv_;
+  std::deque<std::function<void()>> jobs_;
+  std::deque<std::function<void()>> ui_queue_;
+  bool stopping_ = false;
+};
+
+}  // namespace podshelf::app
