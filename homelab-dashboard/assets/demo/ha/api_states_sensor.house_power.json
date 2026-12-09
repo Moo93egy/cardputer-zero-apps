@@ -1,0 +1,8 @@
+{
+ "entity_id": "sensor.house_power",
+ "state": "1342.7",
+ "attributes": {
+  "friendly_name": "House power",
+  "unit_of_measurement": "W"
+ }
+}

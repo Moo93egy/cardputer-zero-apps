@@ -1,0 +1,85 @@
+{
+  "title": "Homelab",
+  "refresh_seconds": 5,
+  "widgets": [
+    {
+      "type": "pihole",
+      "name": "Pi-hole",
+      "url": "demo://pihole",
+      "password": "demo"
+    },
+    {
+      "type": "uptime_kuma",
+      "name": "Uptime Kuma",
+      "url": "demo://kuma",
+      "slug": "home"
+    },
+    {
+      "type": "proxmox",
+      "name": "Proxmox",
+      "url": "demo://pve",
+      "token_id": "root@pam!dash",
+      "token_secret": "x"
+    },
+    {
+      "type": "docker",
+      "name": "Docker (nas)",
+      "url": "demo://docker"
+    },
+    {
+      "type": "sonarr",
+      "name": "Sonarr",
+      "url": "demo://sonarr",
+      "api_key": "x"
+    },
+    {
+      "type": "radarr",
+      "name": "Radarr",
+      "url": "demo://radarr",
+      "api_key": "x"
+    },
+    {
+      "type": "qbittorrent",
+      "name": "qBittorrent",
+      "url": "demo://qbit",
+      "username": "admin",
+      "password": "x"
+    },
+    {
+      "type": "jellyseerr",
+      "name": "Jellyseerr",
+      "url": "demo://seerr",
+      "api_key": "x"
+    },
+    {
+      "type": "homeassistant",
+      "name": "Home Assistant",
+      "url": "demo://ha",
+      "token": "x",
+      "entities": [
+        "sensor.house_power",
+        "sensor.living_room_temperature",
+        "sensor.solar_power",
+        "lock.front_door"
+      ]
+    },
+    {
+      "type": "adguard",
+      "name": "AdGuard Home",
+      "url": "demo://adguard"
+    },
+    {
+      "type": "prowlarr",
+      "name": "Prowlarr",
+      "url": "demo://prowlarr",
+      "api_key": "x"
+    },
+    {
+      "type": "http",
+      "name": "Nextcloud",
+      "url": "demo://nextcloud/status.php",
+      "json_path": "versionstring",
+      "label": "version"
+    }
+  ]
+}

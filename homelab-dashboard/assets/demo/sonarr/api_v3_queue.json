@@ -1,0 +1,34 @@
+{
+ "page": 1,
+ "pageSize": 20,
+ "totalRecords": 3,
+ "records": [
+  {
+   "title": "Severance.S02E09.1080p.WEB.H264",
+   "status": "downloading",
+   "size": 3100000000.0,
+   "sizeleft": 900000000.0,
+   "timeleft": "00:07:12",
+   "trackedDownloadState": "downloading",
+   "trackedDownloadStatus": "ok"
+  },
+  {
+   "title": "The.Bear.S04E01.1080p.WEB",
+   "status": "downloading",
+   "size": 2200000000.0,
+   "sizeleft": 1800000000.0,
+   "timeleft": "00:19:40",
+   "trackedDownloadState": "downloading",
+   "trackedDownloadStatus": "ok"
+  },
+  {
+   "title": "Andor.S02E12.2160p.WEB",
+   "status": "queued",
+   "size": 8400000000.0,
+   "sizeleft": 8400000000.0,
+   "timeleft": "",
+   "trackedDownloadState": "downloading",
+   "trackedDownloadStatus": "ok"
+  }
+ ]
+}

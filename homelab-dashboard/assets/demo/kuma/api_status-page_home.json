@@ -1,0 +1,56 @@
+{
+ "config": {
+  "slug": "home",
+  "title": "Home"
+ },
+ "incident": null,
+ "publicGroupList": [
+  {
+   "id": 1,
+   "name": "Network",
+   "weight": 1,
+   "monitorList": [
+    {
+     "id": 1,
+     "name": "Router"
+    },
+    {
+     "id": 2,
+     "name": "Pi-hole DNS"
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "name": "Services",
+   "weight": 2,
+   "monitorList": [
+    {
+     "id": 3,
+     "name": "Jellyfin"
+    },
+    {
+     "id": 4,
+     "name": "Nextcloud"
+    },
+    {
+     "id": 5,
+     "name": "Home Assistant"
+    },
+    {
+     "id": 6,
+     "name": "Vaultwarden"
+    },
+    {
+     "id": 7,
+     "name": "Immich"
+    },
+    {
+     "id": 8,
+     "name": "Backup NAS"
+    }
+   ]
+  }
+ ],
+ "maintenanceList": []
+}

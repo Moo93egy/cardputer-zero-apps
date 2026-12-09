@@ -1,0 +1,33 @@
+{
+  "package_name": "labdash",
+  "version": "0.1.0",
+  "app_name": "LabDash",
+  "bin_name": "labdash",
+  "description": "Homelab dashboard for the Cardputer Zero: service status and stats at a glance.",
+  "store": {
+    "summary": "Your homelab at a glance: Pi-hole, Proxmox, Docker, Uptime Kuma, *arr and more.",
+    "description": "LabDash turns the Cardputer Zero into a pocket status board for your homelab.\n\nSix tiles per page (or a compact list) show each service with a green, yellow or red bar, its main number and a short line of detail. Open a tile for the full picture: every monitor, container, guest, download or sensor.\n\nSupported: Pi-hole (v6 and v5), AdGuard Home, Uptime Kuma status pages, Proxmox VE, Docker (Engine API or socket proxy), Sonarr, Radarr, Lidarr, Readarr, Prowlarr, qBittorrent, Jellyseerr/Overseerr, Home Assistant entities, and generic HTTP and TCP checks.\n\nA few actions are one key away: pause Pi-hole or AdGuard blocking for 5 minutes or an hour, and switch qBittorrent's alternative speed limits.\n\nSet it up with one JSON file (an annotated example is included). Press D on the first screen to try the demo with sample data. LabDash talks only to the servers you configure.",
+    "categories": ["System Tools", "Hardware & IoT"],
+    "screenshots": [
+      "screenshots/dashboard.png",
+      "screenshots/detail-uptime.png",
+      "screenshots/detail-docker.png",
+      "screenshots/list.png",
+      "screenshots/dashboard-page2.png",
+      "screenshots/detail-pihole.png"
+    ],
+    "icon": "assets/images/labdash-256.png",
+    "license": "MIT",
+    "author": { "github": "Moo93egy", "display_name": "Moo93egy" },
+    "share_code": "LDSH",
+    "permissions": {
+      "camera": false,
+      "microphone": false,
+      "imu": false,
+      "network": true,
+      "additional_hardware": false,
+      "background_service": false,
+      "external_display": false
+    }
+  }
+}

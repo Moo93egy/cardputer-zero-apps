@@ -1,0 +1,7 @@
+{
+ "entity_id": "lock.front_door",
+ "state": "locked",
+ "attributes": {
+  "friendly_name": "Front door"
+ }
+}

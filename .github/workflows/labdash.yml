@@ -1,0 +1,48 @@
+name: LabDash
+
+on:
+  push:
+    paths: ["homelab-dashboard/**", ".github/workflows/labdash.yml"]
+  pull_request:
+    paths: ["homelab-dashboard/**", ".github/workflows/labdash.yml"]
+  workflow_dispatch:
+
+defaults:
+  run:
+    working-directory: homelab-dashboard
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libsdl2-dev libfreetype-dev libcurl4-openssl-dev nlohmann-json3-dev
+      - name: Build the simulator and the tests
+        run: |
+          cmake -S . -B build/sim -G Ninja -DUSE_DESKTOP=ON
+          cmake --build build/sim
+      - name: Unit tests
+        run: ./build/sim/labdash_tests
+      - name: Screenshots of the demo
+        run: LABDASH_HEADLESS=1 ./build/sim/labdash --screenshots shots
+      - uses: actions/upload-artifact@v4
+        with:
+          name: labdash-screenshots
+          path: homelab-dashboard/shots/*.ppm
+
+  deb:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+      - name: Build the arm64 .deb (Debian 13)
+        run: tools/build-deb.sh dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: labdash-deb
+          path: homelab-dashboard/dist/labdash_*.deb
