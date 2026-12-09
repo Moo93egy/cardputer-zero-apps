@@ -82,7 +82,7 @@ PodShelf then shows up in the launcher. Settings and progress live in `~/.config
 
 1. Get `czdev`: `git clone https://github.com/CardputerZero/AppBuilder && cd AppBuilder && ./czdev login`
    (GitHub device sign-in as the account in `app-builder.json` → `store.author.github`).
-2. From this folder: `../AppBuilder/czdev publish --deb dist/podshelf_0.1.0_arm64.deb`
+2. From this folder: `../AppBuilder/czdev publish --deb dist/podshelf_0.1.1_arm64.deb`
    It uploads the .deb to a release in your fork of `CardputerZero/packages` and opens a PR with the
    listing from `app-builder.json` (summary, description, icon, 6 screenshots, share code `PDSH`).
 3. CI validates the package. The first release is reviewed by a maintainer, who may ask for a short
