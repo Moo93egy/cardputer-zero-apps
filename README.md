@@ -14,3 +14,9 @@ Each app builds an arm64 `.deb` and is published to the on-device Store with
   (store listing), `README.md`, and build scripts.
 - Apps follow the CardputerZero Template stack where it fits: C++17, LVGL 9.5, FreeType, SDL2 desktop simulator.
 - Store package names and share codes must be unique across the whole Store.
+
+## Testing before publishing
+
+[`test-env/`](test-env/) runs each app's arm64 `.deb` in an emulated Cardputer Zero
+(QEMU, 320×170 screen, keyboard) and checks it against the Store rules:
+`test-env/setup.sh` once, then `test-env/test-app.sh <app>`. CI does the same for every app.
