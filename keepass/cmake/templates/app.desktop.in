@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=@APP_DISPLAY_NAME@
+Comment=@APP_PACKAGE_DESCRIPTION@
+Exec=/usr/bin/keezero
+Icon=share/images/keezero.png
+Terminal=false
+Categories=Utility;Security;
+StartupNotify=false
