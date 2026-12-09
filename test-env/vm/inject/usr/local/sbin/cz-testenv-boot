@@ -19,6 +19,7 @@ systemctl start ssh.service 2>/dev/null || systemctl start sshd.service 2>/dev/n
 for v in /sys/class/vtconsole/vtcon*; do
   grep -qi "frame buffer" "$v/name" 2>/dev/null && echo 0 > "$v/bind"
 done
+[ -e /dev/fb_lcd ] || ln -sf fb0 /dev/fb_lcd
 [ -e /dev/fb0 ] && dd if=/dev/zero of=/dev/fb0 bs=4096 2>/dev/null
 [ -e /sys/class/graphics/fb0 ] && echo "[cz-testenv] fb0 $(cat /sys/class/graphics/fb0/name) $(cat /sys/class/graphics/fb0/virtual_size) bpp=$(cat /sys/class/graphics/fb0/bits_per_pixel)"
 for e in /sys/class/input/event*; do [ -e "$e" ] && echo "[cz-testenv] $(basename $e): $(cat $e/device/name)"; done

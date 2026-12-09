@@ -12,8 +12,8 @@ install the real arm64 `.deb`, launch it the way APPLaunch does, press keys, tak
 |---|---|
 | Raspberry Pi CM0, 4× Cortex-A53 | `-cpu cortex-a53 -smp 4` (catches binaries built for newer CPUs) |
 | CardputerZero OS (Debian 13 arm64) | the **official image's root filesystem**, or a Debian 13 stand-in |
-| 320×170 LCD at `/dev/fb0` | virtio-gpu fixed at 320×170, shows up as `/dev/fb0` (32 bpp) |
-| 46-key keyboard on `/dev/input/event*` | virtio keyboard, same Linux key codes |
+| 320×170 LCD at `/dev/fb_lcd` (`/dev/fb0` may be HDMI) | virtio-gpu fixed at 320×170: `/dev/fb0` (32 bpp), with `/dev/fb_lcd` linked to it |
+| 46-key keyboard (tca8418) on `/dev/input/event*` | virtio keyboard sending standard PC key codes; the device's Fn/sym-layer codes are not reproduced, so test those combos on hardware |
 | APPLaunch runs `Exec=` from `/usr/share/APPLaunch/applications/*.desktop` | `cz.py launch` reads the same entry and runs it from `/usr/share/APPLaunch` |
 | Audio | virtio sound, recorded to `.cache/run/audio.wav` |
 

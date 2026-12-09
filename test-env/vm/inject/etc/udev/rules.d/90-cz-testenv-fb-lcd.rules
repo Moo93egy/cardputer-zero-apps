@@ -1,0 +1,2 @@
+# QEMU test VM only: the device exposes its LCD as /dev/fb_lcd; here the 320x170 virtio-gpu is fb0.
+SUBSYSTEM=="graphics", KERNEL=="fb0", SYMLINK+="fb_lcd"
