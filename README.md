@@ -1,0 +1,16 @@
+# Cardputer Zero apps
+
+Unofficial apps for the [M5Stack Cardputer Zero](https://github.com/CardputerZero), one folder per app.
+Each app builds an arm64 `.deb` and is published to the on-device Store with
+[`czdev publish`](https://github.com/CardputerZero/AppBuilder).
+
+| Folder | App | What it does | Status |
+|---|---|---|---|
+| [`podshelf/`](podshelf/) | PodShelf | Podcasts and Audiobookshelf player | In development |
+
+## Conventions
+
+- Each app folder is self-contained: its own `CMakeLists.txt` (or other build), `app-builder.json`
+  (store listing), `README.md`, and build scripts.
+- Apps follow the CardputerZero Template stack where it fits: C++17, LVGL 9.5, FreeType, SDL2 desktop simulator.
+- Store package names and share codes must be unique across the whole Store.
