@@ -2,103 +2,190 @@
 #include <cstdio>
 #include <cstdlib>
 
+#include "core/rss.h"
 #include "core/text.h"
 #include "ui/screens.h"
 #include "ui/theme.h"
 
 namespace podshelf::app {
 
-// --- Home ---
+// --- Home (Listen tab) ---
+
+namespace {
+
+std::string abs_host(const AbsAccount& a) {
+  std::string host = a.server;
+  if (auto p = host.find("://"); p != std::string::npos) host = host.substr(p + 3);
+  return host;
+}
+
+}  // namespace
 
 void HomeScreen::build(lv_obj_t* root) {
-  header_ = std::make_unique<Header>(app_, root, "PodShelf");
+  header_ = Header::tabs(app_, root, kTabListen);
   list_ = std::make_unique<ListView>(app_, root, kHeaderH, kScreenH - kHeaderH - kFooterH);
-  make_footer(app_, root, "Enter Open   fn+Q Play/Pause   Esc Quit");
+  footer_ = make_footer(app_, root, "");
+  was_active_ = app_.now().active;
   refresh();
+  load_new();
+}
+
+// Reads the saved feeds of every subscription on the worker thread and keeps the newest
+// episodes of each show.
+void HomeScreen::load_new() {
+  const std::vector<Podcast> subs = app_.state().subscriptions();
+  const State* state = &app_.state();
+  async([this, subs, state]() -> std::function<void()> {
+    auto found = std::make_shared<std::vector<NewEpisode>>();
+    for (const Podcast& p : subs) {
+      std::string xml, error;
+      Feed feed;
+      if (!state->read_feed_cache(p.feed_url, xml) || !parse_feed(xml, p.feed_url, feed, error)) continue;
+      Podcast pod = p;
+      if (pod.title.empty()) pod.title = feed.podcast.title;
+      for (size_t i = 0; i < feed.episodes.size() && i < 6; ++i) {
+        found->push_back(NewEpisode{pod, feed.episodes[i]});
+      }
+    }
+    std::stable_sort(found->begin(), found->end(), [](const NewEpisode& a, const NewEpisode& b) {
+      return a.episode.published > b.episode.published;
+    });
+    return [this, found] {
+      new_ = *found;
+      loaded_ = true;
+      refresh();
+    };
+  });
 }
 
 void HomeScreen::refresh() {
   const State& st = app_.state();
+  const NowPlaying& now = app_.now();
   std::vector<Row> rows;
-  actions_.clear();
+  entries_.clear();
 
-  Row cont;
-  if (const auto& last = st.last_played()) {
-    cont.title = std::string(LV_SYMBOL_PLAY "  ") + last->title;
-    cont.subtitle = "Continue: " + last->subtitle;
-    if (last->source == PlayItem::Source::Podcast) {
-      const EpisodeProgress p = st.progress(last->id);
-      const double dur = p.duration > 0 ? p.duration : last->duration;
-      if (dur > 0) cont.progress = std::min(1.0, p.position / dur);
+  // Continue / Now playing.
+  const std::optional<PlayItem>& last = st.last_played();
+  if (now.active || last) {
+    const PlayItem& it = now.active ? now.item : *last;
+    const bool abs = it.source == PlayItem::Source::Abs;
+    Row r;
+    r.kicker = now.active ? (app_.player().status().paused ? "PAUSED" : "NOW PLAYING") : "CONTINUE LISTENING";
+    r.title = it.title;
+    r.tile = it.subtitle.empty() ? it.title : it.subtitle;
+    std::string sub = it.subtitle;
+    if (!abs) {
+      const EpisodeProgress p = st.progress(it.id);
+      const double dur = p.duration > 0 ? p.duration : it.duration;
+      if (dur > 0 && p.position > 0) {
+        r.progress = std::min(1.0, p.position / dur);
+        sub += "  ·  " + format_length(std::max(0.0, dur - p.position)) + " left";
+      }
     }
-  } else {
-    cont.title = LV_SYMBOL_PLAY "  Continue";
-    cont.subtitle = "Nothing played yet";
-  }
-  rows.push_back(cont);
-  actions_.push_back(Action::Continue);
-
-  if (app_.now().active) {
-    Row np;
-    np.title = LV_SYMBOL_VOLUME_MAX "  Now playing";
-    np.subtitle = app_.now().item.title;
-    rows.push_back(np);
-    actions_.push_back(Action::NowPlaying);
+    r.subtitle = sub.empty() ? " " : sub;
+    r.right = LV_SYMBOL_PLAY;
+    r.right_color = abs ? color::kAccent2 : color::kAccent;
+    rows.push_back(r);
+    entries_.push_back(Entry{Action::Continue});
   }
 
-  const size_t n = st.subscriptions().size();
-  rows.push_back(Row{LV_SYMBOL_LIST "  Podcasts",
-                     n == 0 ? "No subscriptions yet" : std::to_string(n) + (n == 1 ? " subscription" : " subscriptions")});
-  actions_.push_back(Action::Podcasts);
-  rows.push_back(Row{LV_SYMBOL_PLUS "  Find podcasts", "Search the directory or paste a feed address"});
-  actions_.push_back(Action::Search);
-
-  Row abs;
-  abs.title = LV_SYMBOL_DIRECTORY "  Audiobookshelf";
-  if (st.abs().signed_in()) {
-    std::string host = st.abs().server;
-    if (auto p = host.find("://"); p != std::string::npos) host = host.substr(p + 3);
-    abs.subtitle = (st.abs().username.empty() ? "Signed in" : st.abs().username) + " on " + host;
-  } else {
-    abs.subtitle = "Audiobooks and podcasts from your server";
+  // New episodes from subscriptions, skipping played ones and the one in Continue.
+  const std::string current = now.active ? now.item.id : (last ? last->id : "");
+  int shown = 0;
+  for (size_t i = 0; i < new_.size() && shown < 12; ++i) {
+    const Episode& ep = new_[i].episode;
+    const EpisodeProgress p = st.progress(ep.guid);
+    if (p.played || ep.guid == current) continue;
+    if (shown == 0) {
+      rows.push_back(section_row("NEW EPISODES"));
+      entries_.push_back(Entry{Action::Episode, -1});
+    }
+    Row r;
+    r.title = ep.title;
+    r.tile = new_[i].podcast.title;
+    std::string sub = new_[i].podcast.title;
+    const std::string date = format_date(ep.published);
+    if (!date.empty()) sub += "  ·  " + date;
+    const double dur = ep.duration > 0 ? ep.duration : p.duration;
+    if (p.position > 5 && dur > 0) {
+      r.progress = p.position / dur;
+      sub += "  ·  " + format_length(dur - p.position) + " left";
+    } else if (dur > 0) {
+      r.right = format_length(dur);
+    }
+    r.subtitle = sub;
+    rows.push_back(r);
+    entries_.push_back(Entry{Action::Episode, static_cast<int>(i)});
+    ++shown;
   }
+
+  // Ways to find more to listen to.
+  rows.push_back(section_row(st.subscriptions().empty() ? "GET STARTED" : "MORE"));
+  entries_.push_back(Entry{Action::Episode, -1});
+  Row find{"Find a podcast", "Search by name or paste a feed address"};
+  find.icon = LV_SYMBOL_PLUS;
+  rows.push_back(find);
+  entries_.push_back(Entry{Action::Search});
+  if (!st.subscriptions().empty()) {
+    const size_t n = st.subscriptions().size();
+    Row subs{"Your podcasts", std::to_string(n) + (n == 1 ? " show" : " shows")};
+    subs.icon = LV_SYMBOL_LIST;
+    rows.push_back(subs);
+    entries_.push_back(Entry{Action::Podcasts});
+  }
+  Row abs{"Audiobookshelf", st.abs().signed_in() ? "Your books on " + abs_host(st.abs())
+                                                  : "Connect your server for audiobooks"};
+  abs.icon = LV_SYMBOL_DIRECTORY;
   rows.push_back(abs);
-  actions_.push_back(Action::Abs);
-  rows.push_back(Row{LV_SYMBOL_SETTINGS "  Settings", ""});
-  actions_.push_back(Action::Settings);
+  entries_.push_back(Entry{Action::Abs});
 
   list_->set_rows(rows, list_->selected() < 0 ? 0 : list_->selected());
+  set_footer(app_, footer_, now.active ? "Enter Play|Tab More|Space Player|Z/C Tabs" : "Enter Play|Tab More|Z/C Tabs|Esc Quit");
 }
 
 void HomeScreen::tick() {
   header_->tick();
-  // Show or hide the Now playing row when playback starts or stops.
-  const bool has_np = std::find(actions_.begin(), actions_.end(), Action::NowPlaying) != actions_.end();
-  if (has_np != app_.now().active) refresh();
+  // Swap Continue and Now playing when playback starts or stops.
+  if (was_active_ != app_.now().active) {
+    was_active_ = app_.now().active;
+    refresh();
+    list_->select(0);  // Continue / Now playing
+  }
+}
+
+void HomeScreen::episode_menu(int index) {
+  if (index < 0 || index >= static_cast<int>(new_.size())) return;
+  open_episode_menu(app_, new_[index].podcast, new_[index].episode, true, [this] { refresh(); });
 }
 
 bool HomeScreen::key(const ui::KeyEvent& e) {
   if (list_->key(e)) return true;
-  if (e.key == ui::Key::Esc) {
-    app_.quit();
+  const int i = list_->selected();
+  if (i < 0 || i >= static_cast<int>(entries_.size())) return false;
+  const Entry en = entries_[i];
+  if (e.key == ui::Key::Tab || (e.key == ui::Key::Char && (e.ch == 'o' || e.ch == 'O'))) {
+    if (en.action == Action::Episode) {
+      episode_menu(en.episode);
+    } else if (en.action == Action::Continue && app_.now().active) {
+      app_.open_now_playing();
+    }
     return true;
   }
   if (e.key != ui::Key::Enter) return false;
-  const int i = list_->selected();
-  if (i < 0 || i >= static_cast<int>(actions_.size())) return true;
-  switch (actions_[i]) {
-    case Action::Continue: app_.resume_last(); break;
-    case Action::NowPlaying: app_.open_now_playing(); break;
-    case Action::Podcasts: app_.push(std::make_unique<SubscriptionsScreen>(app_)); break;
-    case Action::Search: app_.push(std::make_unique<SearchScreen>(app_)); break;
-    case Action::Abs:
-      if (app_.state().abs().signed_in()) {
-        app_.push(std::make_unique<AbsHomeScreen>(app_));
+  switch (en.action) {
+    case Action::Continue:
+      if (app_.now().active) {
+        app_.open_now_playing();
       } else {
-        app_.push(std::make_unique<AbsLoginScreen>(app_));
+        app_.resume_last();
       }
       break;
-    case Action::Settings: app_.push(std::make_unique<SettingsScreen>(app_)); break;
+    case Action::Episode:
+      if (en.episode >= 0) app_.play_podcast(new_[en.episode].podcast, new_[en.episode].episode);
+      break;
+    case Action::Podcasts: app_.open_tab(kTabPodcasts); break;
+    case Action::Search: app_.push(std::make_unique<SearchScreen>(app_)); break;
+    case Action::Abs: app_.open_tab(kTabBooks); break;
   }
   return true;
 }
@@ -106,27 +193,47 @@ bool HomeScreen::key(const ui::KeyEvent& e) {
 // --- Settings ---
 
 void SettingsScreen::build(lv_obj_t* root) {
-  header_ = std::make_unique<Header>(app_, root, "Settings");
+  header_ = Header::tabs(app_, root, kTabSettings);
   list_ = std::make_unique<ListView>(app_, root, kHeaderH, kScreenH - kHeaderH - kFooterH);
-  make_footer(app_, root, "Enter Change   Esc Back");
+  make_footer(app_, root, "Enter Change|Z/C Tabs|Esc Back");
   refresh();
+}
+
+namespace {
+enum class SettingRow { None, SkipBack, SkipForward, Speed, Volume, SignOut, SignIn, Keys, About };
 }
 
 void SettingsScreen::refresh() {
   const State& st = app_.state();
   char speed[16];
   std::snprintf(speed, sizeof speed, "%.2gx", st.settings().speed);
-  std::vector<Row> rows = {
-      {"Skip back", "", std::to_string(st.settings().skip_back) + " s", -1, false, color::kAccent},
-      {"Skip forward", "", std::to_string(st.settings().skip_forward) + " s", -1, false, color::kAccent},
-      {"Playback speed", "", speed, -1, false, color::kAccent},
-      {"Volume", "", std::to_string(st.settings().volume) + "%", -1, false, color::kAccent},
+  std::vector<Row> rows;
+  std::vector<SettingRow> what;
+  auto add = [&](Row r, SettingRow w) {
+    rows.push_back(std::move(r));
+    what.push_back(w);
   };
+  auto value = [](const std::string& title, const std::string& v) {
+    return Row{title, "", v + "  " LV_SYMBOL_RIGHT, -1, false, color::kAccent};
+  };
+  add(section_row("PLAYER"), SettingRow::None);
+  add(value("Skip back", std::to_string(st.settings().skip_back) + " s"), SettingRow::SkipBack);
+  add(value("Skip forward", std::to_string(st.settings().skip_forward) + " s"), SettingRow::SkipForward);
+  add(value("Playback speed", speed), SettingRow::Speed);
+  add(value("Volume", std::to_string(st.settings().volume) + "%"), SettingRow::Volume);
+  add(section_row("AUDIOBOOKSHELF"), SettingRow::None);
   if (st.abs().signed_in()) {
-    rows.push_back({"Sign out of Audiobookshelf", st.abs().server});
+    add(Row{"Sign out", st.abs().username.empty() ? st.abs().server : st.abs().username + " on " + st.abs().server},
+        SettingRow::SignOut);
+  } else {
+    add(Row{"Sign in", "Connect your own server"}, SettingRow::SignIn);
   }
-  rows.push_back({"About PodShelf", "Version " PODSHELF_VERSION_STRING ", MIT license"});
-  list_->set_rows(rows, list_->selected() < 0 ? 0 : list_->selected());
+  add(section_row("HELP"), SettingRow::None);
+  add(Row{"Keyboard shortcuts", ""}, SettingRow::Keys);
+  add(Row{"About PodShelf", "Version " PODSHELF_VERSION_STRING ", MIT license"}, SettingRow::About);
+  rows_what_.clear();
+  for (SettingRow w : what) rows_what_.push_back(static_cast<int>(w));
+  list_->set_rows(rows, list_->selected() < 0 ? 1 : list_->selected());
 }
 
 bool SettingsScreen::key(const ui::KeyEvent& e) {
@@ -140,31 +247,56 @@ bool SettingsScreen::key(const ui::KeyEvent& e) {
     return *steps.begin();
   };
   const int i = list_->selected();
-  const bool signed_in = app_.state().abs().signed_in();
-  if (i == 0) {
-    s.skip_back = cycle(s.skip_back, {5, 10, 15, 30, 60});
-  } else if (i == 1) {
-    s.skip_forward = cycle(s.skip_forward, {10, 15, 30, 45, 60, 90});
-  } else if (i == 2) {
-    app_.cycle_speed();
-  } else if (i == 3) {
-    s.volume = cycle(s.volume, {25, 50, 75, 100, 115, 130});
-    app_.player().set_volume(s.volume);
-  } else if (i == 4 && signed_in) {
-    app_.abs_async([](AbsClient& c) -> std::function<void()> {
-      c.logout();
-      return nullptr;
-    });
-    app_.state().abs() = AbsAccount{};
-    app_.toast("Signed out of Audiobookshelf");
-  } else {
-    app_.push(std::make_unique<InfoScreen>(
-        app_, "About PodShelf",
-        "PodShelf " PODSHELF_VERSION_STRING "\n\nPodcasts and Audiobookshelf for the Cardputer Zero.\n\n"
-        "Podcast search uses the public Apple Podcasts directory. Audiobookshelf needs your own server; "
-        "PodShelf talks only to the address you enter.\n\n"
-        "Keys: fn+Q play/pause, fn+W back, fn+E forward, fn+S/fn+D volume. F X Z C move in lists.\n\n"
-        "Not affiliated with Apple or the Audiobookshelf project. MIT license."));
+  if (i < 0 || i >= static_cast<int>(rows_what_.size())) return true;
+  switch (static_cast<SettingRow>(rows_what_[i])) {
+    case SettingRow::None: return true;
+    case SettingRow::SkipBack: s.skip_back = cycle(s.skip_back, {5, 10, 15, 30, 60}); break;
+    case SettingRow::SkipForward: s.skip_forward = cycle(s.skip_forward, {10, 15, 30, 45, 60, 90}); break;
+    case SettingRow::Speed: app_.cycle_speed(); break;
+    case SettingRow::Volume:
+      s.volume = cycle(s.volume, {25, 50, 75, 100, 115, 130});
+      app_.player().set_volume(s.volume);
+      break;
+    case SettingRow::SignOut:
+      app_.abs_async([](AbsClient& c) -> std::function<void()> {
+        c.logout();
+        return nullptr;
+      });
+      app_.state().abs() = AbsAccount{};
+      app_.toast("Signed out of Audiobookshelf");
+      break;
+    case SettingRow::SignIn:
+      app_.push(std::make_unique<AbsLoginScreen>(app_));
+      return true;
+    case SettingRow::Keys:
+      app_.push(std::make_unique<InfoScreen>(
+          app_, "Keyboard shortcuts",
+          "EVERYWHERE\n"
+          "Z / C  switch tabs (Listen, Podcasts, Books, Settings)\n"
+          "F / X  move up / down in lists\n"
+          "Enter  open or play\n"
+          "Tab  more actions for the selected row\n"
+          "Space  open the player while something plays\n"
+          "Esc  back\n"
+          "fn+Q  play / pause    fn+W / fn+E  skip\n"
+          "fn+S / fn+D  volume\n\n"
+          "EPISODES\n"
+          "M  mark played    I  show notes    S  subscribe\n\n"
+          "PLAYER\n"
+          "Space / Enter  play / pause\n"
+          "Z / C  skip back / forward\n"
+          "F / X  volume up / down\n"
+          "B / N  previous / next chapter    K  chapter list\n"
+          "P  speed    T  sleep timer    O  stop"));
+      return true;
+    case SettingRow::About:
+      app_.push(std::make_unique<InfoScreen>(
+          app_, "About PodShelf",
+          "PodShelf " PODSHELF_VERSION_STRING "\n\nPodcasts and Audiobookshelf for the Cardputer Zero.\n\n"
+          "Podcast search uses the public Apple Podcasts directory. Audiobookshelf needs your own server; "
+          "PodShelf talks only to the address you enter.\n\n"
+          "Not affiliated with Apple or the Audiobookshelf project. MIT license."));
+      return true;
   }
   app_.save_state();
   refresh();
@@ -185,7 +317,7 @@ void InfoScreen::build(lv_obj_t* root) {
   lv_obj_t* l = make_label(box_, app_.fonts().normal, color::kText, text_.empty() ? "No description." : text_);
   lv_obj_set_width(l, kScreenW - 20);
   lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_WRAP);
-  make_footer(app_, root, on_enter_ ? "Enter Play   Up/Down Scroll   Esc Back" : "Up/Down Scroll   Esc Back");
+  make_footer(app_, root, on_enter_ ? "Enter Play|F/X Scroll|Esc Back" : "F/X Scroll|Esc Back");
 }
 
 bool InfoScreen::key(const ui::KeyEvent& e) {

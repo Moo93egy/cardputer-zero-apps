@@ -9,24 +9,84 @@
 
 namespace podshelf::app {
 
-// --- Subscriptions ---
+// --- Episode menu ---
+
+void open_episode_notes(App& app, const Podcast& podcast, const Episode& ep) {
+  std::string text = ep.title + "\n" + format_date(ep.published);
+  if (ep.duration > 0) text += "  ·  " + format_length(ep.duration);
+  text += "\n\n" + ep.description;
+  App* a = &app;
+  app.push(std::make_unique<InfoScreen>(app, podcast.title, text, [a, podcast, ep] { a->play_podcast(podcast, ep); }));
+}
+
+void open_episode_menu(App& app, const Podcast& podcast, const Episode& ep, bool show_podcast,
+                       std::function<void()> changed) {
+  App* a = &app;
+  const EpisodeProgress p = app.state().progress(ep.guid);
+  std::vector<MenuAction> actions;
+  if (p.position > 5 && !p.played) {
+    actions.push_back({"Resume at " + format_clock(p.position), 0, [a, podcast, ep] { a->play_podcast(podcast, ep); }});
+    actions.push_back({"Play from the start", 'r', [a, podcast, ep] { a->play_podcast(podcast, ep, 0); }});
+  } else {
+    actions.push_back({"Play", 0, [a, podcast, ep, played = p.played] { a->play_podcast(podcast, ep, played ? 0 : -1); }});
+  }
+  actions.push_back({p.played ? "Mark as not played" : "Mark as played", 'm', [a, ep, p, changed] {
+                       a->state().set_played(ep.guid, !p.played);
+                       a->save_state();
+                       a->toast(p.played ? "Marked as not played" : "Marked as played");
+                       if (changed) changed();
+                     }});
+  actions.push_back({"Show notes", 'i', [a, podcast, ep] { open_episode_notes(*a, podcast, ep); }});
+  if (show_podcast) {
+    actions.push_back({"Go to " + podcast.title, 'g', [a, podcast] { a->push(std::make_unique<PodcastScreen>(*a, podcast)); }});
+  }
+  app.push(std::make_unique<MenuScreen>(app, ep.title, std::move(actions)));
+}
+
+// --- Subscriptions (Podcasts tab) ---
+
+namespace {
+constexpr int kFirstSub = 2;  // rows: Find, heading, then the shows
+}
 
 void SubscriptionsScreen::build(lv_obj_t* root) {
-  header_ = std::make_unique<Header>(app_, root, "Podcasts");
+  header_ = Header::tabs(app_, root, kTabPodcasts);
   list_ = std::make_unique<ListView>(app_, root, kHeaderH, kScreenH - kHeaderH - kFooterH);
-  make_footer(app_, root, "Enter Open   Tab Find   D Remove   Esc Back");
+  make_footer(app_, root, "Enter Open|Tab More|D Remove|Z/C Tabs");
   refresh();
 }
 
 void SubscriptionsScreen::refresh() {
   const auto& subs = app_.state().subscriptions();
-  if (subs.empty()) {
-    list_->set_message("No podcasts yet.\nPress Tab to find some.");
-    return;
-  }
   std::vector<Row> rows;
-  for (const auto& p : subs) rows.push_back(Row{p.title.empty() ? p.feed_url : p.title, p.author});
-  list_->set_rows(rows, std::max(0, list_->selected()));
+  Row find{"Find a podcast", "Search by name or paste a feed address"};
+  find.icon = LV_SYMBOL_PLUS;
+  rows.push_back(find);
+  rows.push_back(section_row(subs.empty() ? "NO SHOWS YET: FIND ONE ABOVE" : "YOUR SHOWS"));
+  for (const auto& p : subs) {
+    Row r{p.title.empty() ? p.feed_url : p.title, p.author.empty() ? " " : p.author};
+    r.tile = r.title;
+    r.right = LV_SYMBOL_RIGHT;
+    rows.push_back(r);
+  }
+  const int keep = list_->selected() < 0 ? (subs.empty() ? 0 : kFirstSub) : list_->selected();
+  list_->set_rows(rows, keep);
+}
+
+int SubscriptionsScreen::sub_index() const {
+  const int i = list_->selected() - kFirstSub;
+  return i >= 0 && i < static_cast<int>(app_.state().subscriptions().size()) ? i : -1;
+}
+
+void SubscriptionsScreen::remove(int i) {
+  const auto& subs = app_.state().subscriptions();
+  if (i < 0 || i >= static_cast<int>(subs.size())) return;
+  const std::string title = subs[i].title;
+  app_.state().unsubscribe(subs[i].feed_url);
+  app_.save_state();
+  confirm_delete_ = -1;
+  app_.toast("Removed " + title);
+  refresh();
 }
 
 bool SubscriptionsScreen::key(const ui::KeyEvent& e) {
@@ -35,15 +95,25 @@ bool SubscriptionsScreen::key(const ui::KeyEvent& e) {
     if (list_->selected() != before) confirm_delete_ = -1;
     return true;
   }
-  if (e.key == ui::Key::Tab) {
-    app_.push(std::make_unique<SearchScreen>(app_));
+  const int i = sub_index();
+  const auto& subs = app_.state().subscriptions();
+  if (e.key == ui::Key::Enter) {
+    if (i >= 0) {
+      app_.push(std::make_unique<PodcastScreen>(app_, subs[i]));
+    } else {
+      app_.push(std::make_unique<SearchScreen>(app_));
+    }
     return true;
   }
-  const int i = list_->selected();
-  const auto& subs = app_.state().subscriptions();
-  if (i < 0 || i >= static_cast<int>(subs.size())) return false;
-  if (e.key == ui::Key::Enter) {
-    app_.push(std::make_unique<PodcastScreen>(app_, subs[i]));
+  if (i < 0) return false;
+  if (e.key == ui::Key::Tab) {
+    const Podcast pod = subs[i];
+    App* a = &app_;
+    std::vector<MenuAction> actions = {
+        {"Open episodes", 0, [a, pod] { a->push(std::make_unique<PodcastScreen>(*a, pod)); }},
+        {"Unsubscribe", 'd', [this, i] { remove(i); }},
+    };
+    app_.push(std::make_unique<MenuScreen>(app_, pod.title, std::move(actions)));
     return true;
   }
   if (e.key == ui::Key::Char && (e.ch == 'd' || e.ch == 'D')) {
@@ -52,12 +122,7 @@ bool SubscriptionsScreen::key(const ui::KeyEvent& e) {
       app_.toast("Press D again to remove " + subs[i].title);
       return true;
     }
-    const std::string title = subs[i].title;
-    app_.state().unsubscribe(subs[i].feed_url);
-    app_.save_state();
-    confirm_delete_ = -1;
-    app_.toast("Removed " + title);
-    refresh();
+    remove(i);
     return true;
   }
   return false;
@@ -66,18 +131,38 @@ bool SubscriptionsScreen::key(const ui::KeyEvent& e) {
 // --- Search ---
 
 void SearchScreen::build(lv_obj_t* root) {
-  header_ = std::make_unique<Header>(app_, root, "Find podcasts");
+  header_ = std::make_unique<Header>(app_, root, "Find a podcast");
   field_ = std::make_unique<TextField>(app_, root, 6, kHeaderH + 4, kScreenW - 12, "Name, topic or feed address");
-  field_->set_focus(true);
   const int top = kHeaderH + 30;
   list_ = std::make_unique<ListView>(app_, root, top, kScreenH - top - kFooterH);
-  list_->set_message("Type a name and press Enter.");
-  make_footer(app_, root, "Enter Search or Open   Up Edit search   Esc Back");
+  list_->set_message("Type a name or topic, then press Enter.\nA feed address (https://...) opens directly.");
+  footer_ = make_footer(app_, root, "");
+  focus_field(true);
+}
+
+void SearchScreen::focus_field(bool on) {
+  field_->set_focus(on);
+  set_footer(app_, footer_, on ? "Enter Search|Esc Back" : "Enter Open|S Subscribe|Tab Edit|Esc Back");
+  if (on && list_->size() > 0) set_footer(app_, footer_, "Enter Search|" LV_SYMBOL_DOWN " Results|Esc Back");
 }
 
 void SearchScreen::tick() {
   header_->tick();
   field_->tick();
+}
+
+void SearchScreen::show_results() {
+  std::vector<Row> rows;
+  for (const auto& p : results_) {
+    Row r{p.title, p.author.empty() ? p.genre : p.author};
+    r.tile = p.title;
+    if (app_.state().is_subscribed(p.feed_url)) {
+      r.right = LV_SYMBOL_OK;
+      r.right_color = color::kOk;
+    }
+    rows.push_back(r);
+  }
+  list_->set_rows(rows, std::max(0, list_->selected()));
 }
 
 void SearchScreen::run_search() {
@@ -105,20 +190,12 @@ void SearchScreen::run_search() {
       }
       results_ = *results;
       if (results_.empty()) {
-        list_->set_message("Nothing found.");
+        list_->set_message("Nothing found. Try another word.");
         return;
       }
-      std::vector<Row> rows;
-      for (const auto& p : results_) {
-        Row r{p.title, p.author.empty() ? p.genre : p.author};
-        if (app_.state().is_subscribed(p.feed_url)) {
-          r.right = LV_SYMBOL_OK;
-          r.right_color = color::kOk;
-        }
-        rows.push_back(r);
-      }
-      list_->set_rows(rows);
-      field_->set_focus(false);
+      show_results();
+      list_->select(0);
+      focus_field(false);
     };
   });
 }
@@ -130,7 +207,7 @@ bool SearchScreen::key(const ui::KeyEvent& e) {
       return true;
     }
     if (e.key == ui::Key::Down && list_->size() > 0) {
-      field_->set_focus(false);
+      focus_field(false);
       return true;
     }
     if (field_->key(e)) return true;
@@ -138,24 +215,36 @@ bool SearchScreen::key(const ui::KeyEvent& e) {
     return false;
   }
   if (e.key == ui::Key::Up && list_->selected() == 0) {
-    field_->set_focus(true);
+    focus_field(true);
     return true;
   }
   if (list_->key(e)) return true;
   if (e.key == ui::Key::Tab || e.key == ui::Key::Backspace) {
-    field_->set_focus(true);
+    focus_field(true);
+    return true;
+  }
+  const int i = list_->selected();
+  const bool on_result = i >= 0 && i < static_cast<int>(results_.size());
+  if (e.key == ui::Key::Char && (e.ch == 's' || e.ch == 'S') && on_result) {
+    const Podcast& p = results_[i];
+    if (app_.state().is_subscribed(p.feed_url)) {
+      app_.state().unsubscribe(p.feed_url);
+      app_.toast("Unsubscribed");
+    } else {
+      app_.state().subscribe(p);
+      app_.toast("Subscribed to " + p.title);
+    }
+    app_.save_state();
+    show_results();
     return true;
   }
   if (e.key == ui::Key::Char) {  // typing starts a new search
-    field_->set_focus(true);
+    focus_field(true);
     field_->key(e);
     return true;
   }
   if (e.key == ui::Key::Enter) {
-    const int i = list_->selected();
-    if (i >= 0 && i < static_cast<int>(results_.size())) {
-      app_.push(std::make_unique<PodcastScreen>(app_, results_[i]));
-    }
+    if (on_result) app_.push(std::make_unique<PodcastScreen>(app_, results_[i]));
     return true;
   }
   return false;
@@ -165,7 +254,21 @@ bool SearchScreen::key(const ui::KeyEvent& e) {
 
 void PodcastScreen::build(lv_obj_t* root) {
   header_ = std::make_unique<Header>(app_, root, podcast_.title.empty() ? "Podcast" : podcast_.title);
-  list_ = std::make_unique<ListView>(app_, root, kHeaderH, kScreenH - kHeaderH - kFooterH);
+  // A strip under the header: who makes the show, and whether you follow it.
+  constexpr int kStripH = 20;
+  author_ = make_label(root, app_.fonts().small, color::kDim, podcast_.author);
+  lv_obj_set_width(author_, 180);
+  lv_label_set_long_mode(author_, LV_LABEL_LONG_MODE_DOTS);
+  lv_obj_set_pos(author_, 10, kHeaderH + 4);
+  pill_ = lv_obj_create(root);
+  make_plain(pill_);
+  lv_obj_set_size(pill_, LV_SIZE_CONTENT, 16);
+  lv_obj_set_style_pad_hor(pill_, 6, 0);
+  lv_obj_set_style_radius(pill_, 8, 0);
+  lv_obj_set_style_bg_opa(pill_, LV_OPA_COVER, 0);
+  make_label(pill_, app_.fonts().small_bold, color::kBg, "");
+  lv_obj_align(pill_, LV_ALIGN_TOP_RIGHT, -6, kHeaderH + 2);
+  list_ = std::make_unique<ListView>(app_, root, kHeaderH + kStripH, kScreenH - kHeaderH - kStripH - kFooterH);
   footer_ = make_footer(app_, root, "");
   list_->set_message("Loading episodes...");
   std::string cached;
@@ -203,6 +306,7 @@ void PodcastScreen::apply(const std::string& xml, bool from_network) {
     if (!feed_.podcast.author.empty()) podcast_.author = feed_.podcast.author;
     if (!feed_.podcast.artwork_url.empty()) podcast_.artwork_url = feed_.podcast.artwork_url;
     header_->set_title(podcast_.title);
+    lv_label_set_text(author_, podcast_.author.c_str());
   }
   if (from_network) {
     app_.state().write_feed_cache(podcast_.feed_url, xml);
@@ -216,8 +320,13 @@ void PodcastScreen::apply(const std::string& xml, bool from_network) {
 
 void PodcastScreen::show() {
   const bool subscribed = app_.state().is_subscribed(podcast_.feed_url);
-  lv_label_set_text(footer_, subscribed ? "Enter Play   M Played   I Notes   S Unsubscribe"
-                                        : "Enter Play   I Notes   S Subscribe   Esc Back");
+  lv_obj_t* pill_label = lv_obj_get_child(pill_, 0);
+  lv_label_set_text(pill_label, subscribed ? LV_SYMBOL_OK " Subscribed" : LV_SYMBOL_PLUS " Subscribe  (S)");
+  lv_obj_center(pill_label);
+  lv_obj_set_style_bg_color(pill_, rgb(subscribed ? color::kSelected : color::kAccent), 0);
+  lv_obj_set_style_text_color(pill_label, rgb(subscribed ? color::kOk : color::kBg), 0);
+  set_footer(app_, footer_, subscribed ? "Enter Play|Tab More|M Played|S Unsubscribe"
+                                       : "Enter Play|Tab More|S Subscribe|Esc Back");
   if (!have_feed_) return;
   if (feed_.episodes.empty()) {
     list_->set_message("This feed has no episodes.");
@@ -283,14 +392,11 @@ bool PodcastScreen::key(const ui::KeyEvent& e) {
     return true;
   }
   if (e.key == ui::Key::Char && (e.ch == 'i' || e.ch == 'I')) {
-    std::string text = ep.title + "\n" + format_date(ep.published);
-    if (ep.duration > 0) text += "  ·  " + format_length(ep.duration);
-    text += "\n\n" + ep.description;
-    const Podcast pod = podcast_;
-    const Episode episode = ep;
-    App* app = &app_;
-    app_.push(std::make_unique<InfoScreen>(app_, podcast_.title, text,
-                                           [app, pod, episode] { app->play_podcast(pod, episode); }));
+    open_episode_notes(app_, podcast_, ep);
+    return true;
+  }
+  if (e.key == ui::Key::Tab) {
+    open_episode_menu(app_, podcast_, ep, false, [this] { show(); });
     return true;
   }
   return false;

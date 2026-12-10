@@ -12,6 +12,7 @@ namespace {
 Row item_row(const AbsItem& it) {
   Row r;
   r.title = it.title.empty() ? "Untitled" : it.title;
+  r.tile = r.title;
   std::string sub = it.author;
   if (it.media_type == "podcast") {
     if (it.num_episodes > 0) sub += (sub.empty() ? "" : "  ·  ") + std::to_string(it.num_episodes) + " episodes";
@@ -50,7 +51,7 @@ void AbsLoginScreen::build(lv_obj_t* root) {
   lv_obj_set_width(status_, kScreenW - 16);
   lv_label_set_long_mode(status_, LV_LABEL_LONG_MODE_WRAP);
   lv_obj_set_pos(status_, 8, kHeaderH + 96);
-  make_footer(app_, root, "Tab Next field   Enter Sign in   Esc Back");
+  make_footer(app_, root, "Tab Next field|Enter Sign in|Esc Back");
   focus(acct.server.empty() ? 0 : (acct.username.empty() ? 1 : 2));
 }
 
@@ -97,9 +98,7 @@ void AbsLoginScreen::submit() {
       app_.state().abs() = client->account();
       app_.save_state();
       app_.toast("Signed in");
-      App& app = app_;
-      app.pop();  // this screen is gone after this line
-      app.push(std::make_unique<AbsHomeScreen>(app));
+      app_.pop();  // back to the Books tab, which loads the libraries; this screen is gone now
     };
   });
 }
@@ -125,17 +124,27 @@ bool AbsLoginScreen::key(const ui::KeyEvent& e) {
   return e.key == ui::Key::Backspace;  // Backspace in an empty field does not leave the screen
 }
 
-// --- Audiobookshelf home ---
+// --- Audiobookshelf home (Books tab) ---
 
 void AbsHomeScreen::build(lv_obj_t* root) {
-  header_ = std::make_unique<Header>(app_, root, "Audiobookshelf", color::kAccent2);
+  header_ = Header::tabs(app_, root, kTabBooks);
   list_ = std::make_unique<ListView>(app_, root, kHeaderH, kScreenH - kHeaderH - kFooterH, color::kAccent2);
-  make_footer(app_, root, "Enter Open   Esc Back");
-  list_->set_message("Loading...");
+  footer_ = make_footer(app_, root, "");
   load();
 }
 
 void AbsHomeScreen::load() {
+  entries_.clear();
+  if (!app_.state().abs().signed_in()) {
+    Row r{"Connect Audiobookshelf", "Sign in to your own server"};
+    r.icon = LV_SYMBOL_DIRECTORY;
+    list_->set_rows({section_row("YOUR AUDIOBOOKS"), r}, 1);
+    entries_ = {Entry{Entry::Kind::None, {}, {}}, Entry{Entry::Kind::SignIn, {}, {}}};
+    set_footer(app_, footer_, "Enter Sign in|Z/C Tabs|Esc Back");
+    return;
+  }
+  set_footer(app_, footer_, "Enter Open|Z/C Tabs|Esc Back");
+  if (list_->size() == 0) list_->set_message("Loading your libraries...");
   struct Result {
     bool ok = false;
     std::string error;
@@ -152,25 +161,33 @@ void AbsHomeScreen::load() {
     }
     return [this, r] {
       if (!r->ok) {
-        list_->set_message(r->error + "\n\nCheck the server, or sign out from Settings.");
+        list_->set_message(r->error + "\n\nCheck the server, or sign out in Settings.");
         return;
       }
       entries_.clear();
       std::vector<Row> rows;
+      auto add = [&](Row row, Entry e) {
+        rows.push_back(std::move(row));
+        entries_.push_back(std::move(e));
+      };
       for (const auto& it : r->progress) {
-        if (rows.size() >= 5) break;
-        Row row = item_row(it);
-        row.title = std::string(LV_SYMBOL_PLAY "  ") + row.title;
-        rows.push_back(row);
-        entries_.push_back(Entry{Entry::Kind::Item, it, {}});
+        if (rows.size() >= 6) break;
+        if (rows.empty()) add(section_row("CONTINUE"), Entry{Entry::Kind::None, {}, {}});
+        add(item_row(it), Entry{Entry::Kind::Item, it, {}});
       }
+      add(section_row("LIBRARIES"), Entry{Entry::Kind::None, {}, {}});
       for (const auto& lib : r->libraries) {
-        rows.push_back(Row{std::string(lib.media_type == "podcast" ? LV_SYMBOL_VOLUME_MAX : LV_SYMBOL_DIRECTORY) + "  " + lib.name,
-                           lib.media_type == "podcast" ? "Podcast library" : "Audiobook library"});
-        entries_.push_back(Entry{Entry::Kind::Library, {}, lib});
+        Row row{lib.name, lib.media_type == "podcast" ? "Podcast library" : "Audiobook library"};
+        row.icon = lib.media_type == "podcast" ? LV_SYMBOL_AUDIO : LV_SYMBOL_DIRECTORY;
+        row.right = LV_SYMBOL_RIGHT;
+        add(row, Entry{Entry::Kind::Library, {}, lib});
       }
-      rows.push_back(Row{LV_SYMBOL_CLOSE "  Sign out", app_.state().abs().server});
-      entries_.push_back(Entry{Entry::Kind::SignOut, {}, {}});
+      std::string host = app_.state().abs().server;
+      if (auto p = host.find("://"); p != std::string::npos) host = host.substr(p + 3);
+      add(section_row("ACCOUNT"), Entry{Entry::Kind::None, {}, {}});
+      Row out{"Sign out", host};
+      out.icon = LV_SYMBOL_CLOSE;
+      add(out, Entry{Entry::Kind::SignOut, {}, {}});
       list_->set_rows(rows, std::max(0, list_->selected()));
     };
   });
@@ -183,13 +200,11 @@ bool AbsHomeScreen::key(const ui::KeyEvent& e) {
   if (i < 0 || i >= static_cast<int>(entries_.size())) return true;
   const Entry& en = entries_[i];
   switch (en.kind) {
-    case Entry::Kind::Item:
-      app_.push(std::make_unique<AbsItemScreen>(app_, en.item));
-      break;
-    case Entry::Kind::Library:
-      app_.push(std::make_unique<AbsLibraryScreen>(app_, en.library));
-      break;
-    case Entry::Kind::SignOut: {
+    case Entry::Kind::None: break;
+    case Entry::Kind::SignIn: app_.push(std::make_unique<AbsLoginScreen>(app_)); break;
+    case Entry::Kind::Item: app_.push(std::make_unique<AbsItemScreen>(app_, en.item)); break;
+    case Entry::Kind::Library: app_.push(std::make_unique<AbsLibraryScreen>(app_, en.library)); break;
+    case Entry::Kind::SignOut:
       app_.abs_async([](AbsClient& c) -> std::function<void()> {
         c.logout();
         return nullptr;
@@ -197,10 +212,9 @@ bool AbsHomeScreen::key(const ui::KeyEvent& e) {
       app_.state().abs() = AbsAccount{};
       app_.save_state();
       app_.toast("Signed out");
-      App& app = app_;
-      app.pop();
+      list_->set_rows({});
+      load();
       break;
-    }
   }
   return true;
 }
@@ -216,7 +230,7 @@ void AbsLibraryScreen::build(lv_obj_t* root) {
   field_ = std::make_unique<TextField>(app_, root, 6, kHeaderH + 4, kScreenW - 12, "Search this library");
   const int top = kHeaderH + 30;
   list_ = std::make_unique<ListView>(app_, root, top, kScreenH - top - kFooterH, color::kAccent2);
-  make_footer(app_, root, "Enter Open   Tab Search   Esc Back");
+  make_footer(app_, root, "Enter Open|Tab Search|Esc Back");
   list_->set_message("Loading...");
   load_page();
 }
@@ -329,7 +343,7 @@ bool AbsLibraryScreen::key(const ui::KeyEvent& e) {
 void AbsItemScreen::build(lv_obj_t* root) {
   header_ = std::make_unique<Header>(app_, root, item_.title, color::kAccent2);
   list_ = std::make_unique<ListView>(app_, root, kHeaderH, kScreenH - kHeaderH - kFooterH, color::kAccent2);
-  make_footer(app_, root, "Enter Play   Esc Back");
+  make_footer(app_, root, "Enter Play|Esc Back");
   list_->set_message("Loading...");
   load();
 }
@@ -384,25 +398,32 @@ void AbsItemScreen::show() {
     }
   } else {
     const AbsProgress& p = item_.progress;
+    auto add = [&](Row r, Entry e) {
+      rows.push_back(std::move(r));
+      entries_.push_back(std::move(e));
+    };
     if (p.current_time > 5 && !p.finished) {
-      Row r{std::string(LV_SYMBOL_PLAY "  Resume at ") + format_clock(p.current_time),
-            format_length(item_.duration - p.current_time) + " left"};
+      Row r{"Resume at " + format_clock(p.current_time), format_length(item_.duration - p.current_time) + " left"};
+      r.icon = LV_SYMBOL_PLAY;
       if (item_.duration > 0) r.progress = p.current_time / item_.duration;
-      rows.push_back(r);
-      entries_.push_back(Entry{Entry::Kind::Resume, -1, "", ""});
-      rows.push_back(Row{LV_SYMBOL_REFRESH "  Play from the start", ""});
-      entries_.push_back(Entry{Entry::Kind::Start, 0, "", ""});
+      add(r, Entry{Entry::Kind::Resume, -1, "", ""});
+      Row start{"Play from the start", ""};
+      start.icon = LV_SYMBOL_REFRESH;
+      add(start, Entry{Entry::Kind::Start, 0, "", ""});
     } else {
-      rows.push_back(Row{std::string(LV_SYMBOL_PLAY "  Play"), item_.duration > 0 ? format_length(item_.duration) : " "});
-      entries_.push_back(Entry{p.finished ? Entry::Kind::Start : Entry::Kind::Resume, p.finished ? 0.0 : -1.0, "", ""});
+      Row r{"Play", item_.duration > 0 ? format_length(item_.duration) : " "};
+      r.icon = LV_SYMBOL_PLAY;
+      add(r, Entry{p.finished ? Entry::Kind::Start : Entry::Kind::Resume, p.finished ? 0.0 : -1.0, "", ""});
     }
     std::string who = item_.author;
     if (!item_.narrator.empty()) who += (who.empty() ? "" : ", ") + std::string("read by ") + item_.narrator;
-    rows.push_back(Row{LV_SYMBOL_FILE "  About this book", who.empty() ? " " : who});
-    entries_.push_back(Entry{Entry::Kind::About, 0, "", ""});
+    Row about{"About this book", who.empty() ? " " : who};
+    about.icon = LV_SYMBOL_FILE;
+    add(about, Entry{Entry::Kind::About, 0, "", ""});
+    if (!chapters_.empty()) add(section_row("CHAPTERS"), Entry{Entry::Kind::About, 0, "", ""});
     for (const auto& ch : chapters_) {
-      rows.push_back(Row{ch.title.empty() ? "Chapter" : ch.title, "", format_clock(ch.start)});
-      entries_.push_back(Entry{Entry::Kind::Chapter, ch.start, "", ch.title});
+      add(Row{ch.title.empty() ? "Chapter" : ch.title, "", format_clock(ch.start)},
+          Entry{Entry::Kind::Chapter, ch.start, "", ch.title});
     }
   }
   list_->set_rows(rows, std::max(0, list_->selected()));
