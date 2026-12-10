@@ -22,6 +22,7 @@ namespace podshelf::app {
 
 struct Fonts {
   const lv_font_t* small = nullptr;   // 12 px
+  const lv_font_t* small_bold = nullptr;  // 12 px bold (key hints)
   const lv_font_t* normal = nullptr;  // 14 px
   const lv_font_t* bold = nullptr;    // 14 px bold
   const lv_font_t* title = nullptr;   // 18 px bold
@@ -45,6 +46,10 @@ class Screen {
   virtual void resumed() {}
   // Screens with a text field get the letters F X Z C as text, not as arrows.
   virtual bool takes_text() const { return false; }
+  // The tab this screen is the root of (Tab enum), or -1. Tab roots switch tabs with Left/Right.
+  virtual int tab() const { return -1; }
+  // Overlays (menus) draw on top of the screen below, which stays visible.
+  virtual bool overlay() const { return false; }
 
   lv_obj_t* root() const { return root_; }
   void set_root(lv_obj_t* r) { root_ = r; }
@@ -86,6 +91,8 @@ class App {
   void push(std::unique_ptr<Screen> screen);
   void pop();
   void pop_to_root();
+  // Shows a root tab (Tab enum), closing every screen.
+  void open_tab(int tab);
 
   State& state() { return state_; }
   Http& http() { return http_; }

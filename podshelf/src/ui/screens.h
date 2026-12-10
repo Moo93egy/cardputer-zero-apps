@@ -12,20 +12,37 @@
 
 namespace podshelf::app {
 
+// The Listen tab: Continue (or Now playing), new episodes from your shows, and shortcuts.
 class HomeScreen : public Screen {
  public:
   using Screen::Screen;
   void build(lv_obj_t* root) override;
   bool key(const ui::KeyEvent& e) override;
   void tick() override;
-  void resumed() override { refresh(); }
+  void resumed() override { load_new(); }
+  int tab() const override { return kTabListen; }
+
+  struct NewEpisode {
+    Podcast podcast;
+    Episode episode;
+  };
 
  private:
-  enum class Action { Continue, Podcasts, Search, Abs, NowPlaying, Settings };
+  enum class Action { Continue, Episode, Podcasts, Search, Abs };
+  struct Entry {
+    Action action;
+    int episode = -1;  // index in new_
+  };
   void refresh();
+  void load_new();
+  void episode_menu(int index);
   std::unique_ptr<Header> header_;
   std::unique_ptr<ListView> list_;
-  std::vector<Action> actions_;
+  lv_obj_t* footer_ = nullptr;
+  std::vector<Entry> entries_;
+  std::vector<NewEpisode> new_;
+  bool was_active_ = false;
+  bool loaded_ = false;
 };
 
 class SettingsScreen : public Screen {
@@ -34,11 +51,14 @@ class SettingsScreen : public Screen {
   void build(lv_obj_t* root) override;
   bool key(const ui::KeyEvent& e) override;
   void tick() override { header_->tick(); }
+  void resumed() override { refresh(); }
+  int tab() const override { return kTabSettings; }
 
  private:
   void refresh();
   std::unique_ptr<Header> header_;
   std::unique_ptr<ListView> list_;
+  std::vector<int> rows_what_;
 };
 
 // Scrolling text (episode notes, book description). Enter runs `on_enter` when given.
@@ -59,6 +79,13 @@ class InfoScreen : public Screen {
 
 // --- podcasts ---
 
+// The menu for one podcast episode: play, play from the start, mark played, show notes and,
+// when `show_podcast` is set, open the show. `changed` runs after the episode changes.
+void open_episode_menu(App& app, const Podcast& podcast, const Episode& episode, bool show_podcast,
+                       std::function<void()> changed);
+// The show notes screen for an episode (Enter plays).
+void open_episode_notes(App& app, const Podcast& podcast, const Episode& episode);
+
 class SubscriptionsScreen : public Screen {
  public:
   using Screen::Screen;
@@ -66,9 +93,12 @@ class SubscriptionsScreen : public Screen {
   bool key(const ui::KeyEvent& e) override;
   void tick() override { header_->tick(); }
   void resumed() override { refresh(); }
+  int tab() const override { return kTabPodcasts; }
 
  private:
   void refresh();
+  void remove(int sub);
+  int sub_index() const;  // the selected subscription, -1 on other rows
   std::unique_ptr<Header> header_;
   std::unique_ptr<ListView> list_;
   int confirm_delete_ = -1;
@@ -81,12 +111,16 @@ class SearchScreen : public Screen {
   bool key(const ui::KeyEvent& e) override;
   void tick() override;
   bool takes_text() const override { return field_ && field_->focused(); }
+  void resumed() override { if (!results_.empty()) show_results(); }
 
  private:
   void run_search();
+  void focus_field(bool on);
+  void show_results();
   std::unique_ptr<Header> header_;
   std::unique_ptr<TextField> field_;
   std::unique_ptr<ListView> list_;
+  lv_obj_t* footer_ = nullptr;
   std::vector<Podcast> results_;
   bool busy_ = false;
 };
@@ -106,6 +140,8 @@ class PodcastScreen : public Screen {
   std::unique_ptr<Header> header_;
   std::unique_ptr<ListView> list_;
   lv_obj_t* footer_ = nullptr;
+  lv_obj_t* author_ = nullptr;
+  lv_obj_t* pill_ = nullptr;
   Podcast podcast_;
   Feed feed_;
   bool have_feed_ = false;
@@ -138,16 +174,18 @@ class AbsHomeScreen : public Screen {
   bool key(const ui::KeyEvent& e) override;
   void tick() override { header_->tick(); }
   void resumed() override { load(); }
+  int tab() const override { return kTabBooks; }
 
  private:
   struct Entry {
-    enum class Kind { Item, Library, SignOut } kind;
+    enum class Kind { Item, Library, SignOut, SignIn, None } kind;
     AbsItem item;
     AbsLibrary library;
   };
   void load();
   std::unique_ptr<Header> header_;
   std::unique_ptr<ListView> list_;
+  lv_obj_t* footer_ = nullptr;
   std::vector<Entry> entries_;
 };
 
@@ -211,17 +249,27 @@ class NowPlayingScreen : public Screen {
   void tick() override;
 
  private:
+  enum Button { kBack, kPrevChapter, kPlay, kNextChapter, kForward, kButtonCount };
+  lv_obj_t* make_button(lv_obj_t* root, int x, int w, const std::string& keycap, const std::string& text);
+  void flash(int button);
   std::unique_ptr<Header> header_;
+  lv_obj_t* tile_ = nullptr;
   lv_obj_t* title_ = nullptr;
   lv_obj_t* subtitle_ = nullptr;
   lv_obj_t* chapter_ = nullptr;
-  lv_obj_t* state_icon_ = nullptr;
   lv_obj_t* bar_ = nullptr;
   lv_obj_t* elapsed_ = nullptr;
   lv_obj_t* remaining_ = nullptr;
-  lv_obj_t* info_ = nullptr;
+  lv_obj_t* footer_ = nullptr;
   lv_obj_t* help_ = nullptr;
+  lv_obj_t* buttons_[kButtonCount] = {};
+  lv_obj_t* play_icon_ = nullptr;
+  uint32_t flash_until_[kButtonCount] = {};
+  uint32_t accent_ = color::kAccent;
   std::string last_title_;
+  std::string last_footer_;
+  std::string last_icon_;
+  bool last_chapters_ = true;
 };
 
 class ChaptersScreen : public Screen {

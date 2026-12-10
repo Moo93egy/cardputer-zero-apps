@@ -4,8 +4,14 @@ Podcasts and Audiobookshelf for the M5Stack Cardputer Zero (320x170 screen, 46-k
 
 <p>
 <img src="screenshots/1-home.png" width="320"> <img src="screenshots/4-player.png" width="320">
-<img src="screenshots/3-episodes.png" width="320"> <img src="screenshots/6-book.png" width="320">
+<img src="screenshots/3-episodes.png" width="320"> <img src="screenshots/8-menu.png" width="320">
+<img src="screenshots/5-audiobookshelf.png" width="320"> <img src="screenshots/6-book.png" width="320">
 </p>
+
+- **Easy to find your way:** four tabs, Listen, Podcasts, Books and Settings, switched with Z and C.
+  Listen shows what you were playing and the newest episodes of your shows. Every screen shows its
+  keys at the bottom, Tab opens a menu of what you can do with the selected row (and shows each
+  action's shortcut), and Space opens the player from anywhere.
 
 - **Podcasts:** search the Apple Podcasts directory or paste any RSS feed address, subscribe, browse
   episodes, read show notes. Every episode resumes where you stopped; finished ones are marked played.
@@ -23,12 +29,14 @@ socket. The UI is C++17 with LVGL 9.5, like the official CardputerZero Template.
 
 | Where | Key | Action |
 |---|---|---|
+| Tabs (Listen, Podcasts, Books, Settings) | Z / C (or Left/Right) | previous / next tab |
+| Tabs | Esc | back to Listen; on Listen: quit |
 | Lists | F / X (or arrows) | up / down |
-| Lists | Z / C | page up / page down |
 | Lists | Enter | open or play |
-| Lists | Esc | back (on the home screen: quit) |
-| Podcast | S / M / I | subscribe, mark played, show notes |
-| Podcasts | D twice | remove a subscription |
+| Lists | Tab | more: a menu of actions for the selected row |
+| Anywhere | Space | open the player while something plays |
+| Episodes | S / M / I | subscribe, mark played, show notes |
+| Podcasts tab | D twice | remove a subscription |
 | Search, library | Tab | jump to the search box |
 | Player | Space or Enter | play / pause |
 | Player | Z / C | back 15 s / forward 30 s (Settings changes the steps) |
@@ -82,7 +90,7 @@ PodShelf then shows up in the launcher. Settings and progress live in `~/.config
 
 1. Get `czdev`: `git clone https://github.com/CardputerZero/AppBuilder && cd AppBuilder && ./czdev login`
    (GitHub device sign-in as the account in `app-builder.json` → `store.author.github`).
-2. From this folder: `../AppBuilder/czdev publish --deb dist/podshelf_0.1.1_arm64.deb`
+2. From this folder: `../AppBuilder/czdev publish --deb dist/podshelf_0.2.0_arm64.deb`
    It uploads the .deb to a release in your fork of `CardputerZero/packages` and opens a PR with the
    listing from `app-builder.json` (summary, description, icon, 6 screenshots, share code `PDSH`).
 3. CI validates the package. The first release is reviewed by a maintainer, who may ask for a short

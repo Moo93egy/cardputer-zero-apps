@@ -88,6 +88,7 @@ App::~App() {
 
 void App::load_fonts() {
   fonts_.small = load_font("DejaVuSansCondensed.ttf", 12, &lv_font_montserrat_12);
+  fonts_.small_bold = load_font("DejaVuSansCondensed-Bold.ttf", 12, &lv_font_montserrat_12);
   fonts_.normal = load_font("DejaVuSansCondensed.ttf", 14, &lv_font_montserrat_14);
   fonts_.bold = load_font("DejaVuSansCondensed-Bold.ttf", 14, &lv_font_montserrat_14);
   fonts_.title = load_font("DejaVuSansCondensed-Bold.ttf", 18, &lv_font_montserrat_16);
@@ -149,13 +150,13 @@ void App::drain_ui_queue() {
 }
 
 void App::push(std::unique_ptr<Screen> screen) {
-  if (!stack_.empty()) lv_obj_add_flag(stack_.back()->root(), LV_OBJ_FLAG_HIDDEN);
+  if (!stack_.empty() && !screen->overlay()) lv_obj_add_flag(stack_.back()->root(), LV_OBJ_FLAG_HIDDEN);
   lv_obj_t* root = lv_obj_create(lv_screen_active());
   make_plain(root);
   lv_obj_set_size(root, kScreenW, kScreenH);
   lv_obj_set_pos(root, 0, 0);
   lv_obj_set_style_bg_color(root, rgb(color::kBg), 0);
-  lv_obj_set_style_bg_opa(root, LV_OPA_COVER, 0);
+  lv_obj_set_style_bg_opa(root, screen->overlay() ? LV_OPA_60 : LV_OPA_COVER, 0);
   screen->set_root(root);
   screen->build(root);
   stack_.push_back(std::move(screen));
@@ -170,6 +171,16 @@ void App::pop() {
   stack_.pop_back();
   lv_obj_remove_flag(stack_.back()->root(), LV_OBJ_FLAG_HIDDEN);
   stack_.back()->resumed();
+}
+
+void App::open_tab(int tab) {
+  stack_.clear();
+  switch (tab) {
+    case kTabPodcasts: push(std::make_unique<SubscriptionsScreen>(*this)); break;
+    case kTabBooks: push(std::make_unique<AbsHomeScreen>(*this)); break;
+    case kTabSettings: push(std::make_unique<SettingsScreen>(*this)); break;
+    default: push(std::make_unique<HomeScreen>(*this)); break;
+  }
 }
 
 void App::pop_to_root() {
@@ -477,9 +488,30 @@ void App::handle_key(ui::KeyEvent e) {
     default:
       break;
   }
-  if (!top->takes_text()) e = ui::translate_navigation_key(e);
+  if (!top->takes_text()) {
+    e = ui::translate_navigation_key(e);
+    // Space opens the player from anywhere.
+    if (e.key == ui::Key::Char && e.ch == ' ' && now_.active && !dynamic_cast<NowPlayingScreen*>(top) &&
+        !top->overlay()) {
+      open_now_playing();
+      return;
+    }
+    // Left/Right switch tabs on the tab roots.
+    if (top->tab() >= 0 && (e.key == ui::Key::Left || e.key == ui::Key::Right)) {
+      const int step = e.key == ui::Key::Right ? 1 : kTabCount - 1;
+      open_tab((top->tab() + step) % kTabCount);
+      return;
+    }
+  }
   if (top->key(e)) return;
-  if (e.key == ui::Key::Esc || (e.key == ui::Key::Backspace && !top->takes_text())) pop();
+  if (e.key == ui::Key::Esc || (e.key == ui::Key::Backspace && !top->takes_text())) {
+    // Esc on another tab goes back to Listen; on Listen it quits.
+    if (top->tab() > kTabListen) {
+      open_tab(kTabListen);
+    } else {
+      pop();
+    }
+  }
 }
 
 int App::run() {
