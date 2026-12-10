@@ -4,6 +4,10 @@
 
 #include "core/http.h"
 
+#ifndef LABDASH_UA_VERSION
+#define LABDASH_UA_VERSION "0"
+#endif
+
 namespace labdash {
 namespace {
 
@@ -40,7 +44,7 @@ class CurlHttp : public Http {
     curl_easy_setopt(c, CURLOPT_CONNECTTIMEOUT_MS, req.timeout_ms < 4000 ? req.timeout_ms : 4000L);
     curl_easy_setopt(c, CURLOPT_SSL_VERIFYPEER, req.verify_tls ? 1L : 0L);
     curl_easy_setopt(c, CURLOPT_SSL_VERIFYHOST, req.verify_tls ? 2L : 0L);
-    curl_easy_setopt(c, CURLOPT_USERAGENT, "LabDash/0.1 (CardputerZero)");
+    curl_easy_setopt(c, CURLOPT_USERAGENT, "LabDash/" LABDASH_UA_VERSION " (CardputerZero)");
     curl_easy_setopt(c, CURLOPT_ACCEPT_ENCODING, "");
     curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, &write_cb);
     curl_easy_setopt(c, CURLOPT_WRITEDATA, &r.body);
@@ -91,6 +95,8 @@ class CurlHttp : public Http {
     curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &r.status);
     return r;
   }
+
+  std::unique_ptr<WebSocket> websocket() override { return make_curl_websocket(); }
 
  private:
   CURL* curl_ = nullptr;

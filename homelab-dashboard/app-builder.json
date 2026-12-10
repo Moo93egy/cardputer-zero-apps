@@ -1,24 +1,32 @@
 {
   "package_name": "labdash",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "app_name": "LabDash",
   "bin_name": "labdash",
-  "description": "Homelab dashboard for the Cardputer Zero: service status and stats at a glance.",
+  "description": "Homelab dashboard for the Cardputer Zero: sign in to Proxmox, Home Assistant or TrueNAS on the device.",
   "store": {
-    "summary": "Your homelab at a glance: Pi-hole, Proxmox, Docker, Uptime Kuma, *arr and more.",
-    "description": "LabDash turns the Cardputer Zero into a pocket status board for your homelab.\n\nSix tiles per page (or a compact list) show each service with a green, yellow or red bar, its main number and a short line of detail. Open a tile for the full picture: every monitor, container, guest, download or sensor.\n\nSupported: Pi-hole (v6 and v5), AdGuard Home, Uptime Kuma status pages, Proxmox VE, Docker (Engine API or socket proxy), Sonarr, Radarr, Lidarr, Readarr, Prowlarr, qBittorrent, Jellyseerr/Overseerr, Home Assistant entities, and generic HTTP and TCP checks.\n\nA few actions are one key away: pause Pi-hole or AdGuard blocking for 5 minutes or an hour, and switch qBittorrent's alternative speed limits.\n\nSet it up with one JSON file (an annotated example is included). Press D on the first screen to try the demo with sample data. LabDash talks only to the servers you configure.",
-    "categories": ["System Tools", "Hardware & IoT"],
+    "summary": "Your homelab at a glance: sign in to Proxmox, Home Assistant or TrueNAS right on the device.",
+    "description": "LabDash turns the Cardputer Zero into a pocket status board for your homelab.\n\nAdd Proxmox VE, Home Assistant and TrueNAS right on the device: type the address, your user name and password (2FA codes work too), and LabDash creates its own read-only token or API key and fetches everything else. Your password is never stored.\n\nSix tiles per page (or a compact list) show each service with a green, yellow or red bar, its main number and a short line of detail. Open a tile for the full picture: Proxmox nodes, VMs, containers and storage; TrueNAS apps, pools and alerts; open doors, unlocked locks, updates, people, thermostats and lights from Home Assistant.\n\nAlso supported through a config file: Pi-hole (v6 and v5), AdGuard Home, Uptime Kuma status pages, Docker (Engine API or socket proxy), Sonarr, Radarr, Lidarr, Readarr, Prowlarr, qBittorrent, Jellyseerr/Overseerr, and generic HTTP and TCP checks. Pause Pi-hole or AdGuard blocking and switch qBittorrent's speed limits with one key.\n\nPress D on the first screen to try the demo with sample data. LabDash talks only to the servers you add.",
+    "categories": [
+      "System Tools",
+      "Hardware & IoT"
+    ],
     "screenshots": [
       "screenshots/dashboard.png",
-      "screenshots/detail-uptime.png",
-      "screenshots/detail-docker.png",
-      "screenshots/list.png",
-      "screenshots/dashboard-page2.png",
-      "screenshots/detail-pihole.png"
+      "screenshots/setup-proxmox.png",
+      "screenshots/detail-truenas.png",
+      "screenshots/detail-home.png",
+      "screenshots/services-add.png",
+      "screenshots/detail-proxmox.png",
+      "screenshots/setup-entities.png",
+      "screenshots/list.png"
     ],
     "icon": "assets/images/labdash-256.png",
     "license": "MIT",
-    "author": { "github": "Moo93egy", "display_name": "Moo93egy" },
+    "author": {
+      "github": "Moo93egy",
+      "display_name": "Moo93egy"
+    },
     "share_code": "LDSH",
     "permissions": {
       "camera": false,

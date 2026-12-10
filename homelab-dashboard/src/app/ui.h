@@ -8,16 +8,11 @@
 #include "app/keys.h"
 #include "core/config.h"
 #include "core/poller.h"
+#include "app/theme.h"
+#include "app/wizard.h"
 #include "lvgl.h"
 
 namespace labdash::app {
-
-struct Fonts {
-  const lv_font_t* small = nullptr;   // 12 px
-  const lv_font_t* normal = nullptr;  // 13 px
-  const lv_font_t* bold = nullptr;    // 13 px bold
-  const lv_font_t* big = nullptr;     // 18 px bold
-};
 
 Fonts load_fonts(const std::string& assets_dir);
 
@@ -41,6 +36,13 @@ class Ui {
   void tick();
 
   bool wants_demo() const { return wants_demo_; }
+  // Services were added, changed or deleted: the app should load the config again.
+  bool wants_reload() const { return wants_reload_; }
+
+  // Opens the Services screens (S on the dashboard, Enter on the first-run screen).
+  void open_services(bool add);
+  // For screenshots.
+  void show_services(Wizard::View v, const std::string& type);
 
   // For screenshots and tests.
   enum class View { Dashboard, Detail, Help, Setup };
@@ -71,6 +73,8 @@ class Ui {
   bool demo_ = false;
   SetupInfo setup_;
   bool wants_demo_ = false;
+  bool wants_reload_ = false;
+  std::unique_ptr<Wizard> wizard_;
 
   View view_ = View::Dashboard;
   bool list_layout_ = false;

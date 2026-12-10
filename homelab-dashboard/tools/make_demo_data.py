@@ -22,15 +22,17 @@ config = {
     "title": "Homelab",
     "refresh_seconds": 5,
     "widgets": [
+        {"type": "proxmox", "name": "Proxmox", "url": "demo://pve", "token_id": "root@pam!dash", "token_secret": "x"},
+        {"type": "homeassistant", "name": "Home", "url": "demo://ha", "token": "x"},
+        {"type": "truenas", "name": "TrueNAS", "url": "demo://truenas", "username": "truenas_admin", "api_key": "x"},
         {"type": "pihole", "name": "Pi-hole", "url": "demo://pihole", "password": "demo"},
         {"type": "uptime_kuma", "name": "Uptime Kuma", "url": "demo://kuma", "slug": "home"},
-        {"type": "proxmox", "name": "Proxmox", "url": "demo://pve", "token_id": "root@pam!dash", "token_secret": "x"},
         {"type": "docker", "name": "Docker (nas)", "url": "demo://docker"},
         {"type": "sonarr", "name": "Sonarr", "url": "demo://sonarr", "api_key": "x"},
         {"type": "radarr", "name": "Radarr", "url": "demo://radarr", "api_key": "x"},
         {"type": "qbittorrent", "name": "qBittorrent", "url": "demo://qbit", "username": "admin", "password": "x"},
         {"type": "jellyseerr", "name": "Jellyseerr", "url": "demo://seerr", "api_key": "x"},
-        {"type": "homeassistant", "name": "Home Assistant", "url": "demo://ha", "token": "x",
+        {"type": "homeassistant", "name": "Energy", "url": "demo://ha", "token": "x",
          "entities": ["sensor.house_power", "sensor.living_room_temperature", "sensor.solar_power", "lock.front_door"]},
         {"type": "adguard", "name": "AdGuard Home", "url": "demo://adguard"},
         {"type": "prowlarr", "name": "Prowlarr", "url": "demo://prowlarr", "api_key": "x"},
@@ -170,6 +172,64 @@ put("ha", "api_states_sensor.house_power", ha("sensor.house_power", "1342.7", "H
 put("ha", "api_states_sensor.living_room_temperature", ha("sensor.living_room_temperature", "21.43", "Living room", "°C"))
 put("ha", "api_states_sensor.solar_power", ha("sensor.solar_power", "3120", "Solar", "W"))
 put("ha", "api_states_lock.front_door", ha("lock.front_door", "locked", "Front door"))
+
+
+def st(eid, state, **attrs):
+    return {"entity_id": eid, "state": state, "attributes": attrs, "last_changed": "2026-12-09T08:00:00+00:00"}
+
+
+# The whole home, for the overview tile (no "entities" in the config).
+put("ha", "api_states", [
+    st("person.sam", "home", friendly_name="Sam"),
+    st("person.alex", "not_home", friendly_name="Alex"),
+    st("binary_sensor.back_door", "on", friendly_name="Back door", device_class="door"),
+    st("binary_sensor.kitchen_window", "off", friendly_name="Kitchen window", device_class="window"),
+    st("binary_sensor.hall_motion", "on", friendly_name="Hall motion", device_class="motion"),
+    st("lock.front_door", "locked", friendly_name="Front door"),
+    st("climate.living_room", "heat", friendly_name="Living room", current_temperature=21.4, temperature=22),
+    st("climate.bedroom", "off", friendly_name="Bedroom", current_temperature=18.9),
+    st("light.kitchen", "on", friendly_name="Kitchen", brightness=255),
+    st("light.living_room", "on", friendly_name="Living room", brightness=128),
+    st("light.desk", "on", friendly_name="Desk lamp", brightness=77),
+    st("light.bedroom", "off", friendly_name="Bedroom"),
+    st("switch.coffee", "off", friendly_name="Coffee machine"),
+    st("sensor.house_power", "1342.7", friendly_name="House power", unit_of_measurement="W"),
+    st("sensor.outdoor_temperature", "4.2", friendly_name="Outside", unit_of_measurement="°C"),
+    st("sensor.garage_humidity", "unavailable", friendly_name="Garage humidity"),
+    st("update.home_assistant_core_update", "on", friendly_name="Home Assistant Core Update",
+       installed_version="2026.11.3", latest_version="2026.12.1"),
+    st("update.zigbee2mqtt_update", "off", friendly_name="Zigbee2MQTT Update"),
+])
+put("ha", "api_config", {"location_name": "Home", "version": "2026.11.3", "unit_system": {"temperature": "°C"}})
+put("ha", "ws_auth_long_lived_access_token", "demo-long-lived-token")
+# The sign-in steps of the Services screen (used by the unit tests).
+put("ha", "auth_login_flow.POST", {"type": "form", "flow_id": "demoflow", "step_id": "init", "errors": {}})
+put("ha", "auth_login_flow_demoflow.POST", {"type": "create_entry", "result": "democode", "version": 1})
+put("ha", "auth_token.POST", {"access_token": "demo-access", "refresh_token": "demo-refresh", "expires_in": 1800,
+                              "token_type": "Bearer"})
+put("ha", "auth_revoke.POST", {})
+
+# TrueNAS: JSON-RPC results (rpc_<method>.json), served by the demo websocket.
+put("truenas", "rpc_auth.login_ex", {"response_type": "SUCCESS", "user_info": {"pw_name": "truenas_admin"}})
+put("truenas", "rpc_system.info", {"version": "25.10.1", "hostname": "nas", "uptime_seconds": 1_912_345.2,
+                                   "loadavg": [0.42, 0.51, 0.48], "physmem": 34_359_738_368, "cores": 8})
+put("truenas", "rpc_pool.query", [
+    {"name": "tank", "status": "ONLINE", "healthy": True, "size": 23_991_808_000_000, "allocated": 14_874_920_960_000},
+    {"name": "fast", "status": "ONLINE", "healthy": True, "size": 996_432_412_672, "allocated": 201_326_592_000},
+])
+put("truenas", "rpc_app.query", [
+    {"name": "jellyfin", "state": "RUNNING", "upgrade_available": True, "human_version": "10.11.4_1.2.3"},
+    {"name": "immich", "state": "RUNNING", "upgrade_available": False, "human_version": "v2.3.1_1.9.0"},
+    {"name": "nextcloud", "state": "RUNNING", "upgrade_available": False, "human_version": "31.0.4_2.1.0"},
+    {"name": "syncthing", "state": "RUNNING", "upgrade_available": False, "human_version": "2.0.10_1.2.1"},
+    {"name": "home-assistant", "state": "STOPPED", "upgrade_available": False, "human_version": "2026.11.3_1.5.0"},
+    {"name": "minio", "state": "CRASHED", "upgrade_available": False, "human_version": "2025.10.15_1.3.2"},
+])
+put("truenas", "rpc_alert.list", [
+    {"level": "WARNING", "formatted": "App minio is in a crashed state.", "dismissed": False},
+    {"level": "INFO", "formatted": "Scrub of pool tank finished.", "dismissed": False},
+])
+put("truenas", "rpc_api_key.create", {"id": 7, "name": "LabDash", "username": "truenas_admin", "key": "7-demokey"})
 
 # AdGuard Home
 put("adguard", "control_stats", {"num_dns_queries": 23711, "num_blocked_filtering": 3301, "num_replaced_safebrowsing": 2,

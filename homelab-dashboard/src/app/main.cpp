@@ -4,6 +4,8 @@
 //   labdash --demo           run with built-in sample data
 //   labdash --config FILE    use this config file
 //   labdash --screenshots DIR  save screenshots of the demo (or of --config FILE) and quit
+//   labdash --add TYPE       add proxmox, homeassistant or truenas from a terminal (over SSH)
+#include <termios.h>
 #include <unistd.h>
 
 #include <cstdio>
@@ -21,6 +23,7 @@
 #include "app/ui.h"
 #include "core/config.h"
 #include "core/poller.h"
+#include "core/services.h"
 
 using namespace labdash;
 
@@ -117,14 +120,126 @@ int take_screenshots(app::Platform& platform, app::Ui& ui, const std::string& di
   ui.show(app::Ui::View::Dashboard, 0);
   shot("list");
   ui.handle({app::Key::Char, 'l', false});
+  ui.show(app::Ui::View::Detail, 2);
+  shot("detail-truenas");
   ui.show(app::Ui::View::Detail, 1);
-  shot("detail-uptime");
+  shot("detail-home");
   ui.show(app::Ui::View::Detail, 0);
-  shot("detail-pihole");
+  shot("detail-proxmox");
+  ui.show(app::Ui::View::Detail, 4);
+  shot("detail-uptime");
   ui.show(app::Ui::View::Detail, 3);
+  shot("detail-pihole");
+  ui.show(app::Ui::View::Detail, 5);
   shot("detail-docker");
   ui.show(app::Ui::View::Help, 0);
   shot("help");
+  using W = app::Wizard::View;
+  ui.show_services(W::List, "");
+  shot("services");
+  ui.show_services(W::Pick, "");
+  shot("services-add");
+  ui.show_services(W::Form, "proxmox");
+  shot("setup-proxmox");
+  ui.show_services(W::Form, "homeassistant");
+  shot("setup-homeassistant");
+  ui.show_services(W::Form, "truenas");
+  shot("setup-truenas");
+  ui.show_services(W::Code, "truenas");
+  shot("setup-code");
+  ui.show_services(W::Result, "homeassistant");
+  shot("setup-connected");
+  ui.show_services(W::Entities, "homeassistant");
+  shot("setup-entities");
+  return 0;
+}
+
+std::string ask(const std::string& prompt, bool secret) {
+  std::printf("%s", prompt.c_str());
+  std::fflush(stdout);
+  termios old{};
+  const bool tty = secret && isatty(STDIN_FILENO) && tcgetattr(STDIN_FILENO, &old) == 0;
+  if (tty) {
+    termios quiet = old;
+    quiet.c_lflag &= ~static_cast<tcflag_t>(ECHO);
+    tcsetattr(STDIN_FILENO, TCSANOW, &quiet);
+  }
+  std::string line;
+  int c;
+  while ((c = std::getchar()) != EOF && c != '\n') line += static_cast<char>(c);
+  if (tty) {
+    tcsetattr(STDIN_FILENO, TCSANOW, &old);
+    std::printf("\n");
+  }
+  if (c == EOF && line.empty() && !isatty(STDIN_FILENO)) std::exit(1);
+  return line;
+}
+
+// The same sign-in as the Services screen, as questions in a terminal.
+int add_from_terminal(const std::string& type) {
+  auto http = make_curl_http();
+  auto flow = make_setup_flow(type, *http);
+  if (!flow) {
+    std::fprintf(stderr, "Unknown service \"%s\". Choose one of:", type.c_str());
+    for (const ServiceKind& k : service_kinds()) std::fprintf(stderr, " %s", k.type.c_str());
+    std::fprintf(stderr, "\n");
+    return 2;
+  }
+  std::vector<FormField> form = flow->fields(json::object());
+  for (FormField& f : form) {
+    if (!field_visible(form, f)) continue;
+    std::string prompt = f.label;
+    if (f.kind == FormField::Kind::Choice) {
+      prompt += " (";
+      for (size_t i = 0; i < f.options.size(); ++i) prompt += (i ? ", " : "") + std::to_string(i + 1) + "=" + f.options[i];
+      prompt += ")";
+    }
+    if (!f.value.empty() && f.kind != FormField::Kind::Secret) prompt += " [" + f.value + "]";
+    else if (!f.hint.empty()) prompt += " (" + f.hint + ")";
+    const std::string a = ask(prompt + ": ", f.kind == FormField::Kind::Secret);
+    if (a.empty()) continue;
+    if (f.kind == FormField::Kind::Choice) {
+      const int n = std::atoi(a.c_str());
+      if (n >= 1 && static_cast<size_t>(n) <= f.options.size()) f.value = f.options[static_cast<size_t>(n - 1)];
+    } else {
+      f.value = a;
+    }
+  }
+  std::printf("Signing in...\n");
+  SetupResult r = flow->start(form);
+  while (r.status == SetupResult::Status::NeedCode) {
+    r = flow->submit_code(ask(r.message + ": ", false));
+  }
+  if (r.status != SetupResult::Status::Done) {
+    std::fprintf(stderr, "Could not connect: %s\n", r.message.c_str());
+    return 1;
+  }
+  std::printf("Connected: %s\n", r.message.c_str());
+  if (!r.entities.empty()) {
+    const std::string e = ask("Entities to show, comma separated (empty: whole-home overview): ", false);
+    json ids = json::array();
+    std::stringstream ss(e);
+    std::string id;
+    while (std::getline(ss, id, ',')) {
+      id.erase(0, id.find_first_not_of(' '));
+      id.erase(id.find_last_not_of(' ') + 1);
+      if (!id.empty()) ids.push_back(id);
+    }
+    if (!ids.empty()) r.widget["entities"] = ids;
+  }
+  std::vector<json> services;
+  std::string err;
+  const std::string path = services_path();
+  if (!load_services(path, services, err)) {
+    std::fprintf(stderr, "%s\n", err.c_str());
+    return 1;
+  }
+  services.push_back(r.widget);
+  if (!save_services(path, services, err)) {
+    std::fprintf(stderr, "%s\n", err.c_str());
+    return 1;
+  }
+  std::printf("Saved \"%s\" to %s\n", r.widget.value("name", std::string()).c_str(), path.c_str());
   return 0;
 }
 
@@ -138,11 +253,12 @@ int main(int argc, char** argv) {
     if (a == "--demo") demo = true;
     else if (a == "--config" && i + 1 < argc) config_path = argv[++i];
     else if (a == "--screenshots" && i + 1 < argc) screenshot_dir = argv[++i];
+    else if (a == "--add" && i + 1 < argc) return add_from_terminal(argv[++i]);
     else if (a == "--version") {
       std::printf("labdash %s\n", LABDASH_VERSION);
       return 0;
     } else {
-      std::fprintf(stderr, "usage: labdash [--demo] [--config FILE] [--screenshots DIR] [--version]\n");
+      std::fprintf(stderr, "usage: labdash [--demo] [--config FILE] [--screenshots DIR] [--add proxmox|homeassistant|truenas] [--version]\n");
       return 2;
     }
   }
@@ -198,6 +314,12 @@ int main(int argc, char** argv) {
     }
     keys.clear();
     if (ui->wants_demo() && !poller) start_dashboard(true);
+    if (ui->wants_reload()) {
+      if (poller) poller->stop();
+      ui.reset();
+      poller.reset();
+      start_dashboard(false);
+    }
     ui->tick();
     const uint32_t wait = lv_timer_handler();
     std::this_thread::sleep_for(std::chrono::milliseconds(wait < 10 ? wait : 10));

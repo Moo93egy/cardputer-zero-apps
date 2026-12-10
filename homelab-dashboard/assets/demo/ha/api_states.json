@@ -1,0 +1,159 @@
+[
+ {
+  "entity_id": "person.sam",
+  "state": "home",
+  "attributes": {
+   "friendly_name": "Sam"
+  },
+  "last_changed": "2026-12-09T08:00:00+00:00"
+ },
+ {
+  "entity_id": "person.alex",
+  "state": "not_home",
+  "attributes": {
+   "friendly_name": "Alex"
+  },
+  "last_changed": "2026-12-09T08:00:00+00:00"
+ },
+ {
+  "entity_id": "binary_sensor.back_door",
+  "state": "on",
+  "attributes": {
+   "friendly_name": "Back door",
+   "device_class": "door"
+  },
+  "last_changed": "2026-12-09T08:00:00+00:00"
+ },
+ {
+  "entity_id": "binary_sensor.kitchen_window",
+  "state": "off",
+  "attributes": {
+   "friendly_name": "Kitchen window",
+   "device_class": "window"
+  },
+  "last_changed": "2026-12-09T08:00:00+00:00"
+ },
+ {
+  "entity_id": "binary_sensor.hall_motion",
+  "state": "on",
+  "attributes": {
+   "friendly_name": "Hall motion",
+   "device_class": "motion"
+  },
+  "last_changed": "2026-12-09T08:00:00+00:00"
+ },
+ {
+  "entity_id": "lock.front_door",
+  "state": "locked",
+  "attributes": {
+   "friendly_name": "Front door"
+  },
+  "last_changed": "2026-12-09T08:00:00+00:00"
+ },
+ {
+  "entity_id": "climate.living_room",
+  "state": "heat",
+  "attributes": {
+   "friendly_name": "Living room",
+   "current_temperature": 21.4,
+   "temperature": 22
+  },
+  "last_changed": "2026-12-09T08:00:00+00:00"
+ },
+ {
+  "entity_id": "climate.bedroom",
+  "state": "off",
+  "attributes": {
+   "friendly_name": "Bedroom",
+   "current_temperature": 18.9
+  },
+  "last_changed": "2026-12-09T08:00:00+00:00"
+ },
+ {
+  "entity_id": "light.kitchen",
+  "state": "on",
+  "attributes": {
+   "friendly_name": "Kitchen",
+   "brightness": 255
+  },
+  "last_changed": "2026-12-09T08:00:00+00:00"
+ },
+ {
+  "entity_id": "light.living_room",
+  "state": "on",
+  "attributes": {
+   "friendly_name": "Living room",
+   "brightness": 128
+  },
+  "last_changed": "2026-12-09T08:00:00+00:00"
+ },
+ {
+  "entity_id": "light.desk",
+  "state": "on",
+  "attributes": {
+   "friendly_name": "Desk lamp",
+   "brightness": 77
+  },
+  "last_changed": "2026-12-09T08:00:00+00:00"
+ },
+ {
+  "entity_id": "light.bedroom",
+  "state": "off",
+  "attributes": {
+   "friendly_name": "Bedroom"
+  },
+  "last_changed": "2026-12-09T08:00:00+00:00"
+ },
+ {
+  "entity_id": "switch.coffee",
+  "state": "off",
+  "attributes": {
+   "friendly_name": "Coffee machine"
+  },
+  "last_changed": "2026-12-09T08:00:00+00:00"
+ },
+ {
+  "entity_id": "sensor.house_power",
+  "state": "1342.7",
+  "attributes": {
+   "friendly_name": "House power",
+   "unit_of_measurement": "W"
+  },
+  "last_changed": "2026-12-09T08:00:00+00:00"
+ },
+ {
+  "entity_id": "sensor.outdoor_temperature",
+  "state": "4.2",
+  "attributes": {
+   "friendly_name": "Outside",
+   "unit_of_measurement": "\u00b0C"
+  },
+  "last_changed": "2026-12-09T08:00:00+00:00"
+ },
+ {
+  "entity_id": "sensor.garage_humidity",
+  "state": "unavailable",
+  "attributes": {
+   "friendly_name": "Garage humidity"
+  },
+  "last_changed": "2026-12-09T08:00:00+00:00"
+ },
+ {
+  "entity_id": "update.home_assistant_core_update",
+  "state": "on",
+  "attributes": {
+   "friendly_name": "Home Assistant Core Update",
+   "installed_version": "2026.11.3",
+   "latest_version": "2026.12.1"
+  },
+  "last_changed": "2026-12-09T08:00:00+00:00"
+ },
+ {
+  "entity_id": "update.zigbee2mqtt_update",
+  "state": "off",
+  "attributes": {
+   "friendly_name": "Zigbee2MQTT Update"
+  },
+  "last_changed": "2026-12-09T08:00:00+00:00"
+ }
+]
