@@ -109,6 +109,14 @@ src/ui        app loop, navigation, playback queue, widgets, screens, demo serve
 tests         unit tests (no framework)
 ```
 
+## Changes
+
+- 0.1.1: real playback. 0.1.0 packages were built without libmpv (a cross-build pkg-config bug) and only
+  showed the demo picture with no sound. The build now fails without libmpv, and a build that has no
+  media engine says so instead of faking playback. Stream URLs use `ApiKey` plus the Authorization
+  header on every playlist and segment request (Jellyfin 12 refuses the old `api_key`). mpv logs
+  warnings and the chosen audio output to the app log; `FINCH_AO` overrides the audio output.
+
 ## License
 
 MIT. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for ZeroFin (MIT, the CP0 key map is adapted from it),

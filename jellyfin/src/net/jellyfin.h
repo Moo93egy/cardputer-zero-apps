@@ -32,8 +32,8 @@ struct ItemQuery {
   int limit = 100;
 };
 
-// What the player should stream. Stream URLs carry the token as api_key (mpv cannot send headers
-// per request without extra setup).
+// What the player should stream. Stream URLs carry the token as ApiKey (the legacy api_key is
+// refused by Jellyfin 12+), and the player also sends stream_auth_header() on every request.
 struct StreamOptions {
   int max_width = 320;
   int video_bitrate = 600000;

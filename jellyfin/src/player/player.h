@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace finch::player {
 
@@ -22,8 +23,10 @@ struct State {
 class Player {
  public:
   virtual ~Player() = default;
-  // `video` false plays audio only (no video output, cover art ignored).
-  virtual bool start(const std::string& url, double start_s, bool video, int volume) = 0;
+  // `video` false plays audio only (no video output, cover art ignored). `headers` ("Name: value")
+  // go with every HTTP request, playlists and segments included.
+  virtual bool start(const std::string& url, double start_s, bool video, int volume,
+                     const std::vector<std::string>& headers = {}) = 0;
   virtual void stop() = 0;
   virtual bool active() const = 0;
   // Reads events and properties. Cheap; call every loop.
@@ -35,7 +38,10 @@ class Player {
   virtual void set_volume(int percent) = 0;
 };
 
-// libmpv when built with it, else a stand-in that pretends to play (simulator screenshots, tests).
+// `fake`: a stand-in that pretends to play (demo mode, simulator screenshots, tests). Otherwise
+// libmpv; a build without libmpv gets an engine that reports the problem instead of faking playback.
 std::unique_ptr<Player> make_player(bool fake);
+// True when this build can really play media.
+bool has_media_engine();
 
 }  // namespace finch::player

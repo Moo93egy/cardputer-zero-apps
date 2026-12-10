@@ -9,6 +9,11 @@ set(CMAKE_CXX_COMPILER aarch64-linux-gnu-g++)
 if(NOT FINCH_SYSROOT)
   set(FINCH_SYSROOT "$ENV{FINCH_SYSROOT}")
 endif()
+# CMake reads this file again for every try_compile, without our -D variables, and the ENV changes
+# below are process-wide. Without these two lines a try_compile reset PKG_CONFIG_LIBDIR to an empty
+# sysroot, pkg-config then missed mpv.pc, and 0.1.0 was built without libmpv (no real playback).
+set(ENV{FINCH_SYSROOT} "${FINCH_SYSROOT}")
+list(APPEND CMAKE_TRY_COMPILE_PLATFORM_VARIABLES FINCH_SYSROOT)
 set(CMAKE_SYSROOT "${FINCH_SYSROOT}")
 set(CMAKE_FIND_ROOT_PATH "${FINCH_SYSROOT}")
 set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 #include "core/log.h"
@@ -17,7 +18,7 @@ namespace {
 // Stand-in engine: time moves while "playing". No network, no decoding.
 class FakePlayer : public Player {
  public:
-  bool start(const std::string& url, double start_s, bool video, int) override {
+  bool start(const std::string& url, double start_s, bool video, int, const std::vector<std::string>&) override {
     log::info("fake player: %s", log::redact(url).c_str());
     state_ = State{};
     state_.position_s = start_s;
@@ -66,15 +67,40 @@ class FakePlayer : public Player {
   uint32_t last_ = 0;
 };
 
+// Used when the build has no libmpv and playback was not asked to be faked: says so on screen
+// instead of showing the demo picture (which looked like broken playback on the device).
+class MissingPlayer : public Player {
+ public:
+  bool start(const std::string&, double, bool, int, const std::vector<std::string>&) override {
+    log::error("player: this build of Finch has no media engine (libmpv)");
+    state_ = State{};
+    state_.failed = true;
+    state_.error = "This build cannot play media (no libmpv)";
+    return false;
+  }
+  void stop() override {}
+  bool active() const override { return false; }
+  State poll(uint32_t) override { return state_; }
+  bool render(uint8_t*, int, int, size_t) override { return false; }
+  void set_paused(bool) override {}
+  void seek_relative(double) override {}
+  void set_volume(int) override {}
+
+ private:
+  State state_;
+};
+
 #if FINCH_WITH_MPV
 class MpvPlayer : public Player {
  public:
   ~MpvPlayer() override { stop(); }
 
-  bool start(const std::string& url, double start_s, bool video, int volume) override {
+  bool start(const std::string& url, double start_s, bool video, int volume,
+             const std::vector<std::string>& headers) override {
     stop();
     state_ = State{};
     video_ = video;
+    logged_ao_ = false;
     mpv_ = mpv_create();
     if (!mpv_) return fail("cannot create the player");
     auto opt = [this](const char* k, const char* v) {
@@ -98,6 +124,9 @@ class MpvPlayer : public Player {
     opt("demuxer-readahead-secs", "20");
     opt("network-timeout", "20");
     opt("audio-device", "auto");
+    // Same output order as PodShelf (works on the device); FINCH_AO overrides, e.g. FINCH_AO=alsa.
+    if (const char* ao = std::getenv("FINCH_AO"); ao && *ao) opt("ao", ao);
+    else opt("ao", "pipewire,pulse,alsa,");
     opt("volume-max", "100");
     if (video) {
       opt("vo", "libmpv");
@@ -109,8 +138,27 @@ class MpvPlayer : public Player {
       opt("vo", "null");
       opt("audio-display", "no");
     }
-    if (mpv_initialize(mpv_) < 0) return fail("cannot start the player");
-    mpv_request_log_messages(mpv_, "error");
+    if (!headers.empty()) {
+      // A node list, not the string form: the Jellyfin auth header itself contains commas.
+      std::vector<mpv_node> items(headers.size());
+      for (size_t i = 0; i < headers.size(); ++i) {
+        items[i].format = MPV_FORMAT_STRING;
+        items[i].u.string = const_cast<char*>(headers[i].c_str());
+      }
+      mpv_node_list list{static_cast<int>(items.size()), items.data(), nullptr};
+      mpv_node node;
+      node.format = MPV_FORMAT_NODE_ARRAY;
+      node.u.list = &list;
+      const int rc = mpv_set_option(mpv_, "http-header-fields", MPV_FORMAT_NODE, &node);
+      if (rc < 0) log::warn("mpv option http-header-fields rejected: %s", mpv_error_string(rc));
+    }
+    const int irc = mpv_initialize(mpv_);
+    if (irc < 0) return fail(std::string("cannot start the player: ") + mpv_error_string(irc));
+    // Warnings too: they name the cause when a stream or the audio output does not open.
+    mpv_request_log_messages(mpv_, "warn");
+    char* ver = mpv_get_property_string(mpv_, "mpv-version");
+    log::info("player: %s, %s, start at %.1fs", ver ? ver : "mpv", video ? "video" : "audio", start_s);
+    if (ver) mpv_free(ver);
 
     if (video) {
       mpv_render_param params[] = {
@@ -158,6 +206,12 @@ class MpvPlayer : public Player {
         if (m && m->text) log::warn("mpv/%s: %s", m->prefix ? m->prefix : "?", log::redact(m->text).c_str());
       } else if (ev->event_id == MPV_EVENT_PLAYBACK_RESTART) {
         if (!video_) state_.started = true;
+        if (!logged_ao_) {
+          logged_ao_ = true;
+          char* ao = mpv_get_property_string(mpv_, "current-ao");
+          log::info("player: playing, audio output %s", ao ? ao : "none");
+          if (ao) mpv_free(ao);
+        }
       } else if (ev->event_id == MPV_EVENT_END_FILE) {
         auto* e = static_cast<mpv_event_end_file*>(ev->data);
         if (e && e->reason == MPV_END_FILE_REASON_EOF) {
@@ -237,6 +291,7 @@ class MpvPlayer : public Player {
   mpv_render_context* render_ = nullptr;
   State state_;
   bool video_ = false;
+  bool logged_ao_ = false;
   uint32_t last_props_ = 0;
 };
 #endif
@@ -244,12 +299,14 @@ class MpvPlayer : public Player {
 }  // namespace
 
 std::unique_ptr<Player> make_player(bool fake) {
+  if (fake) return std::make_unique<FakePlayer>();
 #if FINCH_WITH_MPV
-  if (!fake) return std::make_unique<MpvPlayer>();
+  return std::make_unique<MpvPlayer>();
 #else
-  (void)fake;
+  return std::make_unique<MissingPlayer>();
 #endif
-  return std::make_unique<FakePlayer>();
 }
+
+bool has_media_engine() { return FINCH_WITH_MPV != 0; }
 
 }  // namespace finch::player
