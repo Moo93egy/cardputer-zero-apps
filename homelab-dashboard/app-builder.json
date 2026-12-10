@@ -5,7 +5,7 @@
   "bin_name": "labdash",
   "description": "Homelab dashboard for the Cardputer Zero: sign in to Proxmox, Home Assistant or TrueNAS on the device.",
   "store": {
-    "summary": "Your homelab at a glance: sign in to Proxmox, Home Assistant or TrueNAS right on the device.",
+    "summary": "Homelab at a glance. Sign in to Proxmox, Home Assistant, TrueNAS on the device.",
     "description": "LabDash turns the Cardputer Zero into a pocket status board for your homelab.\n\nAdd Proxmox VE, Home Assistant and TrueNAS right on the device: type the address, your user name and password (2FA codes work too), and LabDash creates its own read-only token or API key and fetches everything else. Your password is never stored.\n\nSix tiles per page (or a compact list) show each service with a green, yellow or red bar, its main number and a short line of detail. Open a tile for the full picture: Proxmox nodes, VMs, containers and storage; TrueNAS apps, pools and alerts; open doors, unlocked locks, updates, people, thermostats and lights from Home Assistant.\n\nAlso supported through a config file: Pi-hole (v6 and v5), AdGuard Home, Uptime Kuma status pages, Docker (Engine API or socket proxy), Sonarr, Radarr, Lidarr, Readarr, Prowlarr, qBittorrent, Jellyseerr/Overseerr, and generic HTTP and TCP checks. Pause Pi-hole or AdGuard blocking and switch qBittorrent's speed limits with one key.\n\nPress D on the first screen to try the demo with sample data. LabDash talks only to the servers you add.",
     "categories": [
       "System Tools",
@@ -17,9 +17,7 @@
       "screenshots/detail-truenas.png",
       "screenshots/detail-home.png",
       "screenshots/services-add.png",
-      "screenshots/detail-proxmox.png",
-      "screenshots/setup-entities.png",
-      "screenshots/list.png"
+      "screenshots/detail-proxmox.png"
     ],
     "icon": "assets/images/labdash-256.png",
     "license": "MIT",
