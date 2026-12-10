@@ -243,7 +243,7 @@ std::string Client::video_url(const Item& item, const PlaybackInfo& pb, const St
   // stream keeps the CPU, the RAM and the Wi-Fi far from their limits.
   std::string u = base_ + "/Videos/" + net::url_encode(item.id) + "/master.m3u8?MediaSourceId=" +
                   net::url_encode(pb.media_source_id) + "&PlaySessionId=" + net::url_encode(pb.play_session_id) +
-                  "&DeviceId=" + net::url_encode(info_.device_id) + "&api_key=" + net::url_encode(s.token) +
+                  "&DeviceId=" + net::url_encode(info_.device_id) + "&ApiKey=" + net::url_encode(s.token) +
                   "&VideoCodec=h264&AudioCodec=aac,mp3&MaxWidth=" + std::to_string(o.max_width) +
                   "&VideoBitrate=" + std::to_string(o.video_bitrate) + "&AudioBitrate=" + std::to_string(o.audio_bitrate) +
                   "&MaxAudioChannels=2&TranscodingMaxAudioChannels=2&SegmentContainer=ts&MinSegments=1"
@@ -258,7 +258,7 @@ std::string Client::video_url(const Item& item, const PlaybackInfo& pb, const St
 std::string Client::audio_url(const Item& item, const std::string& play_session_id, const StreamOptions& o) const {
   const Session s = session();
   return base_ + "/Audio/" + net::url_encode(item.id) + "/universal?UserId=" + net::url_encode(s.user_id) +
-         "&DeviceId=" + net::url_encode(info_.device_id) + "&api_key=" + net::url_encode(s.token) +
+         "&DeviceId=" + net::url_encode(info_.device_id) + "&ApiKey=" + net::url_encode(s.token) +
          "&PlaySessionId=" + net::url_encode(play_session_id) + "&MaxStreamingBitrate=" +
          std::to_string(std::max(o.audio_bitrate, 128000)) +
          "&Container=mp3,aac,m4a%7Caac,m4b%7Caac,flac,ogg,opus,webma,wav&TranscodingContainer=mp3"

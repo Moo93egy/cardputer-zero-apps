@@ -6,8 +6,13 @@ cd "$(dirname "$0")/.."
 SYSROOT="${1:-$HOME/sysroot-arm64}"
 [ -d "$SYSROOT/usr/lib/aarch64-linux-gnu" ] || tools/make-sysroot.sh "$SYSROOT"
 cmake -S . -B build-arm64 -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/aarch64-cross.cmake -DFINCH_SYSROOT="$SYSROOT" \
-  -DUSE_DESKTOP=OFF -DFINCH_BUILD_TESTS=OFF -DCMAKE_BUILD_TYPE=Release
+  -DUSE_DESKTOP=OFF -DFINCH_BUILD_TESTS=OFF -DFINCH_REQUIRE_MPV=ON -DCMAKE_BUILD_TYPE=Release
 cmake --build build-arm64
+# 0.1.0 shipped without libmpv and only showed the demo picture. Never package such a binary.
+if ! readelf -d build-arm64/finch | grep -q 'NEEDED.*libmpv\.so'; then
+  echo "error: build-arm64/finch is not linked against libmpv" >&2
+  exit 1
+fi
 mkdir -p dist
 (cd build-arm64 && cpack -G DEB -B "$PWD/../dist" >/dev/null)
 rm -rf dist/_CPack_Packages

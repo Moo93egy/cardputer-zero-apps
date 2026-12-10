@@ -189,8 +189,10 @@ void Playback::start_current(int64_t start_ticks) {
     loading_ = false;
     const bool video = !item.is_audio();
     const std::string url = video ? client->video_url(item, info_, stream_) : client->audio_url(item, info_.play_session_id, stream_);
-    if (!engine_->start(url, start_ticks / 10000000.0, video, app_.config.volume)) {
-      app_.toast->show("Cannot play this item", Toast::Kind::Error);
+    const std::vector<std::string> headers = {"Authorization: " + client->auth_header()};
+    if (!engine_->start(url, start_ticks / 10000000.0, video, app_.config.volume, headers)) {
+      const std::string why = engine_->poll(now_).error;
+      app_.toast->show(why.empty() ? "Cannot play this item" : why, Toast::Kind::Error, 4000);
       active_ = false;
       return;
     }
@@ -444,6 +446,7 @@ int run() {
     Worker reports("reports");
     Navigator nav(screen);
     Toast toast(lv_layer_top(), app.fonts);
+    if (!player::has_media_engine()) log::error("this build has no media engine (libmpv): playback will fail");
     Playback playback(app, player::make_player(app.demo || env_on("FINCH_FAKE_PLAYER")));
     app.api = &api;
     app.reports = &reports;
