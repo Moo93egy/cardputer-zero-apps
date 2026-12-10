@@ -4,6 +4,8 @@
 #include <fstream>
 #include <sstream>
 
+#include "core/services.h"
+
 namespace labdash {
 
 bool parse_config(const std::string& text, AppConfig& out, std::string& error) {
@@ -29,22 +31,23 @@ bool parse_config(const std::string& text, AppConfig& out, std::string& error) {
     return false;
   }
   int index = 0;
-  for (const json& w : j["widgets"]) {
-    ++index;
-    if (!w.is_object() || !w.contains("type") || !w["type"].is_string()) {
-      out.problems.push_back("widget " + std::to_string(index) + ": missing \"type\"");
-      continue;
-    }
-    if (w.value("enabled", true) == false) continue;
-    WidgetConfig c;
-    c.type = w["type"].get<std::string>();
-    c.name = w.value("name", c.type);
-    c.interval_s = w.value("refresh_seconds", out.refresh_s);
-    if (c.interval_s < 5) c.interval_s = 5;
-    c.opts = w;
-    out.widgets.push_back(std::move(c));
-  }
+  for (const json& w : j["widgets"]) add_widget(out, w, ++index);
   return true;
+}
+
+void add_widget(AppConfig& out, const json& w, int index) {
+  if (!w.is_object() || !w.contains("type") || !w["type"].is_string()) {
+    out.problems.push_back("widget " + std::to_string(index) + ": missing \"type\"");
+    return;
+  }
+  if (w.value("enabled", true) == false) return;
+  WidgetConfig c;
+  c.type = w["type"].get<std::string>();
+  c.name = w.value("name", c.type);
+  c.interval_s = w.value("refresh_seconds", out.refresh_s);
+  if (c.interval_s < 5) c.interval_s = 5;
+  c.opts = w;
+  out.widgets.push_back(std::move(c));
 }
 
 std::vector<std::string> config_search_paths() {
@@ -60,16 +63,31 @@ std::vector<std::string> config_search_paths() {
 }
 
 bool load_config(AppConfig& out, std::string& error) {
+  bool found = false;
   for (const std::string& p : config_search_paths()) {
     std::ifstream in(p);
     if (!in) continue;
     std::stringstream ss;
     ss << in.rdbuf();
     out.path = p;
-    return parse_config(ss.str(), out, error);
+    if (!parse_config(ss.str(), out, error)) return false;
+    found = true;
+    break;
   }
-  error = "not found";
-  return false;
+  std::vector<json> services;
+  std::string serr;
+  if (!load_services(services_path(), services, serr)) {
+    out.problems.push_back(serr);
+  }
+  for (const json& w : services) {
+    add_widget(out, w, static_cast<int>(out.widgets.size()) + 1);
+    ++out.services;
+  }
+  if (!found && services.empty()) {
+    error = "not found";
+    return false;
+  }
+  return true;
 }
 
 }  // namespace labdash

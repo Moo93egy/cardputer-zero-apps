@@ -19,6 +19,7 @@ std::unique_ptr<Widget> make_qbittorrent(const WidgetConfig& cfg, std::string& e
 // jellyseerr and overseerr share the API.
 std::unique_ptr<Widget> make_jellyseerr(const WidgetConfig& cfg, std::string& error);
 std::unique_ptr<Widget> make_homeassistant(const WidgetConfig& cfg, std::string& error);
+std::unique_ptr<Widget> make_truenas(const WidgetConfig& cfg, std::string& error);
 std::unique_ptr<Widget> make_http_check(const WidgetConfig& cfg, std::string& error);
 std::unique_ptr<Widget> make_tcp_check(const WidgetConfig& cfg, std::string& error);
 

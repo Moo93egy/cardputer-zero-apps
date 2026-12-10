@@ -1,0 +1,12 @@
+[
+ {
+  "level": "WARNING",
+  "formatted": "App minio is in a crashed state.",
+  "dismissed": false
+ },
+ {
+  "level": "INFO",
+  "formatted": "Scrub of pool tank finished.",
+  "dismissed": false
+ }
+]

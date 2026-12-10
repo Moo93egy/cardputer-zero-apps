@@ -38,6 +38,9 @@ add_library(labdash_core STATIC
   src/core/http.cpp
   src/core/http_curl.cpp
   src/core/poller.cpp
+  src/core/services.cpp
+  src/core/truenas_api.cpp
+  src/core/websocket.cpp
   src/core/widget.cpp
   src/core/widgets/adguard.cpp
   src/core/widgets/arr.cpp
@@ -48,7 +51,9 @@ add_library(labdash_core STATIC
   src/core/widgets/pihole.cpp
   src/core/widgets/proxmox.cpp
   src/core/widgets/qbittorrent.cpp
+  src/core/widgets/truenas.cpp
   src/core/widgets/uptime_kuma.cpp)
+target_compile_definitions(labdash_core PRIVATE LABDASH_UA_VERSION="${PROJECT_VERSION}")
 target_include_directories(labdash_core PUBLIC src)
 target_link_libraries(labdash_core PUBLIC nlohmann_json::nlohmann_json CURL::libcurl Threads::Threads)
 target_compile_options(labdash_core PRIVATE -Wall -Wextra)
@@ -72,7 +77,8 @@ if(LABDASH_BUILD_APP)
     target_compile_definitions(lvgl PUBLIC USE_DESKTOP=0)
   endif()
 
-  set(LABDASH_APP_SOURCES src/app/main.cpp src/app/keys.cpp src/app/ui.cpp src/app/platform_common.cpp)
+  set(LABDASH_APP_SOURCES src/app/main.cpp src/app/keys.cpp src/app/ui.cpp src/app/theme.cpp src/app/wizard.cpp
+    src/app/platform_common.cpp)
   if(USE_DESKTOP)
     list(APPEND LABDASH_APP_SOURCES src/app/platform_sdl.cpp)
   else()

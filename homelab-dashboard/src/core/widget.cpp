@@ -111,6 +111,7 @@ const std::map<std::string, Factory>& registry() {
       {"jellyseerr", widgets::make_jellyseerr},
       {"overseerr", widgets::make_jellyseerr},
       {"homeassistant", widgets::make_homeassistant},
+      {"truenas", widgets::make_truenas},
       {"http", widgets::make_http_check},
       {"tcp", widgets::make_tcp_check},
   };

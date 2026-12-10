@@ -37,8 +37,15 @@
     { "type": "jellyseerr", "name": "Jellyseerr", "url": "http://192.168.1.20:5055", "api_key": "..." },
 
     // Home Assistant: Profile > Security > Long-lived access tokens. The first entity is the tile value.
+    // Leave "entities" out for a whole-home overview (open doors, locks, updates, lights).
+    // Easier: press S in LabDash and sign in; it makes the token for you.
     { "type": "homeassistant", "name": "Home", "url": "http://192.168.1.30:8123", "token": "...",
       "entities": ["sensor.house_power", { "id": "sensor.living_room_temperature", "name": "Living room" }] },
+
+    // TrueNAS 25.04 or later (websocket API): apps, pools, alerts. An API key of the user
+    // (Credentials > API keys), over https. Or press S in LabDash and sign in.
+    { "type": "truenas", "name": "NAS", "url": "https://192.168.1.40", "username": "truenas_admin",
+      "api_key": "1-...", "verify_tls": false, "enabled": false },
 
     // AdGuard Home: the web login.
     { "type": "adguard", "name": "AdGuard", "url": "http://192.168.1.3", "username": "admin", "password": "...",

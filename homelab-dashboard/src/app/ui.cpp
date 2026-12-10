@@ -11,6 +11,7 @@
 #include <ctime>
 
 #include "app/platform.h"
+#include "app/theme.h"
 #include "core/format.h"
 
 namespace labdash::app {
@@ -22,40 +23,6 @@ constexpr int kGridCols = 2;
 constexpr int kGridRows = 3;
 constexpr int kListRowH = 21;
 constexpr int kDetailRowH = 16;
-
-struct Palette {
-  lv_color_t bg, tile, tile_sel, border_sel, text, dim, ok, warn, down, unknown, header;
-};
-
-Palette palette(bool dark) {
-  if (dark) {
-    return {lv_color_hex(0x0d1117), lv_color_hex(0x161b22), lv_color_hex(0x1f2937), lv_color_hex(0x58a6ff),
-            lv_color_hex(0xe6edf3), lv_color_hex(0x8b949e), lv_color_hex(0x3fb950), lv_color_hex(0xd29922),
-            lv_color_hex(0xf85149), lv_color_hex(0x6e7681), lv_color_hex(0x010409)};
-  }
-  return {lv_color_hex(0xf6f8fa), lv_color_hex(0xffffff), lv_color_hex(0xddf4ff), lv_color_hex(0x0969da),
-          lv_color_hex(0x1f2328), lv_color_hex(0x656d76), lv_color_hex(0x1a7f37), lv_color_hex(0x9a6700),
-          lv_color_hex(0xcf222e), lv_color_hex(0x8c959f), lv_color_hex(0xeaeef2)};
-}
-
-// LVGL only cuts with "..." when the height is fixed, so give the label exactly one line.
-void one_line(lv_obj_t* l, int32_t width) {
-  lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_DOTS);
-  lv_obj_set_width(l, width);
-  lv_obj_set_height(l, lv_font_get_line_height(lv_obj_get_style_text_font(l, LV_PART_MAIN)));
-}
-
-lv_obj_t* box(lv_obj_t* parent, int x, int y, int w, int h, lv_color_t bg, int radius = 0) {
-  lv_obj_t* o = lv_obj_create(parent);
-  lv_obj_remove_style_all(o);
-  lv_obj_set_pos(o, x, y);
-  lv_obj_set_size(o, w, h);
-  lv_obj_set_style_bg_color(o, bg, 0);
-  lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
-  lv_obj_set_style_radius(o, radius, 0);
-  lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLLABLE);
-  return o;
-}
 
 const lv_font_t* load_font(const std::string& path, uint32_t size, const lv_font_t* fallback) {
   lv_font_t* f = lv_freetype_font_create(path.c_str(), LV_FREETYPE_FONT_RENDER_MODE_BITMAP, size,
@@ -151,7 +118,21 @@ lv_obj_t* Ui::label(lv_obj_t* parent, const std::string& text, const lv_font_t* 
   return l;
 }
 
+void Ui::open_services(bool add) {
+  const int others = static_cast<int>(cfg_.widgets.size()) - cfg_.services;
+  wizard_ = std::make_unique<Wizard>(fonts_, dark_, demo_ ? 0 : std::max(0, others), add);
+  dirty_ = true;
+}
+
+void Ui::show_services(Wizard::View v, const std::string& type) {
+  if (!wizard_) open_services(false);
+  wizard_->demo_view(v, type);
+  dirty_ = true;
+  tick();
+}
+
 void Ui::tick() {
+  if (wizard_ && wizard_->tick()) dirty_ = true;
   if (poller_) {
     const uint64_t v = poller_->version();
     if (v != seen_version_) {
@@ -179,6 +160,10 @@ void Ui::tick() {
 void Ui::render() {
   const Palette p = palette(dark_);
   lv_obj_t* scr = lv_screen_active();
+  if (wizard_) {
+    wizard_->render(scr);
+    return;
+  }
   lv_obj_clean(scr);
   lv_obj_set_style_bg_color(scr, p.bg, 0);
   lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
@@ -406,10 +391,10 @@ void Ui::render_help(lv_obj_t* parent) {
   const char* rows[][2] = {
       {"Arrows (fn+F X Z C)", "move"},
       {"Enter", "open the widget"},
-      {"Tab", "next page"},
-      {"R", "refresh now"},
+      {"Tab, R", "next page, refresh now"},
       {"L", "grid / list layout"},
       {"T", "dark / light theme"},
+      {"S", "services: add, edit, delete"},
       {"P O E A", "actions shown in a widget"},
       {"Esc", "back / quit"},
   };
@@ -432,38 +417,49 @@ void Ui::render_setup(lv_obj_t* parent) {
   lv_obj_t* t = label(bar, "LabDash  " LV_SYMBOL_HOME "  homelab dashboard", fonts_.bold, p.text);
   lv_obj_align(t, LV_ALIGN_LEFT_MID, 5, 0);
 
-  std::string body;
-  if (setup_.problem == "not found") {
-    body = "No config yet. Copy the example and add your services:\n";
+  if (setup_.problem != "not found") {
+    lv_obj_t* b = label(parent, "The config has a problem:\n" + setup_.problem, fonts_.small, p.warn);
+    lv_label_set_long_mode(b, LV_LABEL_LONG_MODE_WRAP);
+    lv_obj_set_width(b, kScreenW - 12);
+    lv_obj_set_pos(b, 6, kHeaderH + 3);
   } else {
-    body = "The config has a problem:\n" + setup_.problem + "\n";
+    lv_obj_t* h = label(parent, "Let's add your first service", fonts_.big, p.text);
+    lv_obj_set_pos(h, 10, kHeaderH + 8);
+    lv_obj_t* b = label(parent,
+                        "Sign in to Proxmox, Home Assistant or TrueNAS right here. LabDash creates its own "
+                        "read-only token and fetches the rest.",
+                        fonts_.small, p.dim);
+    lv_label_set_long_mode(b, LV_LABEL_LONG_MODE_WRAP);
+    lv_obj_set_width(b, kScreenW - 20);
+    lv_obj_set_pos(b, 10, kHeaderH + 34);
   }
-  lv_obj_t* b = label(parent, body, fonts_.small, setup_.problem == "not found" ? p.text : p.warn);
-  lv_label_set_long_mode(b, LV_LABEL_LONG_MODE_WRAP);
-  lv_obj_set_width(b, kScreenW - 12);
-  lv_obj_set_pos(b, 6, kHeaderH + 3);
-
-  std::string how = "cp " + setup_.example_path + " \\\n   ~/.config/labdash/config.json";
-  lv_obj_t* h = label(parent, how, fonts_.small, p.border_sel);
-  lv_obj_set_pos(h, 6, kHeaderH + 40);
-
   const std::string ip = local_ip();
-  std::string hint = ip.empty() ? "Edit it over SSH or with nano on the device." : "Edit it over SSH: ssh <user>@" + ip;
+  std::string hint = "Other services (Pi-hole, Docker, *arr...): " +
+                     std::string(ip.empty() ? "~/.config/labdash/config.json" : "config.json over ssh " + ip);
   lv_obj_t* s = label(parent, hint, fonts_.small, p.dim);
   lv_label_set_long_mode(s, LV_LABEL_LONG_MODE_WRAP);
-  lv_obj_set_width(s, kScreenW - 12);
-  lv_obj_set_pos(s, 6, kHeaderH + 76);
+  lv_obj_set_width(s, kScreenW - 20);
+  lv_obj_set_pos(s, 10, kHeaderH + 92);
 
   lv_obj_t* foot = box(parent, 0, kScreenH - 20, kScreenW, 20, p.header);
-  lv_obj_t* f = label(foot, "D  try the demo      Esc  quit", fonts_.bold, p.text);
+  lv_obj_t* f = label(foot, "Enter  add a service     D  demo     Esc  quit", fonts_.bold, p.text);
   lv_obj_align(f, LV_ALIGN_LEFT_MID, 6, 0);
 }
 
 bool Ui::handle(const KeyEvent& raw) {
   dirty_ = true;
+  if (wizard_) {
+    wizard_->handle(raw);
+    if (wizard_->closed()) {
+      if (wizard_->changed()) wants_reload_ = true;
+      wizard_.reset();
+    }
+    return true;
+  }
   if (view_ == View::Setup) {
     if (raw.key == Key::Esc) return false;
     if (raw.key == Key::Char && (raw.ch == 'd' || raw.ch == 'D')) wants_demo_ = true;
+    if (raw.key == Key::Enter || (raw.key == Key::Char && (raw.ch == 'a' || raw.ch == 'A'))) open_services(true);
     return true;
   }
   if (view_ == View::Help) {
@@ -526,6 +522,7 @@ bool Ui::handle_dashboard(const KeyEvent& raw) {
     case Key::Char:
       if (k.ch == 'r' || k.ch == 'R') poller_->refresh_all();
       if (k.ch == 'l' || k.ch == 'L') list_layout_ = !list_layout_;
+      if (k.ch == 's' || k.ch == 'S') open_services(false);
       if (k.ch >= '1' && k.ch <= '9') {
         const size_t pg = static_cast<size_t>(k.ch - '1');
         if (pg < pages()) selected_ = pg * per_page();

@@ -3,6 +3,26 @@
   "refresh_seconds": 5,
   "widgets": [
     {
+      "type": "proxmox",
+      "name": "Proxmox",
+      "url": "demo://pve",
+      "token_id": "root@pam!dash",
+      "token_secret": "x"
+    },
+    {
+      "type": "homeassistant",
+      "name": "Home",
+      "url": "demo://ha",
+      "token": "x"
+    },
+    {
+      "type": "truenas",
+      "name": "TrueNAS",
+      "url": "demo://truenas",
+      "username": "truenas_admin",
+      "api_key": "x"
+    },
+    {
       "type": "pihole",
       "name": "Pi-hole",
       "url": "demo://pihole",
@@ -13,13 +33,6 @@
       "name": "Uptime Kuma",
       "url": "demo://kuma",
       "slug": "home"
-    },
-    {
-      "type": "proxmox",
-      "name": "Proxmox",
-      "url": "demo://pve",
-      "token_id": "root@pam!dash",
-      "token_secret": "x"
     },
     {
       "type": "docker",
@@ -53,7 +66,7 @@
     },
     {
       "type": "homeassistant",
-      "name": "Home Assistant",
+      "name": "Energy",
       "url": "demo://ha",
       "token": "x",
       "entities": [

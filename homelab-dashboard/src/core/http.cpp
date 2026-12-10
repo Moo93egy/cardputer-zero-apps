@@ -4,7 +4,10 @@
 #include <chrono>
 #include <cstdio>
 #include <fstream>
+#include <deque>
 #include <sstream>
+
+#include <nlohmann/json.hpp>
 
 namespace labdash {
 
@@ -54,6 +57,8 @@ class FixtureHttp : public Http {
  public:
   explicit FixtureHttp(std::string root) : root_(std::move(root)) {}
 
+  std::unique_ptr<WebSocket> websocket() override { return make_fixture_websocket(root_); }
+
   HttpResponse request(const HttpRequest& req) override {
     HttpResponse r;
     // demo://<service>/<path>
@@ -85,7 +90,96 @@ class FixtureHttp : public Http {
   std::string root_;
 };
 
+bool read_file(const std::string& path, std::string& out) {
+  std::ifstream in(path);
+  if (!in) return false;
+  std::stringstream ss;
+  ss << in.rdbuf();
+  out = ss.str();
+  return true;
+}
+
+class FixtureWebSocket : public WebSocket {
+ public:
+  explicit FixtureWebSocket(std::string root) : root_(std::move(root)) {}
+
+  bool open(const std::string& url, bool, long, std::string& error) override {
+    std::string rest = url;
+    const auto scheme = rest.find("://");
+    if (scheme != std::string::npos) rest = rest.substr(scheme + 3);
+    const auto slash = rest.find('/');
+    service_ = rest.substr(0, slash);
+    const std::string path = slash == std::string::npos ? "/" : rest.substr(slash);
+    open_ = true;
+    queue_.clear();
+    if (path.find("/api/websocket") != std::string::npos) queue_.push_back(R"({"type":"auth_required"})");
+    (void)error;
+    return true;
+  }
+
+  bool send_text(const std::string& text, std::string& error) override {
+    if (!open_) {
+      error = "Not connected";
+      return false;
+    }
+    using nlohmann::json;
+    const json m = json::parse(text, nullptr, false);
+    if (m.is_discarded()) return true;
+    std::string body;
+    if (m.contains("method")) {  // JSON-RPC 2.0
+      const std::string method = m.value("method", std::string());
+      json reply = {{"jsonrpc", "2.0"}, {"id", m.value("id", json())}};
+      if (read_file(root_ + "/" + service_ + "/rpc_" + method + ".json", body)) {
+        reply["result"] = json::parse(body, nullptr, false);
+      } else {
+        reply["error"] = {{"code", -32601}, {"message", "Method does not exist"}};
+      }
+      queue_.push_back(reply.dump());
+    } else if (m.contains("type")) {  // Home Assistant
+      const std::string type = m.value("type", std::string());
+      if (type == "auth") {
+        queue_.push_back(R"({"type":"auth_ok","ha_version":"demo"})");
+        return true;
+      }
+      std::string name = type;
+      for (char& c : name) c = c == '/' ? '_' : c;
+      json reply = {{"id", m.value("id", 0)}, {"type", "result"}};
+      if (read_file(root_ + "/" + service_ + "/ws_" + name + ".json", body)) {
+        reply["success"] = true;
+        reply["result"] = json::parse(body, nullptr, false);
+      } else {
+        reply["success"] = false;
+        reply["error"] = {{"code", "unknown_command"}, {"message", "Unknown command."}};
+      }
+      queue_.push_back(reply.dump());
+    }
+    return true;
+  }
+
+  bool recv_text(std::string& out, long, std::string& error) override {
+    if (queue_.empty()) {
+      error = "Timed out";
+      return false;
+    }
+    out = queue_.front();
+    queue_.pop_front();
+    return true;
+  }
+
+  bool is_open() const override { return open_; }
+  void close() override { open_ = false; }
+
+ private:
+  std::string root_, service_;
+  bool open_ = false;
+  std::deque<std::string> queue_;
+};
+
 }  // namespace
+
+std::unique_ptr<WebSocket> make_fixture_websocket(const std::string& root) {
+  return std::make_unique<FixtureWebSocket>(root);
+}
 
 std::unique_ptr<Http> make_fixture_http(const std::string& root) { return std::make_unique<FixtureHttp>(root); }
 

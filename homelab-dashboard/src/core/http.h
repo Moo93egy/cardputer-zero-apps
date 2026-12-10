@@ -5,6 +5,8 @@
 #include <string>
 #include <vector>
 
+#include "core/websocket.h"
+
 namespace labdash {
 
 struct HttpRequest {
@@ -34,6 +36,9 @@ class Http {
   virtual HttpResponse request(const HttpRequest& req) = 0;
 
   HttpResponse get(const std::string& url, std::vector<std::pair<std::string, std::string>> headers = {});
+
+  // A new websocket for services that only speak that (TrueNAS). nullptr when not supported.
+  virtual std::unique_ptr<WebSocket> websocket() { return nullptr; }
 };
 
 // libcurl transport.
@@ -42,7 +47,11 @@ std::unique_ptr<Http> make_curl_http();
 // Serves files instead of the network: "demo://pihole/api/stats/summary?x=1" (or any URL whose
 // path starts with /<host>/... when base is set) reads <root>/pihole/api_stats_summary.json.
 // Used by the demo mode and the unit tests.
+// Its websockets answer from files too: a JSON-RPC call of "app.query" on demo://truenas/api/current
+// reads <root>/truenas/rpc_app.query.json (the result), a Home Assistant message of type "x/y" on
+// demo://ha/api/websocket reads <root>/ha/ws_x_y.json.
 std::unique_ptr<Http> make_fixture_http(const std::string& root);
+std::unique_ptr<WebSocket> make_fixture_websocket(const std::string& root);
 
 // "/api/stats/summary?x" -> "api_stats_summary". Exposed for the tests and the mock server.
 std::string fixture_name_for_path(const std::string& path);
