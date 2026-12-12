@@ -1,4 +1,4 @@
-// Home, item lists, search and settings.
+// Plain item lists (playlists, folders), search and settings.
 #include <csignal>
 #include <cstdlib>
 #include <memory>
@@ -129,179 +129,6 @@ class BrowseScreen : public Screen {
   bool mixed_;
 };
 
-// ---------- Home ----------
-
-class HomeScreen : public Screen {
- public:
-  explicit HomeScreen(App& app) : Screen(app), header_(root_, app.fonts, "Finch") {
-    header_.set_title(app.config.server_name.empty() ? "Finch" : "Finch  ·  " + app.config.server_name);
-    header_.set_hint(app.config.user_name);
-    list_ = std::make_unique<ListView>(root_, app.fonts, 2, 20, 316, 150);
-    list_->set_empty_text("Loading your libraries...");
-  }
-
-  void on_show() override { load(); }
-
-  bool on_key(const KeyEvent& k) override {
-    if (k.key == Key::Esc) {
-      if (std::getenv("FINCH_NO_QUIT")) return true;  // stress tests: stay in the app
-      if (app_.now - esc_at_ < 2000) {
-        std::raise(SIGTERM);  // the main loop quits cleanly (saves, reports the stop)
-      } else {
-        esc_at_ = app_.now;
-        app_.toast->show("Press Esc again to quit", Toast::Kind::Info, 1800);
-      }
-      return true;
-    }
-    if (k.key == Key::Enter && list_->size() > 0) {
-      activate(list_->selected());
-      return true;
-    }
-    if (k.key == Key::Char && k.ch == '/') {
-      app_.nav->push(make_search_screen(app_));
-      return true;
-    }
-    return list_->handle_key(k);
-  }
-
-  void tick(uint32_t now) override {
-    // Keep the "Now playing" line current.
-    if (now - last_np_ > 1000) {
-      last_np_ = now;
-      const bool np = app_.playback->active() && !app_.playback->is_video();
-      if (np != had_np_) rebuild();
-    }
-  }
-
- private:
-  enum class Kind { Retry, NowPlaying, Resume, NextUp, Library, Favorites, Search, Settings };
-  struct Entry {
-    Kind kind;
-    jf::Item item;
-  };
-
-  void load() {
-    if (loading_) return;
-    loading_ = true;
-    auto client = app_.client;
-    struct Home {
-      jf::Result<jf::ItemPage> views, resume, next;
-    };
-    app_.api->run(
-        alive_,
-        [client] {
-          Home h;
-          h.views = client->views();
-          if (h.views.ok()) {
-            h.resume = client->resume(30);
-            h.next = client->next_up(30);
-          }
-          return h;
-        },
-        [this](Home h) {
-          loading_ = false;
-          if (!h.views.ok()) {
-            list_->set_empty_text("Could not reach the server.\n" + h.views.error.message + "");
-            app_.error(h.views.error);
-            failed_ = true;
-            rebuild();
-            return;
-          }
-          failed_ = false;
-          views_ = h.views.value.items;
-          resume_count_ = h.resume.ok() ? static_cast<int>(h.resume.value.items.size()) : 0;
-          next_count_ = h.next.ok() ? static_cast<int>(h.next.value.items.size()) : 0;
-          rebuild();
-        });
-  }
-
-  void rebuild() {
-    entries_.clear();
-    std::vector<ListView::Row> rows;
-    had_np_ = app_.playback->active() && !app_.playback->is_video();
-    if (had_np_) {
-      entries_.push_back({Kind::NowPlaying, {}});
-      rows.push_back({"▶ " + app_.playback->current().name, "now playing", false});
-    }
-    if (failed_) {
-      entries_.push_back({Kind::Retry, {}});
-      rows.push_back({"Retry", "", false});
-    } else {
-      if (resume_count_ > 0) {
-        entries_.push_back({Kind::Resume, {}});
-        rows.push_back({"Continue watching", std::to_string(resume_count_), false});
-      }
-      if (next_count_ > 0) {
-        entries_.push_back({Kind::NextUp, {}});
-        rows.push_back({"Next up", std::to_string(next_count_), false});
-      }
-      for (const auto& v : views_) {
-        entries_.push_back({Kind::Library, v});
-        rows.push_back({v.name, "", false});
-      }
-      entries_.push_back({Kind::Favorites, {}});
-      rows.push_back({"Favorites", "", false});
-      entries_.push_back({Kind::Search, {}});
-      rows.push_back({"Search", "/", false});
-    }
-    entries_.push_back({Kind::Settings, {}});
-    rows.push_back({"Settings", "", true});
-    list_->set_rows(rows, true);
-  }
-
-  void activate(int i) {
-    if (i < 0 || i >= static_cast<int>(entries_.size())) return;
-    const Entry& e = entries_[static_cast<size_t>(i)];
-    switch (e.kind) {
-      case Kind::Retry: load(); break;
-      case Kind::NowPlaying: app_.nav->push(make_player_screen(app_)); break;
-      case Kind::Resume:
-        app_.nav->push(std::make_unique<BrowseScreen>(
-            app_, "Continue watching", [](jf::Client& c, int start, int) {
-              if (start > 0) return jf::Result<jf::ItemPage>::of({});
-              return c.resume(50);
-            }, true));
-        break;
-      case Kind::NextUp:
-        app_.nav->push(std::make_unique<BrowseScreen>(
-            app_, "Next up", [](jf::Client& c, int start, int) {
-              if (start > 0) return jf::Result<jf::ItemPage>::of({});
-              return c.next_up(50);
-            }, true));
-        break;
-      case Kind::Library: open_item(app_, e.item, {}, 0); break;
-      case Kind::Favorites: {
-        jf::ItemQuery q;
-        q.recursive = true;
-        q.filters = "IsFavorite";
-        q.include_types = "Movie,Series,Episode,MusicAlbum,Audio,MusicArtist,BoxSet";
-        app_.nav->push(std::make_unique<BrowseScreen>(
-            app_, "Favorites", [q](jf::Client& c, int start, int limit) {
-              jf::ItemQuery x = q;
-              x.start = start;
-              x.limit = limit;
-              return c.items(x);
-            }, true));
-        break;
-      }
-      case Kind::Search: app_.nav->push(make_search_screen(app_)); break;
-      case Kind::Settings: app_.nav->push(make_settings_screen(app_)); break;
-    }
-  }
-
-  Header header_;
-  std::unique_ptr<ListView> list_;
-  std::vector<Entry> entries_;
-  std::vector<jf::Item> views_;
-  int resume_count_ = 0;
-  int next_count_ = 0;
-  bool loading_ = false;
-  bool failed_ = false;
-  bool had_np_ = false;
-  uint32_t last_np_ = 0;
-  uint32_t esc_at_ = 0x80000000u;
-};
-
 // ---------- Search ----------
 
 class SearchScreen : public Screen {
@@ -417,41 +244,96 @@ class SettingsScreen : public Screen {
     rebuild();
   }
 
+  void on_show() override { rebuild(); }
+
+  void tick(uint32_t now) override {
+    // The HDMI line follows the cable.
+    if (now - last_check_ > 2000) {
+      last_check_ = now;
+      const bool m = app_.monitor_connected();
+      if (m != monitor_) rebuild();
+    }
+  }
+
   bool on_key(const KeyEvent& k) override {
     if (k.key == Key::Esc) {
       app_.nav->pop();
       return true;
     }
-    if (k.key == Key::Enter || ((k.key == Key::Left || k.key == Key::Right) && list_->selected() == 0)) {
-      switch (list_->selected()) {
-        case 0: {
+    const bool cycle = k.key == Key::Left || k.key == Key::Right;
+    if (k.key == Key::Enter || cycle) {
+      const int dir = k.key == Key::Left ? -1 : 1;
+      const int i = list_->selected();
+      if (i < 0 || i >= static_cast<int>(rows_.size())) return true;
+      switch (rows_[static_cast<size_t>(i)]) {
+        case Row::Quality: {
           int q = static_cast<int>(app_.config.quality);
-          q = (q + (k.key == Key::Left ? 2 : 1)) % 3;
+          q = (q + 3 + dir) % 3;
           app_.config.quality = static_cast<store::Quality>(q);
           app_.save();
-          rebuild();
           break;
         }
-        case 1: app_.sign_out(); break;
-        case 2:
+        case Row::Output: {
+          // Auto -> Cardputer screen -> HDMI monitor
+          static const store::Output order[] = {store::Output::Auto, store::Output::Lcd, store::Output::Hdmi};
+          int at = 0;
+          for (int j = 0; j < 3; ++j) {
+            if (order[j] == app_.config.output) at = j;
+          }
+          app_.config.output = order[(at + 3 + dir) % 3];
+          app_.save();
+          break;
+        }
+        case Row::HdmiQuality:
+          app_.config.hdmi_quality = app_.config.hdmi_quality == store::HdmiQuality::P720 ? store::HdmiQuality::P1080
+                                                                                          : store::HdmiQuality::P720;
+          app_.save();
+          break;
+        case Row::HdmiSound:
+          app_.config.hdmi_sound_on_monitor = !app_.config.hdmi_sound_on_monitor;
+          app_.save();
+          break;
+        case Row::SignOut:
+          if (!cycle) app_.sign_out();
+          return true;
+        case Row::ChangeServer:
+          if (cycle) return true;
           app_.playback->stop();
           app_.config.server_url.clear();
           app_.config.token.clear();
           app_.config.user_id.clear();
           app_.save();
           app_.nav->reset(make_server_screen(app_));
-          break;
-        default: break;
+          return true;
+        default: return true;
       }
+      rebuild();
       return true;
     }
     return list_->handle_key(k);
   }
 
  private:
+  enum class Row { Quality, Output, HdmiQuality, HdmiSound, Monitor, SignOut, ChangeServer, Server, Logs };
+
   void rebuild() {
     static const char* q[] = {"Low (saves data)", "Normal", "High (480p)"};
-    list_->set_rows({{"Video quality", q[static_cast<int>(app_.config.quality)], false},
+    monitor_ = app_.monitor_connected();
+    player::HdmiConnector c;
+    const bool found = player::find_connected_hdmi(c);
+    std::string monitor = monitor_ ? "Connected" : "Not connected";
+    if (found && !c.best_mode.empty()) monitor += " (" + c.best_mode + ")";
+    player::DesktopSession desk;
+    if (monitor_ && player::find_desktop_session(desk)) monitor += ", desktop";
+    const char* out = app_.config.output == store::Output::Auto  ? "Auto (HDMI if plugged in)"
+                      : app_.config.output == store::Output::Hdmi ? "HDMI monitor"
+                                                                  : "Cardputer screen";
+    rows_ = {Row::Quality, Row::Output, Row::HdmiQuality, Row::HdmiSound, Row::Monitor, Row::SignOut, Row::ChangeServer, Row::Server, Row::Logs};
+    list_->set_rows({{"Video quality (screen)", "\xE2\x97\x80 " + std::string(q[static_cast<int>(app_.config.quality)]) + " \xE2\x96\xB6", false},
+                     {"Play videos on", "\xE2\x97\x80 " + std::string(out) + " \xE2\x96\xB6", false},
+                     {"HDMI quality", app_.config.hdmi_quality == store::HdmiQuality::P1080 ? "1080p 30 fps (8 Mbps)" : "720p (3 Mbps)", false},
+                     {"HDMI sound", app_.config.hdmi_sound_on_monitor ? "Monitor speakers" : "Cardputer speaker", false},
+                     {"HDMI monitor", monitor, true},
                      {"Sign out", app_.config.user_name, false},
                      {"Change server", app_.config.server_name, false},
                      {"Server", app_.config.server_url, true},
@@ -461,11 +343,13 @@ class SettingsScreen : public Screen {
 
   Header header_;
   std::unique_ptr<ListView> list_;
+  std::vector<Row> rows_;
+  bool monitor_ = false;
+  uint32_t last_check_ = 0;
 };
 
 }  // namespace
 
-std::unique_ptr<Screen> make_home_screen(App& app) { return std::make_unique<HomeScreen>(app); }
 std::unique_ptr<Screen> make_search_screen(App& app) { return std::make_unique<SearchScreen>(app); }
 std::unique_ptr<Screen> make_settings_screen(App& app) { return std::make_unique<SettingsScreen>(app); }
 std::unique_ptr<Screen> make_browse_screen(App& app, const std::string& title, Loader loader) {

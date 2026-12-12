@@ -5,6 +5,10 @@
 namespace finch::store {
 
 enum class Quality { Low = 0, Medium = 1, High = 2 };
+// Where videos play. Auto: on the HDMI monitor when one is plugged in, else on the built-in screen.
+enum class Output { Lcd = 0, Hdmi = 1, Auto = 2 };
+// Stream size for the HDMI monitor. The CP0 (BCM2837) outputs and decodes at most 1080p at 30 fps.
+enum class HdmiQuality { P720 = 0, P1080 = 1 };
 
 struct Config {
   std::string device_id;
@@ -15,6 +19,9 @@ struct Config {
   std::string user_name;
   Quality quality = Quality::Medium;
   int volume = 80;
+  Output output = Output::Auto;
+  HdmiQuality hdmi_quality = HdmiQuality::P720;
+  bool hdmi_sound_on_monitor = true;  // false: the Cardputer's own speaker
   bool signed_in() const { return !server_url.empty() && !token.empty() && !user_id.empty(); }
 };
 

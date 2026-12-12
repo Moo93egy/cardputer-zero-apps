@@ -51,6 +51,7 @@ add_library(finch_core STATIC
   src/core/log.cpp
   src/core/crash.cpp
   src/core/worker.cpp
+  src/core/picture.cpp
   src/net/http.cpp
   src/net/url.cpp
   src/net/models.cpp
@@ -59,6 +60,7 @@ add_library(finch_core STATIC
   src/player/player.cpp
   src/platform/keys.cpp)
 target_include_directories(finch_core PUBLIC src)
+target_include_directories(finch_core SYSTEM PRIVATE third_party)
 target_compile_definitions(finch_core PUBLIC FINCH_VERSION="${PROJECT_VERSION}")
 target_link_libraries(finch_core PUBLIC nlohmann_json::nlohmann_json CURL::libcurl Threads::Threads)
 target_compile_options(finch_core PRIVATE -Wall -Wextra)
@@ -90,10 +92,15 @@ if(FINCH_BUILD_APP)
     src/main.cpp
     src/ui/app.cpp
     src/ui/widgets.cpp
+    src/ui/images.cpp
+    src/ui/rows.cpp
     src/ui/script.cpp
     src/ui/fake_server.cpp
     src/ui/screens/setup.cpp
     src/ui/screens/browse.cpp
+    src/ui/screens/home.cpp
+    src/ui/screens/library.cpp
+    src/ui/screens/detail.cpp
     src/ui/screens/play.cpp)
   if(USE_DESKTOP)
     find_package(SDL2 REQUIRED)

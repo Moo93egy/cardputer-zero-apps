@@ -1,6 +1,7 @@
 #include "net/models.h"
 
 #include <cstdio>
+#include <cstdlib>
 #include <nlohmann/json.hpp>
 
 namespace finch::jf {
@@ -79,6 +80,36 @@ Item to_item(const json& j) {
     for (const auto& v : *a) {
       if (v.is_string()) it.artists.push_back(v.get<std::string>());
     }
+  }
+  if (const json* t = child(j, "ImageTags"); t && t->is_object()) {
+    it.primary_tag = str(*t, "Primary");
+    it.thumb_tag = str(*t, "Thumb");
+  }
+  auto first_tag = [&j](const char* key) -> std::string {
+    const json* a = child(j, key);
+    if (a && a->is_array() && !a->empty() && a->front().is_string()) return a->front().get<std::string>();
+    return {};
+  };
+  it.backdrop_tag = first_tag("BackdropImageTags");
+  it.parent_backdrop_id = str(j, "ParentBackdropItemId");
+  it.parent_backdrop_tag = first_tag("ParentBackdropImageTags");
+  it.parent_thumb_id = str(j, "ParentThumbItemId");
+  it.parent_thumb_tag = str(j, "ParentThumbImageTag");
+  it.series_primary_tag = str(j, "SeriesPrimaryImageTag");
+  it.album_id = str(j, "AlbumId");
+  it.album_primary_tag = str(j, "AlbumPrimaryImageTag");
+  it.primary_aspect = num(j, "PrimaryImageAspectRatio");
+  it.official_rating = str(j, "OfficialRating");
+  it.community_rating = num(j, "CommunityRating");
+  it.status = str(j, "Status");
+  if (const json* g = child(j, "Genres"); g && g->is_array()) {
+    for (const auto& v : *g) {
+      if (v.is_string() && it.genres.size() < 4) it.genres.push_back(v.get<std::string>());
+    }
+  }
+  {
+    const std::string end = str(j, "EndDate");  // "2022-04-08T00:00:00.0000000Z"
+    if (end.size() >= 4) it.end_year = std::atoi(end.substr(0, 4).c_str());
   }
   if (const json* u = child(j, "UserData"); u && u->is_object()) {
     it.user.position_ticks = i64(*u, "PlaybackPositionTicks", 0);
@@ -241,6 +272,74 @@ std::string list_label(const Item& it) {
   if (it.type == "Episode" && it.index_number >= 0) return std::to_string(it.index_number) + ". " + it.name;
   if (it.is_audio() && it.index_number > 0) return std::to_string(it.index_number) + ". " + it.name;
   return it.name.empty() ? std::string("(no name)") : it.name;
+}
+
+std::string runtime_text(int64_t ticks) {
+  const int64_t minutes = ticks / 600000000;
+  if (minutes <= 0) return ticks > 0 ? format_ticks(ticks) : std::string();
+  if (minutes < 60) return std::to_string(minutes) + "m";
+  return std::to_string(minutes / 60) + "h " + std::to_string(minutes % 60) + "m";
+}
+
+std::string info_line(const Item& it) {
+  std::string out;
+  auto add = [&out](const std::string& part) {
+    if (part.empty()) return;
+    if (!out.empty()) out += " \xC2\xB7 ";  // middle dot
+    out += part;
+  };
+  if (it.type == "Episode") {
+    std::string se;
+    if (it.parent_index_number >= 0) se += "S" + std::to_string(it.parent_index_number);
+    if (it.index_number >= 0) se += (se.empty() ? "E" : ":E") + std::to_string(it.index_number);
+    add(se);
+  }
+  if (it.type == "Series" && it.year > 0) {
+    if (it.status == "Continuing") add(std::to_string(it.year) + "\xE2\x80\x93Present");
+    else if (it.end_year > it.year) add(std::to_string(it.year) + "\xE2\x80\x93" + std::to_string(it.end_year));
+    else add(std::to_string(it.year));
+  } else if (it.year > 0) {
+    add(std::to_string(it.year));
+  }
+  if (it.type == "MusicAlbum") add(it.album_artist);
+  add(it.official_rating);
+  if (it.type != "Series" && it.type != "MusicAlbum") add(runtime_text(it.runtime_ticks));
+  if (it.community_rating > 0) {
+    char buf[24];
+    std::snprintf(buf, sizeof(buf), "\xE2\x98\x85 %.1f", it.community_rating);  // star
+    add(buf);
+  }
+  return out;
+}
+
+ImageRef poster_ref(const Item& it) {
+  if (!it.primary_tag.empty()) return {it.id, "Primary", it.primary_tag};
+  if (!it.album_primary_tag.empty() && !it.album_id.empty()) return {it.album_id, "Primary", it.album_primary_tag};
+  if (!it.series_primary_tag.empty() && !it.series_id.empty()) return {it.series_id, "Primary", it.series_primary_tag};
+  return {};
+}
+
+ImageRef landscape_ref(const Item& it) {
+  if (!it.thumb_tag.empty()) return {it.id, "Thumb", it.thumb_tag};
+  // Episode stills, library covers and home videos are already 16:9.
+  const bool wide_primary = it.type == "Episode" || it.type == "CollectionFolder" || it.type == "UserView" ||
+                            it.primary_aspect > 1.3;
+  if (wide_primary && !it.primary_tag.empty()) return {it.id, "Primary", it.primary_tag};
+  if (!it.parent_thumb_tag.empty() && !it.parent_thumb_id.empty()) return {it.parent_thumb_id, "Thumb", it.parent_thumb_tag};
+  if (!it.backdrop_tag.empty()) return {it.id, "Backdrop", it.backdrop_tag};
+  if (!it.parent_backdrop_tag.empty() && !it.parent_backdrop_id.empty()) {
+    return {it.parent_backdrop_id, "Backdrop", it.parent_backdrop_tag};
+  }
+  return poster_ref(it);  // cropped to fit
+}
+
+ImageRef backdrop_ref(const Item& it) {
+  if (!it.backdrop_tag.empty()) return {it.id, "Backdrop", it.backdrop_tag};
+  if (!it.parent_backdrop_tag.empty() && !it.parent_backdrop_id.empty()) {
+    return {it.parent_backdrop_id, "Backdrop", it.parent_backdrop_tag};
+  }
+  if (!it.thumb_tag.empty()) return {it.id, "Thumb", it.thumb_tag};
+  return {};
 }
 
 }  // namespace finch::jf

@@ -21,7 +21,9 @@ namespace {
 
 using nlohmann::json;
 
-constexpr const char* kFields = "Overview,ChildCount";
+constexpr const char* kFields = "Overview,ChildCount,PrimaryImageAspectRatio,Genres";
+// Ask for the image tags of each item (one of each kind is enough for cards and backdrops).
+constexpr const char* kImages = "EnableImages=true&ImageTypeLimit=1&EnableImageTypes=Primary,Backdrop,Thumb";
 
 std::string header_escape(const std::string& s) {
   std::string out;
@@ -67,8 +69,9 @@ std::string query_string(const ItemQuery& q, const std::string& user_id, bool wi
   add("StartIndex", std::to_string(q.start));
   add("Limit", std::to_string(q.limit));
   add("Fields", kFields);
-  add("EnableImages", "false");
   add("EnableTotalRecordCount", "true");
+  s += s.empty() ? "?" : "&";
+  s += kImages;
   return s;
 }
 
@@ -109,12 +112,12 @@ std::string Client::auth_header() const {
   return h;
 }
 
-net::HttpResponse Client::get(const std::string& path, long timeout_ms) {
+net::HttpResponse Client::get(const std::string& path, long timeout_ms, const char* accept) {
   net::HttpRequest req;
   req.url = base_ + path;
   req.timeout_ms = timeout_ms;
   req.headers.push_back({"Authorization", auth_header()});
-  req.headers.push_back({"Accept", "application/json"});
+  req.headers.push_back({"Accept", accept});
   auto r = http_.send(req);
   if (r.status != 200) log::warn("GET %s -> %ld %s", path.c_str(), r.status, r.error.c_str());
   return r;
@@ -196,16 +199,35 @@ Result<ItemPage> Client::views() {
 
 Result<ItemPage> Client::resume(int limit) {
   const std::string uid = session().user_id;
-  const std::string q = "Limit=" + std::to_string(limit) + "&MediaTypes=Video&Fields=" + kFields + "&EnableImages=false";
+  const std::string q = "Limit=" + std::to_string(limit) + "&MediaTypes=Video&Fields=" + kFields + "&" + kImages;
   return check(get_with_fallback("/UserItems/Resume?userId=" + uid + "&" + q, "/Users/" + uid + "/Items/Resume?" + q),
                parse_items);
 }
 
-Result<ItemPage> Client::next_up(int limit) {
+Result<ItemPage> Client::next_up(int limit, const std::string& series_id) {
   const std::string uid = session().user_id;
-  return check(get("/Shows/NextUp?userId=" + uid + "&Limit=" + std::to_string(limit) + "&Fields=" + kFields +
-                   "&EnableImages=false"),
+  std::string q = "/Shows/NextUp?userId=" + uid + "&Limit=" + std::to_string(limit) + "&Fields=" + kFields + "&" + kImages;
+  if (!series_id.empty()) q += "&SeriesId=" + net::url_encode(series_id);
+  return check(get(q), parse_items);
+}
+
+Result<ItemPage> Client::latest(const std::string& parent_id, int limit) {
+  const std::string uid = session().user_id;
+  const std::string q = "ParentId=" + net::url_encode(parent_id) + "&Limit=" + std::to_string(limit) + "&Fields=" + kFields +
+                        "&" + kImages;
+  return check(get_with_fallback("/Items/Latest?userId=" + uid + "&" + q, "/Users/" + uid + "/Items/Latest?" + q),
                parse_items);
+}
+
+Result<std::string> Client::image(const ImageRef& ref, int w, int h) {
+  if (!ref.valid()) return Result<std::string>::fail(ErrorKind::Invalid, "no image");
+  const std::string path = "/Items/" + net::url_encode(ref.item_id) + "/Images/" + net::url_encode(ref.type) +
+                           "?fillWidth=" + std::to_string(w) + "&fillHeight=" + std::to_string(h) +
+                           "&quality=80&format=Jpg&tag=" + net::url_encode(ref.tag);
+  net::HttpResponse r = get(path, 8000, "image/jpeg,image/*");
+  if (r.status != 200) return Result<std::string>::fail(kind_for(r.status), message_for(r), r.status);
+  if (r.body.empty() || r.body.size() > 2 * 1024 * 1024) return Result<std::string>::fail(ErrorKind::Parse, "bad image");
+  return Result<std::string>::of(std::move(r.body));
 }
 
 Result<ItemPage> Client::items(const ItemQuery& q) {
@@ -247,7 +269,9 @@ std::string Client::video_url(const Item& item, const PlaybackInfo& pb, const St
                   "&VideoCodec=h264&AudioCodec=aac,mp3&MaxWidth=" + std::to_string(o.max_width) +
                   "&VideoBitrate=" + std::to_string(o.video_bitrate) + "&AudioBitrate=" + std::to_string(o.audio_bitrate) +
                   "&MaxAudioChannels=2&TranscodingMaxAudioChannels=2&SegmentContainer=ts&MinSegments=1"
-                  "&BreakOnNonKeyFrames=True&h264-profile=high,main,baseline&h264-level=40";
+                  "&BreakOnNonKeyFrames=True&h264-profile=high,main,baseline&h264-level=" + std::to_string(o.h264_level);
+  if (o.max_height > 0) u += "&MaxHeight=" + std::to_string(o.max_height);
+  if (o.max_framerate > 0) u += "&MaxFramerate=" + std::to_string(o.max_framerate);
   if (o.audio_stream_index >= 0) u += "&AudioStreamIndex=" + std::to_string(o.audio_stream_index);
   if (o.subtitle_stream_index >= 0) {
     u += "&SubtitleStreamIndex=" + std::to_string(o.subtitle_stream_index) + "&SubtitleMethod=Encode";

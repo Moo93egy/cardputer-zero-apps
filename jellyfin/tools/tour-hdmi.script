@@ -1,0 +1,16 @@
+# The remote-control page while a video plays on the HDMI monitor (FINCH_DEMO=1 FINCH_OUTPUT=hdmi).
+wait 400
+key enter
+wait 400
+idle
+wait 7000
+idle
+wait 1200
+key enter
+idle
+wait 1200
+key enter
+idle
+wait 2500
+shot 19-player-hdmi
+quit
