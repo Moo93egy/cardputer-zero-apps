@@ -340,6 +340,16 @@ void test_desktop_detect() {
   std::snprintf(addr.sun_path, sizeof(addr.sun_path), "%s", sock.c_str());
   CHECK(fd >= 0 && bind(fd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) == 0);
   CHECK(player::find_desktop_session(d) && d.wayland_display == "wayland-0" && d.x11_display == ":0" && d.runtime_dir == run);
+  // Two sockets (the device had wayland-0 and wayland-1): both are kept, lowest first.
+  std::remove((run + "/wayland-1").c_str());
+  const int fd2 = socket(AF_UNIX, SOCK_STREAM, 0);
+  sockaddr_un addr2{};
+  addr2.sun_family = AF_UNIX;
+  std::snprintf(addr2.sun_path, sizeof(addr2.sun_path), "%s", (run + "/wayland-1").c_str());
+  CHECK(fd2 >= 0 && bind(fd2, reinterpret_cast<sockaddr*>(&addr2), sizeof(addr2)) == 0);
+  CHECK(player::find_desktop_session(d) && d.wayland_displays.size() == 2 && d.wayland_displays[0] == "wayland-0" &&
+        d.wayland_displays[1] == "wayland-1" && d.x11_displays.size() == 1);
+  close(fd2);
   close(fd);
   unsetenv("FINCH_RUNTIME_DIR");
   unsetenv("FINCH_X11_DIR");

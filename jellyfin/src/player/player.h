@@ -27,6 +27,8 @@ struct DesktopSession {
   std::string wayland_display;  // "wayland-0" (preferred)
   std::string x11_display;      // ":0"
   std::string xauthority;       // ~/.Xauthority when present
+  std::vector<std::string> wayland_displays;  // every usable socket, preferred first
+  std::vector<std::string> x11_displays;      // every usable display, preferred first
   bool valid() const { return !wayland_display.empty() || !x11_display.empty(); }
   std::string describe() const;  // "Wayland wayland-0", "X11 :0"
 };

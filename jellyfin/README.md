@@ -156,6 +156,9 @@ tests         unit tests (no framework)
 - 0.2.1: HDMI playback works when the Raspberry Pi desktop is running on the monitor (it starts when a monitor is
   plugged in and holds the screen, so 0.2.0 could not draw there). Finch now plays in a full-screen window on that
   desktop (Wayland or X11) and sends the sound to its HDMI output. Settings shows whether a desktop is running.
+- 0.2.2: on the device the desktop had two Wayland sockets and the window did not open on the first one. Finch
+  now tries every Wayland socket (GPU, then plain shared memory) and every X display it may use, in turn, and logs
+  mpv's reason for each one that fails. A larger sound buffer stops the crackle when the desktop keeps the CPU busy.
 
 - 0.1.1: real playback. 0.1.0 packages were built without libmpv (a cross-build pkg-config bug) and only
   showed the demo picture with no sound. The build now fails without libmpv, and a build that has no
