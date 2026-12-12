@@ -3,7 +3,7 @@ Prebuilt arm64 .deb packages for Cardputer Zero (Debian 13). Unofficial, not yet
 | App | Package | Version | Source |
 |---|---|---|---|
 | LabDash (homelab dashboard) | labdash | 0.2.0 | homelab-dashboard/ |
-| Finch (Jellyfin client) | finch-jellyfin | 0.2.0 | jellyfin/ (PR #9) |
+| Finch (Jellyfin client) | finch-jellyfin | 0.2.1 | jellyfin/ (PR #9) |
 | KeeZero (KeePass viewer + TOTP) | keezero | 0.1.0-rev1 | keepass/ (branch keepass-viewer) |
 | PodShelf (podcasts + Audiobookshelf) | podshelf | 0.2.0 | podshelf/ (PR #7) |
 
