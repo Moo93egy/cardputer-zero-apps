@@ -9,6 +9,7 @@
 #include <functional>
 #include <nlohmann/json.hpp>
 #include <sstream>
+#include <thread>
 
 namespace podshelf {
 
@@ -18,7 +19,10 @@ using nlohmann::json;
 namespace {
 
 json podcast_to_json(const Podcast& p) {
-  return json{{"feed_url", p.feed_url}, {"title", p.title}, {"author", p.author}, {"artwork_url", p.artwork_url}};
+  json j{{"feed_url", p.feed_url}, {"title", p.title}, {"author", p.author}, {"artwork_url", p.artwork_url}};
+  if (p.auto_download) j["auto_download"] = true;
+  if (p.auto_seen) j["auto_seen"] = p.auto_seen;
+  return j;
 }
 
 Podcast podcast_from_json(const json& j) {
@@ -27,6 +31,8 @@ Podcast podcast_from_json(const json& j) {
   p.title = j.value("title", "");
   p.author = j.value("author", "");
   p.artwork_url = j.value("artwork_url", "");
+  p.auto_download = j.value("auto_download", false);
+  p.auto_seen = j.value("auto_seen", static_cast<std::time_t>(0));
   return p;
 }
 
@@ -104,6 +110,8 @@ bool State::load() {
     settings_.skip_forward = s.value("skip_forward", settings_.skip_forward);
     settings_.speed = s.value("speed", settings_.speed);
     settings_.volume = s.value("volume", settings_.volume);
+    settings_.auto_keep = s.value("auto_keep", settings_.auto_keep);
+    settings_.delete_finished = s.value("delete_finished", settings_.delete_finished);
   }
   if (j.contains("audiobookshelf") && j["audiobookshelf"].is_object()) {
     const auto& a = j["audiobookshelf"];
@@ -131,7 +139,9 @@ bool State::save() const {
   j["settings"] = {{"skip_back", settings_.skip_back},
                    {"skip_forward", settings_.skip_forward},
                    {"speed", settings_.speed},
-                   {"volume", settings_.volume}};
+                   {"volume", settings_.volume},
+                   {"auto_keep", settings_.auto_keep},
+                   {"delete_finished", settings_.delete_finished}};
   j["audiobookshelf"] = {{"server", abs_.server},
                          {"username", abs_.username},
                          {"access_token", abs_.access_token},
@@ -167,6 +177,22 @@ void State::unsubscribe(const std::string& feed_url) {
       return;
     }
   }
+}
+
+void State::set_auto_download(const std::string& feed_url, bool on, std::time_t seen) {
+  for (auto& s : subs_) {
+    if (s.feed_url == feed_url) {
+      s.auto_download = on;
+      s.auto_seen = seen;
+    }
+  }
+}
+
+const Podcast* State::subscription(const std::string& feed_url) const {
+  for (const auto& s : subs_) {
+    if (s.feed_url == feed_url) return &s;
+  }
+  return nullptr;
 }
 
 void State::update_subscription(const Podcast& p) {
@@ -218,11 +244,13 @@ void State::write_feed_cache(const std::string& feed_url, const std::string& xml
   std::error_code ec;
   fs::create_directories(dir_ + "/feeds", ec);
   const std::string path = feed_cache_path(feed_url);
-  std::ofstream out(path + ".tmp", std::ios::binary | std::ios::trunc);
+  // A temporary name of its own: the feed refresh and an open podcast can write at the same time.
+  const std::string tmp = path + "." + std::to_string(std::hash<std::thread::id>{}(std::this_thread::get_id())) + ".tmp";
+  std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
   if (!out) return;
   out << xml;
   out.close();
-  std::rename((path + ".tmp").c_str(), path.c_str());
+  std::rename(tmp.c_str(), path.c_str());
 }
 
 }  // namespace podshelf

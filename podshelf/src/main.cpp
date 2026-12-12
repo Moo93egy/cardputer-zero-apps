@@ -4,6 +4,7 @@
 #include <cstring>
 
 #include "core/demo.h"
+#include "core/downloads.h"
 #include "core/http.h"
 #include "core/state.h"
 #include "lvgl.h"
@@ -35,6 +36,9 @@ int main(int argc, char** argv) {
   Http& http = demo ? demo_http() : default_http();
   auto player = make_player(demo);
 
-  app::App app(*plat, state, http, *player, demo);
+  Downloads downloads(http, demo ? State::default_dir() + "-demo/downloads" : Downloads::default_dir());
+  downloads.start();
+
+  app::App app(*plat, state, http, *player, downloads, demo);
   return app.run();
 }

@@ -40,6 +40,7 @@ find_package(Threads REQUIRED)
 add_library(podshelf_core STATIC
   src/core/abs.cpp
   src/core/demo.cpp
+  src/core/downloads.cpp
   src/core/http_curl.cpp
   src/core/rss.cpp
   src/core/search.cpp
@@ -89,6 +90,7 @@ if(PODSHELF_BUILD_APP)
     ${PODSHELF_PLATFORM_SRC}
     src/ui/app.cpp
     src/ui/screens_abs.cpp
+    src/ui/screens_downloads.cpp
     src/ui/screens_home.cpp
     src/ui/screens_player.cpp
     src/ui/screens_podcasts.cpp

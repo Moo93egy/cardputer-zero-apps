@@ -28,7 +28,7 @@ class HomeScreen : public Screen {
   };
 
  private:
-  enum class Action { Continue, Episode, Podcasts, Search, Abs };
+  enum class Action { Continue, Episode, Podcasts, Search, Abs, Downloads };
   struct Entry {
     Action action;
     int episode = -1;  // index in new_
@@ -43,6 +43,10 @@ class HomeScreen : public Screen {
   std::vector<NewEpisode> new_;
   bool was_active_ = false;
   bool loaded_ = false;
+  unsigned feeds_generation_ = 0;
+  unsigned downloads_generation_ = 0;
+  uint32_t next_check_ms_ = 0;
+  std::string confirm_;
 };
 
 class SettingsScreen : public Screen {
@@ -85,13 +89,21 @@ void open_episode_menu(App& app, const Podcast& podcast, const Episode& episode,
                        std::function<void()> changed);
 // The show notes screen for an episode (Enter plays).
 void open_episode_notes(App& app, const Podcast& podcast, const Episode& episode);
+// D on an episode: download it, or cancel the download, or (asking first) delete the file.
+// `confirm` holds the guid waiting for a second D press.
+void toggle_download(App& app, const Podcast& podcast, const Episode& episode, std::string& confirm);
+// The download state of an episode as short text for the right of a row ("" when not downloaded),
+// and its colour.
+std::string download_badge(App& app, const std::string& guid, uint32_t& color);
+// The menu for a whole show: download all, download unplayed, auto-download, remove downloads.
+void open_show_download_menu(App& app, const Podcast& podcast, const std::vector<Episode>& episodes);
 
 class SubscriptionsScreen : public Screen {
  public:
   using Screen::Screen;
   void build(lv_obj_t* root) override;
   bool key(const ui::KeyEvent& e) override;
-  void tick() override { header_->tick(); }
+  void tick() override { tick_downloads(); }
   void resumed() override { refresh(); }
   int tab() const override { return kTabPodcasts; }
 
@@ -99,14 +111,54 @@ class SubscriptionsScreen : public Screen {
   void refresh();
   void remove(int sub);
   int sub_index() const;  // the selected subscription, -1 on other rows
+  void tick_downloads();
   std::unique_ptr<Header> header_;
   std::unique_ptr<ListView> list_;
   int confirm_delete_ = -1;
+  unsigned seen_generation_ = 0;
+  uint32_t next_check_ms_ = 0;
+};
+
+// Every downloaded episode, with what is still downloading at the top and the space used.
+class DownloadsScreen : public Screen {
+ public:
+  using Screen::Screen;
+  void build(lv_obj_t* root) override;
+  bool key(const ui::KeyEvent& e) override;
+  void tick() override;
+  void resumed() override { refresh(); }
+
+ private:
+  void refresh();
+  const Download* selected() const;
+  std::unique_ptr<Header> header_;
+  std::unique_ptr<ListView> list_;
+  lv_obj_t* footer_ = nullptr;
+  std::vector<Download> items_;
+  std::vector<int> row_item_;  // row -> index in items_, -1 for headings
+  std::string confirm_;
+  unsigned seen_generation_ = 0;
+  uint32_t next_check_ms_ = 0;
+};
+
+// Ready-made searches: language-learning podcasts by language.
+class TopicsScreen : public Screen {
+ public:
+  using Screen::Screen;
+  void build(lv_obj_t* root) override;
+  bool key(const ui::KeyEvent& e) override;
+  void tick() override { header_->tick(); }
+
+ private:
+  std::unique_ptr<Header> header_;
+  std::unique_ptr<ListView> list_;
 };
 
 class SearchScreen : public Screen {
  public:
   using Screen::Screen;
+  // Starts with `term` already searched (from the topics list).
+  SearchScreen(App& app, std::string term) : Screen(app), initial_(std::move(term)) {}
   void build(lv_obj_t* root) override;
   bool key(const ui::KeyEvent& e) override;
   void tick() override;
@@ -117,11 +169,13 @@ class SearchScreen : public Screen {
   void run_search();
   void focus_field(bool on);
   void show_results();
+  void show_start();  // the list before any search: browse topics
   std::unique_ptr<Header> header_;
   std::unique_ptr<TextField> field_;
   std::unique_ptr<ListView> list_;
   lv_obj_t* footer_ = nullptr;
   std::vector<Podcast> results_;
+  std::string initial_;
   bool busy_ = false;
 };
 
@@ -130,12 +184,13 @@ class PodcastScreen : public Screen {
   PodcastScreen(App& app, Podcast podcast) : Screen(app), podcast_(std::move(podcast)) {}
   void build(lv_obj_t* root) override;
   bool key(const ui::KeyEvent& e) override;
-  void tick() override { header_->tick(); }
+  void tick() override;
   void resumed() override { show(); }
 
  private:
   void load();
   void show();
+  Row episode_row(size_t index) const;
   void apply(const std::string& xml, bool from_network);
   std::unique_ptr<Header> header_;
   std::unique_ptr<ListView> list_;
@@ -145,6 +200,10 @@ class PodcastScreen : public Screen {
   Podcast podcast_;
   Feed feed_;
   bool have_feed_ = false;
+  std::string confirm_;
+  std::vector<std::string> badges_;  // download state each row was drawn with
+  unsigned seen_generation_ = 0;
+  uint32_t next_check_ms_ = 0;
 };
 
 // --- Audiobookshelf ---

@@ -4,7 +4,7 @@ Podcasts and Audiobookshelf for the M5Stack Cardputer Zero (320x170 screen, 46-k
 
 <p>
 <img src="screenshots/1-home.png" width="320"> <img src="screenshots/4-player.png" width="320">
-<img src="screenshots/3-episodes.png" width="320"> <img src="screenshots/8-menu.png" width="320">
+<img src="screenshots/3-episodes.png" width="320"> <img src="screenshots/10-downloads.png" width="320">
 <img src="screenshots/5-audiobookshelf.png" width="320"> <img src="screenshots/6-book.png" width="320">
 </p>
 
@@ -15,7 +15,16 @@ Podcasts and Audiobookshelf for the M5Stack Cardputer Zero (320x170 screen, 46-k
 
 - **Podcasts:** search the Apple Podcasts directory or paste any RSS feed address, subscribe, browse
   episodes, read show notes. Every episode resumes where you stopped; finished ones are marked played.
-  Feeds are cached on the card, so lists open at once and work offline.
+  Feeds are cached on the card, so lists open at once and work offline. "Learn a language" lists
+  language-learning shows by language; an Apple Podcasts link opens the show's feed.
+- **Downloads:** D downloads an episode, A downloads a whole show (all, unplayed or the newest five).
+  Progress, space used and space left are shown; downloads resume after a restart or a dropped
+  connection and play without Wi-Fi. Auto-download fetches new episodes of chosen shows (feeds are
+  checked at start and every hour). Delete one, a show, everything played, or delete after playing.
+  Files go to `~/.local/share/podshelf/downloads/<show>/` (`$PODSHELF_DOWNLOADS` changes that).
+- **YouTube:** not supported, on purpose. YouTube's terms don't allow apps to save its videos, so an
+  app that downloads them can't be in the Store. Most YouTube shows also publish a podcast feed: search
+  for the show's name.
 - **Audiobookshelf:** sign in to your own server with a password or an API key. Continue listening,
   browse and search libraries (books and podcasts), chapters, multi-file books. Progress syncs back to
   the server (playback sessions, like the official apps), and expired tokens refresh by themselves.
@@ -36,6 +45,9 @@ socket. The UI is C++17 with LVGL 9.5, like the official CardputerZero Template.
 | Lists | Tab | more: a menu of actions for the selected row |
 | Anywhere | Space | open the player while something plays |
 | Episodes | S / M / I | subscribe, mark played, show notes |
+| Episodes | D | download; on a downloading episode: cancel; on a downloaded one, twice: delete |
+| Episodes | A | download the whole show, or turn auto-download on |
+| Downloads | Enter / D twice | play / delete (Tab: delete a show, everything played, cancel all) |
 | Podcasts tab | D twice | remove a subscription |
 | Search, library | Tab | jump to the search box |
 | Player | Space or Enter | play / pause |
@@ -50,7 +62,7 @@ socket. The UI is C++17 with LVGL 9.5, like the official CardputerZero Template.
 sudo apt install cmake ninja-build g++ libsdl2-dev libfreetype-dev libcurl4-openssl-dev
 cmake -S . -B build-sim -G Ninja
 cmake --build build-sim
-./build-sim/podshelf_tests              # unit tests (103 checks)
+./build-sim/podshelf_tests              # unit tests (149 checks)
 PODSHELF_DEMO=1 ./build-sim/podshelf    # simulator with a fake directory and server, no network needed
 ```
 
@@ -90,7 +102,7 @@ PodShelf then shows up in the launcher. Settings and progress live in `~/.config
 
 1. Get `czdev`: `git clone https://github.com/CardputerZero/AppBuilder && cd AppBuilder && ./czdev login`
    (GitHub device sign-in as the account in `app-builder.json` → `store.author.github`).
-2. From this folder: `../AppBuilder/czdev publish --deb dist/podshelf_0.2.0_arm64.deb`
+2. From this folder: `../AppBuilder/czdev publish --deb dist/podshelf_0.3.0_arm64.deb`
    It uploads the .deb to a release in your fork of `CardputerZero/packages` and opens a PR with the
    listing from `app-builder.json` (summary, description, icon, 6 screenshots, share code `PDSH`).
 3. CI validates the package. The first release is reviewed by a maintainer, who may ask for a short

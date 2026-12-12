@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <filesystem>
 
+#include "core/rss.h"
 #include "core/text.h"
 #include "ui/screens.h"
 #include "ui/theme.h"
@@ -69,8 +70,8 @@ void Screen::abs(std::function<std::function<void()>(AbsClient&)> job) { app_.ab
 
 // --- App ---
 
-App::App(platform::Platform& platform, State& state, Http& http, Player& player, bool demo)
-    : platform_(platform), state_(state), http_(http), player_(player), demo_(demo) {
+App::App(platform::Platform& platform, State& state, Http& http, Player& player, Downloads& downloads, bool demo)
+    : platform_(platform), state_(state), http_(http), player_(player), downloads_(downloads), demo_(demo) {
   worker_ = std::thread([this] { worker_loop(); });
   load_fonts();
   player_.set_speed(state_.settings().speed);
@@ -84,6 +85,7 @@ App::~App() {
   }
   cv_.notify_all();
   if (worker_.joinable()) worker_.join();
+  if (refresher_.joinable()) refresher_.join();
 }
 
 void App::load_fonts() {
@@ -138,6 +140,11 @@ void App::abs_async(std::function<std::function<void()>(AbsClient&)> job, std::w
       if (done) done();
     };
   });
+}
+
+void App::post_ui(std::function<void()> fn) {
+  std::lock_guard<std::mutex> lock(mu_);
+  ui_queue_.push_back(std::move(fn));
 }
 
 void App::drain_ui_queue() {
@@ -256,7 +263,9 @@ void App::play_podcast(const Podcast& podcast, const Episode& episode, double st
   now_.last_save_ms = platform::tick_ms();
   state_.set_last_played(now_.item);
   save_state();
-  player_.load({Track{episode.audio_url, 0, now_.item.duration}}, start, {});
+  // A downloaded copy plays without a network.
+  const std::string local = downloads_.local_file(episode.guid);
+  player_.load({Track{local.empty() ? episode.audio_url : local, 0, now_.item.duration}}, start, {});
   sleep_chapter_ = -1;
   open_now_playing();
 }
@@ -434,7 +443,12 @@ void App::tick_playback() {
     return;
   }
   if (st.ended) {
-    if (now_.item.source == PlayItem::Source::Podcast) state_.set_played(now_.item.id, true);
+    if (now_.item.source == PlayItem::Source::Podcast) {
+      state_.set_played(now_.item.id, true);
+      if (state_.settings().delete_finished && !downloads_.local_file(now_.item.id).empty()) {
+        downloads_.remove(now_.item.id);
+      }
+    }
     finish_session(false);
     now_.active = false;
     player_.stop();
@@ -537,6 +551,7 @@ int App::run() {
     }
     drain_ui_queue();
     tick_playback();
+    tick_downloads();
     if (!stack_.empty()) stack_.back()->tick();
     if (toast_ && toast_until_ && platform::tick_ms() > toast_until_) {
       lv_obj_add_flag(toast_, LV_OBJ_FLAG_HIDDEN);
@@ -547,9 +562,173 @@ int App::run() {
   }
   finish_session(true);
   player_.stop();
+  downloads_.stop();
   save_state();
   while (!stack_.empty()) stack_.pop_back();
   return 0;
+}
+
+// --- downloads ---
+
+namespace {
+
+// Asks for `need` more bytes; false (with a toast) when the disk is too full.
+bool has_room(App& app, uint64_t need) {
+  const uint64_t free = app.downloads().free_bytes();
+  if (free >= need + Downloads::kReserveBytes) return true;
+  app.toast("Not enough space: needs about " + format_bytes(need) + ", " + format_bytes(free) + " free", true);
+  return false;
+}
+
+}  // namespace
+
+void App::download_episode(const Podcast& podcast, const Episode& episode) {
+  if (auto d = downloads_.get(episode.guid)) {
+    if (d->status == Download::Status::Failed) {
+      downloads_.retry(episode.guid);
+      toast("Trying again: " + episode.title);
+    } else {
+      toast(d->done() ? "Already downloaded" : "Already downloading");
+    }
+    return;
+  }
+  if (!has_room(*this, estimate_size(episode))) return;
+  downloads_.enqueue(podcast, episode);
+  toast("Downloading " + episode.title);
+}
+
+void App::download_episodes(const Podcast& podcast, const std::vector<Episode>& episodes, const std::string& what) {
+  std::vector<const Episode*> todo;
+  uint64_t need = 0;
+  for (const auto& e : episodes) {
+    if (downloads_.get(e.guid)) continue;
+    todo.push_back(&e);
+    need += estimate_size(e);
+  }
+  if (todo.empty()) {
+    toast("Nothing new to download");
+    return;
+  }
+  if (!has_room(*this, need)) return;
+  for (const Episode* e : todo) downloads_.enqueue(podcast, *e);
+  toast("Downloading " + std::to_string(todo.size()) + " " + what + " (about " + format_bytes(need) + ")");
+}
+
+void App::set_auto_download(const Podcast& podcast, const std::vector<Episode>& episodes, bool on) {
+  if (!on) {
+    state_.set_auto_download(podcast.feed_url, false, 0);
+    save_state();
+    toast("Auto-download off for " + podcast.title);
+    return;
+  }
+  if (!state_.is_subscribed(podcast.feed_url)) state_.subscribe(podcast);
+  std::time_t newest = 0;
+  for (const auto& e : episodes) newest = std::max(newest, e.published);
+  state_.set_auto_download(podcast.feed_url, true, newest);
+  save_state();
+  // Start with the newest few that are not played yet.
+  std::vector<Episode> first;
+  for (const auto& e : episodes) {
+    if (static_cast<int>(first.size()) >= state_.settings().auto_keep) break;
+    if (!state_.progress(e.guid).played) first.push_back(e);
+  }
+  toast("Auto-download on: new episodes download by themselves");
+  if (!first.empty()) download_episodes(podcast, first, first.size() == 1 ? "new episode" : "newest episodes");
+}
+
+void App::apply_auto_download(const Podcast& podcast, const Feed& feed) {
+  const Podcast* sub = state_.subscription(podcast.feed_url);
+  if (!sub || !sub->auto_download) return;
+  const std::time_t seen = sub->auto_seen;
+  std::time_t newest = seen;
+  std::vector<Episode> fresh;
+  for (const auto& e : feed.episodes) {  // newest first
+    newest = std::max(newest, e.published);
+    if (e.published <= seen) continue;
+    if (static_cast<int>(fresh.size()) < state_.settings().auto_keep && !state_.progress(e.guid).played) {
+      fresh.push_back(e);
+    }
+  }
+  if (newest != seen) state_.set_auto_download(podcast.feed_url, true, newest);
+  uint64_t need = 0;
+  for (const auto& e : fresh) need += estimate_size(e);
+  if (fresh.empty() || downloads_.free_bytes() < need + Downloads::kReserveBytes) return;
+  for (const auto& e : fresh) downloads_.enqueue(*sub, e);
+}
+
+void App::refresh_feeds(bool manual) {
+  if (refreshing_.exchange(true)) {
+    if (manual) toast("Already checking for new episodes");
+    return;
+  }
+  if (refresher_.joinable()) refresher_.join();
+  next_refresh_ms_ = platform::tick_ms() + 60u * 60u * 1000u;
+  const std::vector<Podcast> subs = state_.subscriptions();
+  if (subs.empty()) {
+    refreshing_ = false;
+    if (manual) toast("Subscribe to a show first");
+    return;
+  }
+  if (manual) toast("Checking " + std::to_string(subs.size()) + (subs.size() == 1 ? " show..." : " shows..."));
+  const State* state = &state_;
+  refresher_ = std::thread([this, subs, state, manual] {
+    int failed = 0;
+    for (const Podcast& p : subs) {
+      {
+        std::lock_guard<std::mutex> lock(mu_);
+        if (stopping_) return;
+      }
+      const HttpResponse r = http_.get(p.feed_url);
+      Feed feed;
+      std::string error;
+      if (!r.ok() || !parse_feed(r.body, p.feed_url, feed, error)) {
+        ++failed;
+        continue;
+      }
+      state->write_feed_cache(p.feed_url, r.body);
+      auto shared = std::make_shared<Feed>(std::move(feed));
+      post_ui([this, p, shared] {
+        Podcast updated = p;
+        if (!shared->podcast.title.empty()) updated.title = shared->podcast.title;
+        if (!shared->podcast.author.empty()) updated.author = shared->podcast.author;
+        state_.update_subscription(updated);
+        apply_auto_download(updated, *shared);
+      });
+    }
+    const int total = static_cast<int>(subs.size());
+    post_ui([this, failed, total, manual] {
+      refreshing_ = false;
+      ++feeds_generation_;
+      save_state();
+      if (failed < total) downloads_.retry_failed();  // the network works again
+      if (manual) {
+        toast(failed == 0 ? "All shows are up to date"
+                          : "Could not reach " + std::to_string(failed) + " of " + std::to_string(total) + " shows",
+              failed > 0);
+      }
+    });
+  });
+}
+
+void App::tick_downloads() {
+  // Check the feeds a few seconds after start, then every hour.
+  const uint32_t now = platform::tick_ms();
+  if (next_refresh_ms_ == 0) next_refresh_ms_ = now + 4000;
+  if (now >= next_refresh_ms_ && !refreshing_) refresh_feeds(false);
+  // Say so when the queue is done.
+  const int pending = downloads_.pending();
+  if (last_pending_ > 0 && pending == 0) {
+    int failed = 0;
+    for (const auto& d : downloads_.list()) {
+      if (d.status == Download::Status::Failed) ++failed;
+    }
+    if (failed > 0) {
+      toast(std::to_string(failed) + (failed == 1 ? " download failed" : " downloads failed") + ": see Downloads", true);
+    } else {
+      toast("Downloads finished");
+    }
+  }
+  last_pending_ = pending;
 }
 
 }  // namespace podshelf::app

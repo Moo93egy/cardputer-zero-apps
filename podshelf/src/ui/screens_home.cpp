@@ -26,6 +26,8 @@ void HomeScreen::build(lv_obj_t* root) {
   list_ = std::make_unique<ListView>(app_, root, kHeaderH, kScreenH - kHeaderH - kFooterH);
   footer_ = make_footer(app_, root, "");
   was_active_ = app_.now().active;
+  feeds_generation_ = app_.feeds_generation();
+  downloads_generation_ = app_.downloads().generation();
   refresh();
   load_new();
 }
@@ -113,6 +115,12 @@ void HomeScreen::refresh() {
     } else if (dur > 0) {
       r.right = format_length(dur);
     }
+    uint32_t badge_color = color::kDim;
+    const std::string badge = download_badge(app_, ep.guid, badge_color);
+    if (!badge.empty()) {
+      r.right = badge;
+      r.right_color = badge_color;
+    }
     r.subtitle = sub;
     rows.push_back(r);
     entries_.push_back(Entry{Action::Episode, static_cast<int>(i)});
@@ -133,6 +141,21 @@ void HomeScreen::refresh() {
     rows.push_back(subs);
     entries_.push_back(Entry{Action::Podcasts});
   }
+  {
+    const auto list = app_.downloads().list();
+    int done = 0, pending = 0;
+    for (const auto& d : list) {
+      if (d.done()) ++done;
+      else if (d.status != Download::Status::Failed) ++pending;
+    }
+    if (!list.empty()) {
+      Row dl{"Downloads", pending > 0 ? "Downloading " + std::to_string(pending) + ", " + std::to_string(done) + " ready offline"
+                                      : std::to_string(done) + (done == 1 ? " episode" : " episodes") + " ready offline"};
+      dl.icon = LV_SYMBOL_DOWNLOAD;
+      rows.push_back(dl);
+      entries_.push_back(Entry{Action::Downloads});
+    }
+  }
   Row abs{"Audiobookshelf", st.abs().signed_in() ? "Your books on " + abs_host(st.abs())
                                                   : "Connect your server for audiobooks"};
   abs.icon = LV_SYMBOL_DIRECTORY;
@@ -145,6 +168,19 @@ void HomeScreen::refresh() {
 
 void HomeScreen::tick() {
   header_->tick();
+  // New feeds were fetched: read them again. Downloads moved on: redraw (twice a second at most).
+  if (feeds_generation_ != app_.feeds_generation()) {
+    feeds_generation_ = app_.feeds_generation();
+    load_new();
+  }
+  const uint32_t now = platform::tick_ms();
+  if (now >= next_check_ms_) {
+    next_check_ms_ = now + 500;
+    if (downloads_generation_ != app_.downloads().generation()) {
+      downloads_generation_ = app_.downloads().generation();
+      refresh();
+    }
+  }
   // Swap Continue and Now playing when playback starts or stops.
   if (was_active_ != app_.now().active) {
     was_active_ = app_.now().active;
@@ -159,7 +195,10 @@ void HomeScreen::episode_menu(int index) {
 }
 
 bool HomeScreen::key(const ui::KeyEvent& e) {
-  if (list_->key(e)) return true;
+  if (list_->key(e)) {
+    confirm_.clear();
+    return true;
+  }
   const int i = list_->selected();
   if (i < 0 || i >= static_cast<int>(entries_.size())) return false;
   const Entry en = entries_[i];
@@ -169,6 +208,10 @@ bool HomeScreen::key(const ui::KeyEvent& e) {
     } else if (en.action == Action::Continue && app_.now().active) {
       app_.open_now_playing();
     }
+    return true;
+  }
+  if (e.key == ui::Key::Char && (e.ch == 'd' || e.ch == 'D') && en.action == Action::Episode && en.episode >= 0) {
+    toggle_download(app_, new_[en.episode].podcast, new_[en.episode].episode, confirm_);
     return true;
   }
   if (e.key != ui::Key::Enter) return false;
@@ -186,6 +229,7 @@ bool HomeScreen::key(const ui::KeyEvent& e) {
     case Action::Podcasts: app_.open_tab(kTabPodcasts); break;
     case Action::Search: app_.push(std::make_unique<SearchScreen>(app_)); break;
     case Action::Abs: app_.open_tab(kTabBooks); break;
+    case Action::Downloads: app_.push(std::make_unique<DownloadsScreen>(app_)); break;
   }
   return true;
 }
@@ -200,7 +244,9 @@ void SettingsScreen::build(lv_obj_t* root) {
 }
 
 namespace {
-enum class SettingRow { None, SkipBack, SkipForward, Speed, Volume, SignOut, SignIn, Keys, About };
+enum class SettingRow {
+  None, SkipBack, SkipForward, Speed, Volume, Downloads, AutoKeep, DeleteFinished, CheckNow, SignOut, SignIn, Keys, About
+};
 }
 
 void SettingsScreen::refresh() {
@@ -221,6 +267,14 @@ void SettingsScreen::refresh() {
   add(value("Skip forward", std::to_string(st.settings().skip_forward) + " s"), SettingRow::SkipForward);
   add(value("Playback speed", speed), SettingRow::Speed);
   add(value("Volume", std::to_string(st.settings().volume) + "%"), SettingRow::Volume);
+  add(section_row("DOWNLOADS"), SettingRow::None);
+  add(Row{"Downloads", format_bytes(app_.downloads().used_bytes()) + " used, " +
+                           format_bytes(app_.downloads().free_bytes()) + " free", LV_SYMBOL_RIGHT},
+      SettingRow::Downloads);
+  add(value("Auto-download takes", "newest " + std::to_string(st.settings().auto_keep)), SettingRow::AutoKeep);
+  add(value("Delete after playing", st.settings().delete_finished ? "On" : "Off"), SettingRow::DeleteFinished);
+  add(Row{"Check for new episodes", app_.refreshing() ? "Checking..." : "Shows are checked every hour", ""},
+      SettingRow::CheckNow);
   add(section_row("AUDIOBOOKSHELF"), SettingRow::None);
   if (st.abs().signed_in()) {
     add(Row{"Sign out", st.abs().username.empty() ? st.abs().server : st.abs().username + " on " + st.abs().server},
@@ -257,6 +311,14 @@ bool SettingsScreen::key(const ui::KeyEvent& e) {
       s.volume = cycle(s.volume, {25, 50, 75, 100, 115, 130});
       app_.player().set_volume(s.volume);
       break;
+    case SettingRow::Downloads:
+      app_.push(std::make_unique<DownloadsScreen>(app_));
+      return true;
+    case SettingRow::AutoKeep: s.auto_keep = cycle(s.auto_keep, {1, 3, 5, 10}); break;
+    case SettingRow::DeleteFinished: s.delete_finished = !s.delete_finished; break;
+    case SettingRow::CheckNow:
+      app_.refresh_feeds(true);
+      break;
     case SettingRow::SignOut:
       app_.abs_async([](AbsClient& c) -> std::function<void()> {
         c.logout();
@@ -281,7 +343,8 @@ bool SettingsScreen::key(const ui::KeyEvent& e) {
           "fn+Q  play / pause    fn+W / fn+E  skip\n"
           "fn+S / fn+D  volume\n\n"
           "EPISODES\n"
-          "M  mark played    I  show notes    S  subscribe\n\n"
+          "M  mark played    I  show notes    S  subscribe\n"
+          "D  download (again: delete)    A  download the whole show\n\n"
           "PLAYER\n"
           "Space / Enter  play / pause\n"
           "Z / C  skip back / forward\n"
@@ -293,7 +356,8 @@ bool SettingsScreen::key(const ui::KeyEvent& e) {
       app_.push(std::make_unique<InfoScreen>(
           app_, "About PodShelf",
           "PodShelf " PODSHELF_VERSION_STRING "\n\nPodcasts and Audiobookshelf for the Cardputer Zero.\n\n"
-          "Podcast search uses the public Apple Podcasts directory. Audiobookshelf needs your own server; "
+          "Podcast search uses the public Apple Podcasts directory. Downloads go to ~/.local/share/podshelf/downloads. "
+          "Audiobookshelf needs your own server; "
           "PodShelf talks only to the address you enter.\n\n"
           "Not affiliated with Apple or the Audiobookshelf project. MIT license."));
       return true;
