@@ -493,7 +493,7 @@ void MenuScreen::build(lv_obj_t* root) {
   lv_obj_set_style_border_color(panel, rgb(accent_), 0);
 
   lv_obj_t* t = make_label(panel, app_.fonts().bold, color::kText, title_);
-  lv_obj_set_width(t, 210);
+  lv_obj_set_size(t, 210, 18);  // one line: long titles end in "..."
   lv_label_set_long_mode(t, LV_LABEL_LONG_MODE_DOTS);
   lv_obj_set_pos(t, 10, 5);
 

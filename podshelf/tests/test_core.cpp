@@ -7,9 +7,12 @@
 #include <sstream>
 #include <unistd.h>
 #include <string>
+#include <thread>
+#include <chrono>
 
 #include "core/abs.h"
 #include "core/demo.h"
+#include "core/downloads.h"
 #include "core/rss.h"
 #include "core/search.h"
 #include "core/state.h"
@@ -196,6 +199,9 @@ static void test_state() {
     st.subscribe(p);
     st.subscribe(p);
     CHECK_EQ(st.subscriptions().size(), 1u);
+    st.set_auto_download("https://f/1", true, 1234);
+    st.settings().auto_keep = 5;
+    st.settings().delete_finished = true;
     st.set_progress("g1", 100, 1000);
     st.set_progress("g2", 990, 1000);
     st.settings().speed = 1.5;
@@ -212,6 +218,10 @@ static void test_state() {
     State st(dir);
     CHECK(st.load());
     CHECK(st.is_subscribed("https://f/1"));
+    CHECK(st.subscription("https://f/1") && st.subscription("https://f/1")->auto_download);
+    CHECK(st.subscription("https://f/1") && st.subscription("https://f/1")->auto_seen == 1234);
+    CHECK_EQ(st.settings().auto_keep, 5);
+    CHECK(st.settings().delete_finished);
     CHECK_EQ(st.progress("g1").position, 100.0);
     CHECK(!st.progress("g1").played);
     CHECK(st.progress("g2").played);
@@ -252,6 +262,124 @@ static void test_tracks() {
   CHECK(p->status().paused);
 }
 
+// A network that serves "audio" for https://a/<n>.mp3 and 404 for anything else.
+class FakeAudioHttp : public Http {
+ public:
+  HttpResponse get(const std::string& url, const Headers&) override {
+    HttpResponse r;
+    if (url.rfind("https://a/", 0) == 0) {
+      r.status = 200;
+      r.body = std::string(5000, 'x');
+    } else {
+      r.status = 404;
+    }
+    return r;
+  }
+  HttpResponse post_json(const std::string&, const std::string&, const Headers&) override { return {}; }
+};
+
+static bool wait_idle(Downloads& d) {
+  for (int i = 0; i < 300; ++i) {
+    if (d.pending() == 0) return true;
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
+  return false;
+}
+
+static void test_downloads() {
+  const std::string dir = std::filesystem::temp_directory_path().string() + "/podshelf-dl-" + std::to_string(::getpid());
+  std::filesystem::remove_all(dir);
+  FakeAudioHttp http;
+  Podcast show;
+  show.feed_url = "https://f/1";
+  show.title = "My Show: Part/1";
+  Episode a, b, bad;
+  a.guid = "ga";
+  a.title = "Episode A";
+  a.audio_url = "https://a/1.mp3?token=1";
+  a.published = 200;
+  b.guid = "gb";
+  b.title = "Episode B";
+  b.audio_url = "https://a/2";
+  b.mime = "audio/x-m4a";
+  b.published = 100;
+  bad.guid = "gx";
+  bad.title = "Missing";
+  bad.audio_url = "https://missing/3.mp3";
+  {
+    Downloads d(http, dir);
+    d.start();
+    CHECK(d.enqueue(show, a));
+    CHECK(!d.enqueue(show, a));  // already queued
+    CHECK(d.enqueue(show, b));
+    CHECK(d.enqueue(show, bad));
+    CHECK(wait_idle(d));
+    const std::string fa = d.local_file("ga");
+    CHECK(!fa.empty());
+    CHECK(fa.find("/My Show_ Part_1/Episode A [") != std::string::npos);
+    CHECK(fa.size() > 4 && fa.compare(fa.size() - 4, 4, ".mp3") == 0);
+    const std::string fb = d.local_file("gb");
+    CHECK(fb.size() > 4 && fb.compare(fb.size() - 4, 4, ".m4a") == 0);
+    CHECK_EQ(std::filesystem::file_size(fa), 5000u);
+    CHECK_EQ(d.used_bytes(), 10000u);
+    CHECK(d.local_file("gx").empty());
+    auto x = d.get("gx");
+    CHECK(x.has_value() && x->status == Download::Status::Failed);
+    const auto list = d.list();
+    CHECK_EQ(list.size(), 3u);
+    if (list.size() == 3) {
+      CHECK_EQ(list[0].guid, "gx");  // failed before finished
+      CHECK_EQ(list[1].guid, "ga");  // newest finished first
+    }
+    CHECK(d.free_bytes() > 0);
+  }
+  {
+    Downloads d(http, dir);  // remembered after a restart
+    d.start();
+    CHECK(!d.local_file("ga").empty());
+    CHECK(d.get("gx").has_value());
+    const std::string fa = d.local_file("ga");
+    d.remove("ga");
+    CHECK(d.local_file("ga").empty());
+    CHECK(!std::filesystem::exists(fa));
+    CHECK_EQ(d.remove_show("https://f/1"), 2);
+    CHECK(d.list().empty());
+    CHECK(!std::filesystem::exists(std::filesystem::path(fa).parent_path()));
+  }
+  {
+    Downloads d(http, dir);
+    d.start();
+    CHECK(d.list().empty());
+  }
+  std::filesystem::remove_all(dir);
+  CHECK_EQ(format_bytes(1536), "2 KB");
+  CHECK_EQ(format_bytes(340ull * 1024 * 1024), "340 MB");
+  CHECK_EQ(format_bytes(1288490189ull), "1.2 GB");
+  Episode e;
+  e.duration = 100;
+  CHECK_EQ(estimate_size(e), 1600000u);
+  e.size = 42;
+  CHECK_EQ(estimate_size(e), 42u);
+}
+
+static void test_links() {
+  CHECK(classify_link("https://www.youtube.com/playlist?list=PL123") == LinkKind::YouTube);
+  CHECK(classify_link("youtu.be/abc") == LinkKind::None || classify_link("https://youtu.be/abc") == LinkKind::YouTube);
+  CHECK(classify_link("https://youtu.be/abc") == LinkKind::YouTube);
+  CHECK(classify_link("https://open.spotify.com/show/2rnC") == LinkKind::Spotify);
+  CHECK(classify_link("https://podcasts.apple.com/de/podcast/easy-german/id1482297423?l=en") == LinkKind::ApplePodcasts);
+  CHECK_EQ(apple_podcast_id("https://podcasts.apple.com/de/podcast/easy-german/id1482297423?l=en"), "1482297423");
+  CHECK_EQ(apple_podcast_id("https://itunes.apple.com/podcast?id=42"), "42");
+  CHECK(classify_link("https://feeds.example.com/show.xml") == LinkKind::Feed);
+  CHECK(classify_link("coffee break german") == LinkKind::None);
+  CHECK(!language_topics().empty());
+  // The demo directory answers lookups.
+  Podcast p;
+  std::string err;
+  CHECK(lookup_apple_podcast(demo_http(), "1", p, err));
+  CHECK(!p.feed_url.empty());
+}
+
 int main() {
   test_text();
   test_rss();
@@ -260,6 +388,8 @@ int main() {
   test_abs_client_demo();
   test_state();
   test_tracks();
+  test_downloads();
+  test_links();
   std::printf("%d checks, %d failed\n", g_checks, g_failed);
   return g_failed == 0 ? 0 : 1;
 }

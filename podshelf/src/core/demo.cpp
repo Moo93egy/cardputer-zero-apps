@@ -1,7 +1,11 @@
 #include "core/demo.h"
 
 #include <nlohmann/json.hpp>
+#include <chrono>
+#include <cstdio>
+#include <filesystem>
 #include <ctime>
+#include <thread>
 #include <string>
 
 namespace podshelf {
@@ -47,7 +51,7 @@ std::string feed_xml(const DemoShow& s) {
     x += "<itunes:duration>" + std::to_string(1500 + i * 431) + "</itunes:duration>";
     x += "<description>&lt;p&gt;Episode notes for " + std::string(s.episodes[i]) + ".&lt;/p&gt;</description>";
     x += "<enclosure url=\"https://demo.invalid/" + std::string(s.slug) + "/" + std::to_string(i) +
-         ".mp3\" type=\"audio/mpeg\" length=\"1\"/></item>";
+         ".mp3\" type=\"audio/mpeg\" length=\"" + std::to_string((1500 + i * 431) * 16000) + "\"/></item>";
   }
   return x + "</channel></rss>";
 }
@@ -164,9 +168,43 @@ class DemoHttp : public Http {
     return answer(url, &body);
   }
 
+  // Pretends to download: a short silent file, written slowly so the progress can be seen.
+  HttpResponse download(const std::string& url, const std::string& path, const Progress& progress) override {
+    HttpResponse r;
+    if (url.find("demo.invalid/") == std::string::npos) {
+      r.status = 404;
+      return r;
+    }
+    const uint64_t total = 24ull * 1024 * 1024;  // what the progress shows
+    std::FILE* f = std::fopen(path.c_str(), "wb");
+    if (!f) {
+      r.error = "Cannot write the file";
+      return r;
+    }
+    std::fclose(f);
+    // A sparse file: shows the full size but takes no space.
+    std::filesystem::resize_file(path, total);
+    for (int step = 1; step <= 20; ++step) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(60));
+      if (progress && !progress(total * step / 20, total)) {
+        r.error = "Cancelled";
+        return r;
+      }
+    }
+    r.status = 200;
+    return r;
+  }
+
  private:
   static HttpResponse answer(const std::string& url, const std::string* body) {
     HttpResponse r;
+    if (url.find("itunes.apple.com/lookup") != std::string::npos) {
+      r.status = 200;
+      json all = json::parse(search_json());
+      all["results"] = json::array({all["results"][0]});
+      r.body = all.dump();
+      return r;
+    }
     if (url.find("itunes.apple.com/search") != std::string::npos) {
       r.status = 200;
       r.body = search_json();

@@ -40,4 +40,64 @@ bool search_podcasts(Http& http, const std::string& term, std::vector<Podcast>& 
   return true;
 }
 
+LinkKind classify_link(const std::string& text) {
+  const std::string t = to_lower(trim(text));
+  const bool url = starts_with(t, "http://") || starts_with(t, "https://");
+  auto has = [&](const char* host) { return t.find(host) != std::string::npos; };
+  if (has("youtube.com/") || has("youtu.be/") || starts_with(t, "youtube.com") || starts_with(t, "www.youtube.com")) {
+    return LinkKind::YouTube;
+  }
+  if (has("open.spotify.com/") || starts_with(t, "open.spotify.com")) return LinkKind::Spotify;
+  if ((has("podcasts.apple.com/") || has("itunes.apple.com/")) && !apple_podcast_id(t).empty()) return LinkKind::ApplePodcasts;
+  return url ? LinkKind::Feed : LinkKind::None;
+}
+
+std::string apple_podcast_id(const std::string& url) {
+  const std::string u = to_lower(url);
+  size_t p = u.find("/id");
+  while (p != std::string::npos) {
+    size_t e = p + 3;
+    while (e < u.size() && u[e] >= '0' && u[e] <= '9') ++e;
+    if (e > p + 3) return u.substr(p + 3, e - p - 3);
+    p = u.find("/id", p + 1);
+  }
+  if ((p = u.find("?id=")) != std::string::npos || (p = u.find("&id=")) != std::string::npos) {
+    size_t e = p + 4;
+    while (e < u.size() && u[e] >= '0' && u[e] <= '9') ++e;
+    if (e > p + 4) return u.substr(p + 4, e - p - 4);
+  }
+  return {};
+}
+
+std::string itunes_lookup_url(const std::string& id) {
+  return "https://itunes.apple.com/lookup?entity=podcast&id=" + url_encode(id);
+}
+
+bool lookup_apple_podcast(Http& http, const std::string& id, Podcast& out, std::string& error) {
+  const HttpResponse r = http.get(itunes_lookup_url(id));
+  if (!r.ok()) {
+    error = describe_failure(r);
+    return false;
+  }
+  const std::vector<Podcast> found = parse_itunes_results(r.body);
+  if (found.empty()) {
+    error = "Apple Podcasts has no public feed for this show";
+    return false;
+  }
+  out = found.front();
+  return true;
+}
+
+const std::vector<Topic>& language_topics() {
+  static const std::vector<Topic> topics = {
+      {"Arabic", "learn arabic"},     {"Chinese", "learn chinese"},       {"Dutch", "learn dutch"},
+      {"English", "learn english"},   {"French", "learn french"},         {"German", "learn german"},
+      {"Greek", "learn greek"},       {"Hindi", "learn hindi"},           {"Italian", "learn italian"},
+      {"Japanese", "learn japanese"}, {"Korean", "learn korean"},         {"Polish", "learn polish"},
+      {"Portuguese", "learn portuguese"}, {"Russian", "learn russian"},   {"Spanish", "learn spanish"},
+      {"Swedish", "learn swedish"},   {"Turkish", "learn turkish"},       {"Ukrainian", "learn ukrainian"},
+  };
+  return topics;
+}
+
 }  // namespace podshelf

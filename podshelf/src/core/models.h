@@ -14,6 +14,8 @@ struct Podcast {
   std::string artwork_url;
   std::string genre;
   int episode_count = 0;  // from search, 0 when unknown
+  bool auto_download = false;  // subscriptions only: download new episodes when they come out
+  std::time_t auto_seen = 0;   // newest episode date already handled by auto-download
 };
 
 struct Episode {
@@ -24,6 +26,7 @@ struct Episode {
   std::string description;  // plain text
   std::time_t published = 0;
   double duration = 0;      // seconds, 0 when the feed does not say
+  unsigned long long size = 0;  // bytes, from the enclosure; 0 when the feed does not say
 };
 
 struct Feed {

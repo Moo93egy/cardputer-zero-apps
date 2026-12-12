@@ -22,6 +22,8 @@ struct Settings {
   int skip_forward = 30;   // seconds
   double speed = 1.0;
   int volume = 100;        // mpv volume, 0..130
+  int auto_keep = 3;       // auto-download takes at most this many new episodes of a show at a time
+  bool delete_finished = false;  // delete a downloaded episode once it has been played to the end
 };
 
 struct AbsAccount {
@@ -53,6 +55,9 @@ class State {
   void subscribe(const Podcast& p);
   void unsubscribe(const std::string& feed_url);
   void update_subscription(const Podcast& p);  // refresh title/author/art after a feed fetch
+  // Turns auto-download on or off; `seen` is the newest episode date already handled.
+  void set_auto_download(const std::string& feed_url, bool on, std::time_t seen);
+  const Podcast* subscription(const std::string& feed_url) const;  // nullptr when not subscribed
 
   // Podcast episode progress, by guid.
   EpisodeProgress progress(const std::string& guid) const;

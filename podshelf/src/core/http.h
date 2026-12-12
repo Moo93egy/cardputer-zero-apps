@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstdint>
+#include <functional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -21,6 +23,14 @@ class Http {
   virtual ~Http() = default;
   virtual HttpResponse get(const std::string& url, const Headers& headers = {}) = 0;
   virtual HttpResponse post_json(const std::string& url, const std::string& json, const Headers& headers = {}) = 0;
+
+  // Called while a download runs with the bytes in the file so far and the expected total (0 when
+  // unknown). Return false to stop the download.
+  using Progress = std::function<bool(uint64_t done, uint64_t total)>;
+  // Downloads `url` into the file `path`. When the file already holds part of it, asks the server for
+  // the rest (HTTP Range) and appends; a server that sends the whole file again starts it over. The
+  // response body stays empty. The default reads the whole file with get(), for fake networks.
+  virtual HttpResponse download(const std::string& url, const std::string& path, const Progress& progress);
 };
 
 // libcurl transport.

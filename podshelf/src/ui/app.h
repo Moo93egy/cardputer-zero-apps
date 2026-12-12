@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <condition_variable>
 #include <deque>
 #include <functional>
@@ -10,6 +11,7 @@
 #include <vector>
 
 #include "core/abs.h"
+#include "core/downloads.h"
 #include "core/http.h"
 #include "core/models.h"
 #include "core/state.h"
@@ -82,7 +84,7 @@ struct NowPlaying {
 
 class App {
  public:
-  App(platform::Platform& platform, State& state, Http& http, Player& player, bool demo);
+  App(platform::Platform& platform, State& state, Http& http, Player& player, Downloads& downloads, bool demo);
   ~App();
 
   int run();
@@ -97,6 +99,7 @@ class App {
   State& state() { return state_; }
   Http& http() { return http_; }
   Player& player() { return player_; }
+  Downloads& downloads() { return downloads_; }
   const Fonts& fonts() const { return fonts_; }
   bool demo() const { return demo_; }
   void toast(const std::string& text, bool error = false);
@@ -108,6 +111,22 @@ class App {
   // Audiobookshelf work on the worker thread with a copy of the account. New tokens are saved.
   // The job's returned function runs on the UI thread afterwards.
   void abs_async(std::function<std::function<void()>(AbsClient&)> job, std::weak_ptr<bool> alive = {});
+
+  // Runs `fn` on the UI thread soon. Safe from any thread.
+  void post_ui(std::function<void()> fn);
+
+  // Downloads. Each checks the free space first and says what happened in a toast.
+  void download_episode(const Podcast& podcast, const Episode& episode);
+  // Queues every episode in `episodes` that is not downloaded yet; `what` names them in the toast.
+  void download_episodes(const Podcast& podcast, const std::vector<Episode>& episodes, const std::string& what);
+  // Turns auto-download on (downloading the newest few now) or off for a subscribed show.
+  void set_auto_download(const Podcast& podcast, const std::vector<Episode>& episodes, bool on);
+  // Fetches every subscribed feed in the background, saves it for offline use and starts the
+  // auto-downloads. Runs at start and every hour; `manual` shows the result in a toast.
+  void refresh_feeds(bool manual);
+  bool refreshing() const { return refreshing_.load(); }
+  // Changes when the saved feeds were refreshed, so the Listen tab can reload them.
+  unsigned feeds_generation() const { return feeds_generation_; }
 
   // Playback.
   void play_podcast(const Podcast& podcast, const Episode& episode, double start = -1);
@@ -134,11 +153,14 @@ class App {
   void finish_session(bool blocking);
   void worker_loop();
   void drain_ui_queue();
+  void tick_downloads();
+  void apply_auto_download(const Podcast& podcast, const Feed& feed);
 
   platform::Platform& platform_;
   State& state_;
   Http& http_;
   Player& player_;
+  Downloads& downloads_;
   bool demo_;
   bool quit_ = false;
   Fonts fonts_;
@@ -157,6 +179,12 @@ class App {
   std::deque<std::function<void()>> jobs_;
   std::deque<std::function<void()>> ui_queue_;
   bool stopping_ = false;
+
+  std::thread refresher_;
+  std::atomic<bool> refreshing_{false};
+  unsigned feeds_generation_ = 0;
+  uint32_t next_refresh_ms_ = 0;
+  int last_pending_ = 0;
 };
 
 }  // namespace podshelf::app

@@ -1,6 +1,7 @@
 #include "core/rss.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <cstring>
 #include <pugixml.hpp>
 
@@ -83,6 +84,8 @@ bool parse_feed(const std::string& xml, const std::string& feed_url, Feed& out, 
     if (ep.guid.empty()) ep.guid = ep.audio_url;
     ep.published = parse_rfc822(text_of(child_local(item, "pubDate")));
     ep.duration = parse_duration(text_of(child_local(item, "duration", "itunes")));
+    ep.size = std::strtoull(trim(enc.attribute("length").value()).c_str(), nullptr, 10);
+    if (ep.size < 1024) ep.size = 0;  // feeds often put 0 or 1 here when they do not know
     std::string desc = text_of(child_local(item, "summary", "itunes"));
     if (desc.empty()) desc = text_of(child_local(item, "description"));
     ep.description = strip_html(desc);
