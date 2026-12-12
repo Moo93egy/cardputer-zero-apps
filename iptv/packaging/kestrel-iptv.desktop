@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Kestrel
+Comment=IPTV player for Xtream Codes and M3U playlists
+Exec=/usr/share/APPLaunch/bin/kestrel
+Terminal=false
+Icon=share/images/kestrel.png
+Type=Application
+Categories=AudioVideo;
