@@ -5,7 +5,7 @@ Prebuilt arm64 .deb packages for Cardputer Zero (Debian 13). Unofficial, not yet
 | LabDash (homelab dashboard) | labdash | 0.2.0 | homelab-dashboard/ |
 | Finch (Jellyfin client) | finch-jellyfin | 0.2.2 | jellyfin/ (PR #9) |
 | KeeZero (KeePass viewer + TOTP) | keezero | 0.1.0-rev1 | keepass/ (branch keepass-viewer) |
-| PodShelf (podcasts + Audiobookshelf) | podshelf | 0.2.0 | podshelf/ (PR #7) |
+| PodShelf (podcasts + Audiobookshelf) | podshelf | 0.3.0 (offline downloads) | podshelf/ (PR #11, on top of #7) |
 | IPTV SmartZeros (Xtream Codes + M3U) | iptv-smartzeros | 0.1.0 | iptv/ (PR #10) |
 
 Older versions were removed from dist/ (still in git history). PodShelf 0.1.0 must never be installed: its 16-bit icon crashes APPLaunch. All icons in these packages are 8-bit PNG.
