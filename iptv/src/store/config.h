@@ -6,7 +6,7 @@
 
 #include "iptv/models.h"
 
-namespace kestrel::store {
+namespace smartzeros::store {
 
 // Where videos play. Auto: on the HDMI monitor when one is plugged in, else on the built-in screen.
 enum class Output { Lcd = 0, Hdmi = 1, Auto = 2 };
@@ -46,8 +46,8 @@ struct Config {
   Profile* active();
 };
 
-// The folder for settings, logs and crash reports: $KESTREL_HOME, else $HOME/.config/kestrel, else
-// the home folder of the user from the password database, else /tmp/kestrel. Created if missing.
+// The folder for settings, logs and crash reports: $SMARTZEROS_HOME, else $HOME/.config/smartzeros, else
+// the home folder of the user from the password database, else /tmp/smartzeros. Created if missing.
 std::string config_dir();
 
 // Loads config.json. A missing file gives defaults; a damaged one gives defaults and sets `damaged`.
@@ -97,4 +97,4 @@ std::string entry_to_json(const iptv::Entry& e);
 bool entry_from_json(const std::string& text, iptv::Entry& out);
 std::string new_profile_id();
 
-}  // namespace kestrel::store
+}  // namespace smartzeros::store

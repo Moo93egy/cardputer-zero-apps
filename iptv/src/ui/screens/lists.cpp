@@ -7,7 +7,7 @@
 #include "platform/platform.h"
 #include "ui/app.h"
 
-namespace kestrel::ui {
+namespace smartzeros::ui {
 namespace {
 
 const char* kind_tag(iptv::Kind k) {
@@ -298,7 +298,7 @@ class SearchScreen : public Screen {
 class SettingsScreen : public Screen {
  public:
   explicit SettingsScreen(App& app) : Screen(app), header_(root_, app.fonts, "Settings") {
-    header_.set_hint("v" KESTREL_VERSION);
+    header_.set_hint("v" SMARTZEROS_VERSION);
     list_ = std::make_unique<ListView>(root_, app.fonts, 2, 20, 316, 150);
     rebuild();
   }
@@ -414,4 +414,4 @@ std::unique_ptr<Screen> make_history_screen(App& app) { return std::make_unique<
 std::unique_ptr<Screen> make_search_screen(App& app) { return std::make_unique<SearchScreen>(app); }
 std::unique_ptr<Screen> make_settings_screen(App& app) { return std::make_unique<SettingsScreen>(app); }
 
-}  // namespace kestrel::ui
+}  // namespace smartzeros::ui

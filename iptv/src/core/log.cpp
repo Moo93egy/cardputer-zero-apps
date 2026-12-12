@@ -9,7 +9,7 @@
 #include <ctime>
 #include <mutex>
 
-namespace kestrel::log {
+namespace smartzeros::log {
 namespace {
 
 constexpr off_t kMaxLogBytes = 256 * 1024;
@@ -41,7 +41,7 @@ void write_line(const char* level, const char* fmt, va_list ap) {
 }  // namespace
 
 void open(const std::string& dir) {
-  const std::string path = dir + "/kestrel.log";
+  const std::string path = dir + "/smartzeros.log";
   // Keep the file small: start fresh when it grew too big.
   struct stat st{};
   int flags = O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC;
@@ -91,4 +91,4 @@ std::string redact(const std::string& text) {
   return out;
 }
 
-}  // namespace kestrel::log
+}  // namespace smartzeros::log

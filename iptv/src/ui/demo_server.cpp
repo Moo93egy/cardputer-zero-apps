@@ -12,7 +12,7 @@
 
 #include "core/picture.h"
 
-namespace kestrel::ui {
+namespace smartzeros::ui {
 namespace {
 
 using nlohmann::json;
@@ -265,7 +265,7 @@ class DemoServer : public net::Http {
   net::HttpResponse send(const net::HttpRequest& r) override {
     std::this_thread::sleep_for(std::chrono::milliseconds(40));
     net::HttpResponse res;
-    if (r.url.find("demo.kestrel.tv") == std::string::npos) {
+    if (r.url.find("demo.smartzeros.tv") == std::string::npos) {
       res.error = "Could not resolve host";
       return res;
     }
@@ -297,15 +297,15 @@ class DemoServer : public net::Http {
   }
 
  private:
-  static std::string img(const std::string& kind, int id) { return "http://demo.kestrel.tv/" + kind + "/" + std::to_string(id); }
+  static std::string img(const std::string& kind, int id) { return "http://demo.smartzeros.tv/" + kind + "/" + std::to_string(id); }
 
   json api(const std::string& action, const std::string& url) {
     const time_t now = std::time(nullptr);
     if (action.empty()) {
       return {{"user_info",
                {{"username", "demo"}, {"auth", 1}, {"status", "Active"}, {"exp_date", std::to_string(now + 142 * 86400)},
-                {"is_trial", "0"}, {"active_cons", "0"}, {"max_connections", "2"}, {"message", "Welcome to the Kestrel demo"}}},
-              {"server_info", {{"url", "demo.kestrel.tv"}, {"port", "80"}, {"server_protocol", "http"}, {"timezone", "Europe/Berlin"}}}};
+                {"is_trial", "0"}, {"active_cons", "0"}, {"max_connections", "2"}, {"message", "Welcome to the SmartZeros demo"}}},
+              {"server_info", {{"url", "demo.smartzeros.tv"}, {"port", "80"}, {"server_protocol", "http"}, {"timezone", "Europe/Berlin"}}}};
     }
     if (action == "get_live_categories") return cats(kLiveCats, 7);
     if (action == "get_vod_categories") return cats(kVodCats, 6);
@@ -425,15 +425,15 @@ class DemoServer : public net::Http {
   }
 
   std::string playlist() {
-    std::string out = "#EXTM3U url-tvg=\"http://demo.kestrel.tv/guide.xml\"\n";
+    std::string out = "#EXTM3U url-tvg=\"http://demo.smartzeros.tv/guide.xml\"\n";
     for (const auto& c : kChannels) {
       out += "#EXTINF:-1 tvg-id=\"ch" + std::to_string(c.id) + "\" tvg-logo=\"" + img("logo", c.id) + "\" group-title=\"" +
              kLiveCats[c.cat - 1] + "\"" + (c.archive ? " catchup=\"shift\" catchup-days=\"3\"" : "") + "," + c.name + "\n";
-      out += "http://demo.kestrel.tv/live/demo/demo/" + std::to_string(c.id) + ".ts\n";
+      out += "http://demo.smartzeros.tv/live/demo/demo/" + std::to_string(c.id) + ".ts\n";
     }
     for (const auto& f : kFilms) {
       out += "#EXTINF:-1 tvg-logo=\"" + img("poster", f.id) + "\" group-title=\"" + kVodCats[f.cat - 1] + "\"," + f.name + "\n";
-      out += "http://demo.kestrel.tv/movie/demo/demo/" + std::to_string(f.id) + ".mkv\n";
+      out += "http://demo.smartzeros.tv/movie/demo/demo/" + std::to_string(f.id) + ".mkv\n";
     }
     return out;
   }
@@ -443,4 +443,4 @@ class DemoServer : public net::Http {
 
 std::unique_ptr<net::Http> make_demo_server() { return std::make_unique<DemoServer>(); }
 
-}  // namespace kestrel::ui
+}  // namespace smartzeros::ui

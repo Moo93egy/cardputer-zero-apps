@@ -2,7 +2,7 @@
 
 #include <string>
 
-namespace kestrel::crash {
+namespace smartzeros::crash {
 
 // Installs handlers for fatal signals and std::terminate. On a crash they write the reason and a
 // backtrace to `dir`/crash.log, then let the process die. Also ignores SIGPIPE, so a closed
@@ -13,4 +13,4 @@ void install(const std::string& dir);
 // notice shows once. The log text stays in crash-last.log for bug reports.
 bool last_run_crashed(const std::string& dir, bool consume);
 
-}  // namespace kestrel::crash
+}  // namespace smartzeros::crash

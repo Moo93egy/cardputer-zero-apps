@@ -9,7 +9,7 @@
 #include "platform/platform.h"
 #include "ui/app.h"
 
-namespace kestrel::ui {
+namespace smartzeros::ui {
 namespace {
 
 constexpr int kTop = 22;
@@ -95,7 +95,7 @@ class DashboardScreen : public Screen {
         set_in_cards(false);
         return true;
       }
-      if (std::getenv("KESTREL_NO_QUIT")) return true;
+      if (std::getenv("SMARTZEROS_NO_QUIT")) return true;
       if (app_.now - esc_at_ < 2000) std::raise(SIGTERM);
       esc_at_ = app_.now;
       app_.toast->show("Press Esc again to quit", Toast::Kind::Info, 1800);
@@ -175,14 +175,16 @@ class DashboardScreen : public Screen {
     style_gradient(line, true);
     lv_obj_t* badge = make_badge(bar, app_.fonts, 16);
     lv_obj_set_pos(badge, 5, 2);
-    lv_obj_t* name = make_label(bar, app_.fonts.bold, color::kText, "Kestrel");
+    lv_obj_t* name = make_label(bar, app_.fonts.bold, color::kText, "SmartZeros");
     lv_obj_set_pos(name, 25, 2);
     std::string who = app_.source ? app_.source->profile().name : "";
     lv_obj_t* prof = make_label(bar, app_.fonts.small, color::kDim, who);
-    lv_obj_set_width(prof, 120);
+    lv_obj_update_layout(name);
+    const int32_t prof_x = 25 + lv_obj_get_width(name) + 6;
+    lv_obj_set_width(prof, 204 - prof_x);
     lv_label_set_long_mode(prof, LV_LABEL_LONG_MODE_DOTS);
     lv_obj_set_height(prof, lv_font_get_line_height(lv_obj_get_style_text_font(prof, LV_PART_MAIN)));
-    lv_obj_set_pos(prof, 84, 4);
+    lv_obj_set_pos(prof, prof_x, 4);
     clock_ = make_label(bar, app_.fonts.bold, color::kText, app_.clock(std::time(nullptr)));
     lv_obj_align(clock_, LV_ALIGN_TOP_RIGHT, -5, 2);
     std::string days;
@@ -402,4 +404,4 @@ class DashboardScreen : public Screen {
 
 std::unique_ptr<Screen> make_dashboard_screen(App& app) { return std::make_unique<DashboardScreen>(app); }
 
-}  // namespace kestrel::ui
+}  // namespace smartzeros::ui

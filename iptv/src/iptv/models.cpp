@@ -8,7 +8,7 @@
 #include <nlohmann/json.hpp>
 #include <set>
 
-namespace kestrel::iptv {
+namespace smartzeros::iptv {
 namespace {
 
 using nlohmann::json;
@@ -834,4 +834,4 @@ bool looks_adult(const std::string& name) {
          n.find("porn") != std::string::npos;
 }
 
-}  // namespace kestrel::iptv
+}  // namespace smartzeros::iptv

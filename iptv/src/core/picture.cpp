@@ -27,7 +27,7 @@
 #pragma GCC diagnostic pop
 #endif
 
-namespace kestrel::picture {
+namespace smartzeros::picture {
 
 bool decode_fit(const std::string& data, int w, int h, std::vector<uint16_t>& out) {
   return decode(data, w, h, false, 0, out);
@@ -106,4 +106,4 @@ std::string encode_jpeg(const std::vector<uint8_t>& rgb, int w, int h, int quali
   return out;
 }
 
-}  // namespace kestrel::picture
+}  // namespace smartzeros::picture

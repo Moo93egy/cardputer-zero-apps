@@ -18,7 +18,7 @@
 #include "core/log.h"
 #include "platform/platform.h"
 
-namespace kestrel::platform {
+namespace smartzeros::platform {
 namespace {
 
 bool has_key(int fd, int code) {
@@ -39,7 +39,7 @@ ui::KeyLayout layout_of(int fd) {
 class FbPlatform : public Platform {
  public:
   FbPlatform() {
-    const char* env = std::getenv("KESTREL_FB");
+    const char* env = std::getenv("SMARTZEROS_FB");
     std::error_code ec;
     fb_path_ = env && *env ? env : (std::filesystem::exists("/dev/fb_lcd", ec) ? "/dev/fb_lcd" : "/dev/fb0");
     disp_ = lv_linux_fbdev_create();
@@ -173,4 +173,4 @@ uint32_t tick_ms() {
   return static_cast<uint32_t>(ts.tv_sec * 1000ULL + ts.tv_nsec / 1000000ULL);
 }
 
-}  // namespace kestrel::platform
+}  // namespace smartzeros::platform

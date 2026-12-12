@@ -39,7 +39,7 @@ int g_checks = 0;
     }                                                                     \
   } while (0)
 
-using namespace kestrel;
+using namespace smartzeros;
 using iptv::Kind;
 
 void test_xtream_account() {
@@ -319,7 +319,7 @@ void test_fuzz() {
 }
 
 void test_store() {
-  char tmpl[] = "/tmp/kestrel_store_XXXXXX";
+  char tmpl[] = "/tmp/smartzeros_store_XXXXXX";
   const std::string dir = mkdtemp(tmpl);
   store::Config c;
   store::Profile p;
@@ -414,17 +414,17 @@ void test_worker() {
 }
 
 void test_keys() {
-  using kestrel::ui::Key;
-  CHECK(kestrel::ui::map_evdev_key(30, false).ch == 'a');
-  CHECK(kestrel::ui::map_evdev_key(30, true).ch == 'A');
-  CHECK(kestrel::ui::map_evdev_key(26, false, kestrel::ui::KeyLayout::Cp0).ch == '!');
-  CHECK(kestrel::ui::map_evdev_key(103, false).key == Key::Up);
-  CHECK(kestrel::ui::map_evdev_key(9999, false).key == Key::None);
-  CHECK(kestrel::ui::translate_navigation_key({Key::Char, 'f', false}).key == Key::Up);
+  using smartzeros::ui::Key;
+  CHECK(smartzeros::ui::map_evdev_key(30, false).ch == 'a');
+  CHECK(smartzeros::ui::map_evdev_key(30, true).ch == 'A');
+  CHECK(smartzeros::ui::map_evdev_key(26, false, smartzeros::ui::KeyLayout::Cp0).ch == '!');
+  CHECK(smartzeros::ui::map_evdev_key(103, false).key == Key::Up);
+  CHECK(smartzeros::ui::map_evdev_key(9999, false).key == Key::None);
+  CHECK(smartzeros::ui::translate_navigation_key({Key::Char, 'f', false}).key == Key::Up);
 }
 
 void test_hdmi_detect() {
-  char tmpl[] = "/tmp/kestrel_drm_XXXXXX";
+  char tmpl[] = "/tmp/smartzeros_drm_XXXXXX";
   const std::string dir = mkdtemp(tmpl);
   player::HdmiConnector c;
   CHECK(!player::find_connected_hdmi(c, dir));
@@ -447,11 +447,11 @@ void test_hdmi_detect() {
 }
 
 void test_desktop_detect() {
-  char t1[] = "/tmp/kestrel_run_XXXXXX";
-  char t2[] = "/tmp/kestrel_x11_XXXXXX";
+  char t1[] = "/tmp/smartzeros_run_XXXXXX";
+  char t2[] = "/tmp/smartzeros_x11_XXXXXX";
   const std::string run = mkdtemp(t1), x11 = mkdtemp(t2);
-  setenv("KESTREL_RUNTIME_DIR", run.c_str(), 1);
-  setenv("KESTREL_X11_DIR", x11.c_str(), 1);
+  setenv("SMARTZEROS_RUNTIME_DIR", run.c_str(), 1);
+  setenv("SMARTZEROS_X11_DIR", x11.c_str(), 1);
   player::DesktopSession d;
   CHECK(!player::find_desktop_session(d));
   // A plain file named like a socket, and a lock file, are not a desktop.
@@ -482,8 +482,8 @@ void test_desktop_detect() {
         d.wayland_displays[1] == "wayland-1" && d.x11_displays.size() == 1);
   close(fd2);
   close(fd);
-  unsetenv("KESTREL_RUNTIME_DIR");
-  unsetenv("KESTREL_X11_DIR");
+  unsetenv("SMARTZEROS_RUNTIME_DIR");
+  unsetenv("SMARTZEROS_X11_DIR");
   if (std::system(("rm -rf " + run + " " + x11).c_str()) != 0) std::fprintf(stderr, "cleanup failed\n");
 }
 

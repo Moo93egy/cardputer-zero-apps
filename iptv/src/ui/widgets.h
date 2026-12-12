@@ -9,10 +9,10 @@
 #include "platform/keys.h"
 #include "ui/images.h"
 
-namespace kestrel::ui {
+namespace smartzeros::ui {
 
-// Kestrel's own look: slate night background, amber accent with a rust-to-amber gradient (the colours
-// of a kestrel's back), red for "live".
+// SmartZeros's own look: slate night background, amber accent with a rust-to-amber gradient (the colours
+// of a smartzeros's back), red for "live".
 namespace color {
 constexpr uint32_t kBg = 0x0E1116;
 constexpr uint32_t kPanel = 0x161B22;
@@ -141,7 +141,7 @@ class Toast {
 
 // Fills an object with the purple-to-blue accent gradient.
 void style_gradient(lv_obj_t* o, bool horizontal = false);
-// The small "K" app badge (gradient square) used in headers.
+// The small "S" app badge (gradient square) used in headers.
 lv_obj_t* make_badge(lv_obj_t* parent, const Fonts& f, int size);
 
 // A card: artwork (or a placeholder with the title), a progress bar along the bottom, a small badge in
@@ -183,4 +183,4 @@ class Card {
 lv_obj_t* make_screen_root(lv_obj_t* parent);
 lv_obj_t* make_label(lv_obj_t* parent, const lv_font_t* font, uint32_t color, const std::string& text);
 
-}  // namespace kestrel::ui
+}  // namespace smartzeros::ui

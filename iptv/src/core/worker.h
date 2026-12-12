@@ -12,7 +12,7 @@
 
 #include "core/log.h"
 
-namespace kestrel {
+namespace smartzeros {
 
 // Runs blocking work (network) on one background thread and hands the result back to the UI
 // thread inside pump(). LVGL is touched on the UI thread only.
@@ -76,4 +76,4 @@ class Worker {
   std::thread thread_;
 };
 
-}  // namespace kestrel
+}  // namespace smartzeros

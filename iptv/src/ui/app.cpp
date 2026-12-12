@@ -15,7 +15,7 @@
 #include "ui/images.h"
 #include "ui/script.h"
 
-namespace kestrel::ui {
+namespace smartzeros::ui {
 
 // ---------- Screen ----------
 
@@ -128,7 +128,7 @@ player::Tuning App::tuning(bool live) const {
 }
 
 bool App::monitor_connected() const {
-  const char* forced = std::getenv("KESTREL_OUTPUT");
+  const char* forced = std::getenv("SMARTZEROS_OUTPUT");
   if (forced && std::string(forced) == "hdmi") return true;
   player::HdmiConnector c;
   return player::find_connected_hdmi(c);
@@ -136,7 +136,7 @@ bool App::monitor_connected() const {
 
 player::VideoOut App::video_out() const {
   player::VideoOut out;
-  const char* forced = std::getenv("KESTREL_OUTPUT");
+  const char* forced = std::getenv("SMARTZEROS_OUTPUT");
   const std::string f = forced ? forced : "";
   if (f == "lcd") return out;
   player::HdmiConnector c;
@@ -145,8 +145,8 @@ player::VideoOut App::video_out() const {
   if (!want) return out;
   if (!found && f != "hdmi") return out;  // asked for HDMI but no monitor: the caller says so
   out.hdmi = true;
-  // The Pi desktop on the monitor owns the screen: play in a window there. KESTREL_HDMI_MODE=drm skips it.
-  const char* mode = std::getenv("KESTREL_HDMI_MODE");
+  // The Pi desktop on the monitor owns the screen: play in a window there. SMARTZEROS_HDMI_MODE=drm skips it.
+  const char* mode = std::getenv("SMARTZEROS_HDMI_MODE");
   if (!(mode && std::string(mode) == "drm")) player::find_desktop_session(out.desktop);
   out.drm_device = found ? c.device : "/dev/dri/card0";
   out.drm_connector = found ? c.connector : "HDMI-A-1";
@@ -468,7 +468,7 @@ int run() {
   log::open(app.dir);
   crash::install(app.dir);
   const bool crashed_before = crash::last_run_crashed(app.dir, true);
-  log::info("Kestrel %s starting, data in %s", KESTREL_VERSION, app.dir.c_str());
+  log::info("SmartZeros %s starting, data in %s", SMARTZEROS_VERSION, app.dir.c_str());
 
   std::signal(SIGINT, on_quit_signal);
   std::signal(SIGTERM, on_quit_signal);
@@ -488,7 +488,7 @@ int run() {
   app.fonts = load_fonts();
   bool damaged = false;
   app.config = store::load(app.dir, &damaged);
-  app.demo = env_on("KESTREL_DEMO");
+  app.demo = env_on("SMARTZEROS_DEMO");
   std::unique_ptr<net::Http> http;
   if (app.demo) http = make_demo_server();
   else http = std::make_unique<net::CurlHttp>();
@@ -505,7 +505,7 @@ int run() {
     Navigator nav(screen);
     Toast toast(lv_layer_top(), app.fonts);
     if (!player::has_media_engine()) log::error("this build has no media engine (libmpv): playback will fail");
-    Playback playback(app, player::make_player(app.demo || env_on("KESTREL_FAKE_PLAYER")));
+    Playback playback(app, player::make_player(app.demo || env_on("SMARTZEROS_FAKE_PLAYER")));
     app.api = &api;
     app.guide = &guide;
     app.bulk = &bulk;
@@ -518,7 +518,7 @@ int run() {
       p.id = "demo";
       p.name = "Demo TV";
       p.type = store::Profile::Type::Xtream;
-      p.server = "http://demo.kestrel.tv";
+      p.server = "http://demo.smartzeros.tv";
       p.username = "demo";
       p.password = "demo";
       app.config.profiles.push_back(p);
@@ -529,10 +529,10 @@ int run() {
     nav.apply();
 
     if (damaged) toast.show("Settings file was damaged. Starting fresh.", Toast::Kind::Warning, 4000);
-    else if (crashed_before) toast.show("Kestrel closed unexpectedly last time. A report was saved.", Toast::Kind::Warning, 4000);
+    else if (crashed_before) toast.show("SmartZeros closed unexpectedly last time. A report was saved.", Toast::Kind::Warning, 4000);
 
     std::unique_ptr<Script> script;
-    if (const char* s = std::getenv("KESTREL_SCRIPT")) script = std::make_unique<Script>(s);
+    if (const char* s = std::getenv("SMARTZEROS_SCRIPT")) script = std::make_unique<Script>(s);
 
     std::vector<KeyEvent> keys;
     uint32_t last_frame = platform::tick_ms();
@@ -592,4 +592,4 @@ int run() {
   return 0;
 }
 
-}  // namespace kestrel::ui
+}  // namespace smartzeros::ui

@@ -7,7 +7,7 @@
 #include "platform/platform.h"
 #include "ui/app.h"
 
-namespace kestrel::ui {
+namespace smartzeros::ui {
 namespace {
 
 lv_obj_t* make_bar(lv_obj_t* parent, int x, int y, int w) {
@@ -358,4 +358,4 @@ class PlayerScreen : public Screen {
 
 std::unique_ptr<Screen> make_player_screen(App& app) { return std::make_unique<PlayerScreen>(app); }
 
-}  // namespace kestrel::ui
+}  // namespace smartzeros::ui

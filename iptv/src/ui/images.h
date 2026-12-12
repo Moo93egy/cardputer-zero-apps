@@ -15,7 +15,7 @@
 #include "lvgl.h"
 #include "net/http.h"
 
-namespace kestrel::ui {
+namespace smartzeros::ui {
 
 // A picture on the web: a poster, a still or a channel logo.
 struct ImageRef {
@@ -88,4 +88,4 @@ class ImageCache {
   std::thread thread_;
 };
 
-}  // namespace kestrel::ui
+}  // namespace smartzeros::ui

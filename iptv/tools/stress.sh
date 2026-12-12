@@ -8,8 +8,8 @@ for seed in $(seq 1 "$RUNS"); do
   d=$(mktemp -d)
   printf '{"device_id":"stress","server_url":"http://demo.local:8096","server_name":"Demo server","token":"demo-token","user_id":"u1","user_name":"demo"}' > "$d/config.json"
   printf 'wait 500\nmonkey %s %s\nquit\n' "$KEYS" "$seed" > "$d/monkey.script"
-  KESTREL_HOME="$d" KESTREL_HEADLESS=1 KESTREL_DEMO=1 KESTREL_NO_QUIT=1 KESTREL_SCRIPT="$d/monkey.script" \
-    ASAN_OPTIONS=detect_leaks=0 timeout 600 "$BUILD/kestrel" > "$d/run.log" 2>&1
+  SMARTZEROS_HOME="$d" SMARTZEROS_HEADLESS=1 SMARTZEROS_DEMO=1 SMARTZEROS_NO_QUIT=1 SMARTZEROS_SCRIPT="$d/monkey.script" \
+    ASAN_OPTIONS=detect_leaks=0 timeout 600 "$BUILD/smartzeros" > "$d/run.log" 2>&1
   rc=$?
   hits=$(grep -c -E 'ERROR: AddressSanitizer|runtime error|FATAL' "$d/run.log")
   plays=$(grep -c 'fake player' "$d/run.log")

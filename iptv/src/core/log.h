@@ -2,9 +2,9 @@
 
 #include <string>
 
-namespace kestrel::log {
+namespace smartzeros::log {
 
-// Opens the log file (kestrel.log in `dir`). Safe to call once at start. Without it, logs go to stderr only.
+// Opens the log file (smartzeros.log in `dir`). Safe to call once at start. Without it, logs go to stderr only.
 void open(const std::string& dir);
 
 // printf-style logging. Thread safe. Never throws.
@@ -18,4 +18,4 @@ int fd();
 // Removes the access token and api_key values from text before it is logged.
 std::string redact(const std::string& text);
 
-}  // namespace kestrel::log
+}  // namespace smartzeros::log

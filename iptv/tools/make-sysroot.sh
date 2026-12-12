@@ -1,5 +1,5 @@
 #!/bin/sh
-# Makes an arm64 sysroot with the libraries Kestrel links against, from Ubuntu 24.04 (noble) arm64
+# Makes an arm64 sysroot with the libraries SmartZeros links against, from Ubuntu 24.04 (noble) arm64
 # packages. Their glibc (2.39) is older than the Cardputer Zero's Debian 13 (2.41), so the binary runs there.
 # Needs an Ubuntu 24.04 x86_64 host with sudo. Usage: tools/make-sysroot.sh [sysroot-dir]
 set -eu

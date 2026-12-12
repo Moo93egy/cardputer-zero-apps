@@ -8,7 +8,7 @@
 #include "platform/platform.h"
 #include "ui/app.h"
 
-namespace kestrel::ui {
+namespace smartzeros::ui {
 namespace {
 
 const char* kFav = "#fav";
@@ -675,4 +675,4 @@ std::unique_ptr<Screen> make_grid_screen(App& app, const std::string& title, std
 std::unique_ptr<Screen> make_movie_screen(App& app, const iptv::Entry& movie) { return std::make_unique<MovieScreen>(app, movie); }
 std::unique_ptr<Screen> make_series_screen(App& app, const iptv::Entry& show) { return std::make_unique<SeriesScreen>(app, show); }
 
-}  // namespace kestrel::ui
+}  // namespace smartzeros::ui

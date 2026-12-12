@@ -1,4 +1,4 @@
-// Desktop simulator: the 320x170 display in an SDL window (3x zoom). KESTREL_HEADLESS=1 uses the
+// Desktop simulator: the 320x170 display in an SDL window (3x zoom). SMARTZEROS_HEADLESS=1 uses the
 // dummy video driver (CI, screenshots).
 #include <SDL.h>
 
@@ -8,7 +8,7 @@
 
 #include "platform/platform.h"
 
-namespace kestrel::platform {
+namespace smartzeros::platform {
 namespace {
 
 constexpr int kZoom = 3;
@@ -16,12 +16,12 @@ constexpr int kZoom = 3;
 class SdlPlatform : public Platform {
  public:
   SdlPlatform() {
-    if (std::getenv("KESTREL_HEADLESS")) setenv("SDL_VIDEODRIVER", "dummy", 1);
+    if (std::getenv("SMARTZEROS_HEADLESS")) setenv("SDL_VIDEODRIVER", "dummy", 1);
     if (SDL_Init(SDL_INIT_VIDEO) != 0) {
       std::fprintf(stderr, "SDL_Init failed: %s\n", SDL_GetError());
       return;
     }
-    window_ = SDL_CreateWindow("Kestrel (Cardputer Zero simulator)", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+    window_ = SDL_CreateWindow("SmartZeros (Cardputer Zero simulator)", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
                                kScreenW * kZoom, kScreenH * kZoom, SDL_WINDOW_SHOWN);
     if (window_) renderer_ = SDL_CreateRenderer(window_, -1, SDL_RENDERER_SOFTWARE);
     if (renderer_) {
@@ -140,4 +140,4 @@ std::unique_ptr<Platform> create_platform() { return std::make_unique<SdlPlatfor
 
 uint32_t tick_ms() { return SDL_GetTicks(); }
 
-}  // namespace kestrel::platform
+}  // namespace smartzeros::platform

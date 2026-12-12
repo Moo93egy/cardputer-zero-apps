@@ -16,7 +16,7 @@
 
 #include "core/log.h"
 
-namespace kestrel::store {
+namespace smartzeros::store {
 namespace {
 
 using nlohmann::json;
@@ -137,12 +137,12 @@ Profile* Config::active() {
 
 std::string config_dir() {
   std::vector<std::string> options;
-  if (const char* e = std::getenv("KESTREL_HOME"); e && *e) options.emplace_back(e);
-  if (const char* h = std::getenv("HOME"); h && *h) options.push_back(std::string(h) + "/.config/kestrel");
+  if (const char* e = std::getenv("SMARTZEROS_HOME"); e && *e) options.emplace_back(e);
+  if (const char* h = std::getenv("HOME"); h && *h) options.push_back(std::string(h) + "/.config/smartzeros");
   if (passwd* pw = getpwuid(getuid()); pw && pw->pw_dir && *pw->pw_dir) {
-    options.push_back(std::string(pw->pw_dir) + "/.config/kestrel");
+    options.push_back(std::string(pw->pw_dir) + "/.config/smartzeros");
   }
-  options.emplace_back("/tmp/kestrel");
+  options.emplace_back("/tmp/smartzeros");
   for (const auto& d : options) {
     if (ensure_dir(d) && access(d.c_str(), W_OK) == 0) return d;
   }
@@ -354,4 +354,4 @@ std::string new_profile_id() {
   return buf;
 }
 
-}  // namespace kestrel::store
+}  // namespace smartzeros::store

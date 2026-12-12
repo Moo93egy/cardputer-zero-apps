@@ -1,16 +1,16 @@
 #!/bin/sh
 # Cross-builds the arm64 .deb for the Cardputer Zero. Usage: tools/build-deb.sh [sysroot-dir]
-# Writes dist/kestrel-iptv_<version>_arm64.deb
+# Writes dist/iptv-smartzeros_<version>_arm64.deb
 set -eu
 cd "$(dirname "$0")/.."
 SYSROOT="${1:-$HOME/sysroot-arm64}"
 [ -d "$SYSROOT/usr/lib/aarch64-linux-gnu" ] || tools/make-sysroot.sh "$SYSROOT"
-cmake -S . -B build-arm64 -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/aarch64-cross.cmake -DKESTREL_SYSROOT="$SYSROOT" \
-  -DUSE_DESKTOP=OFF -DKESTREL_BUILD_TESTS=OFF -DKESTREL_REQUIRE_MPV=ON -DCMAKE_BUILD_TYPE=Release
+cmake -S . -B build-arm64 -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/aarch64-cross.cmake -DSMARTZEROS_SYSROOT="$SYSROOT" \
+  -DUSE_DESKTOP=OFF -DSMARTZEROS_BUILD_TESTS=OFF -DSMARTZEROS_REQUIRE_MPV=ON -DCMAKE_BUILD_TYPE=Release
 cmake --build build-arm64
 # 0.1.0 shipped without libmpv and only showed the demo picture. Never package such a binary.
-if ! readelf -d build-arm64/kestrel | grep -q 'NEEDED.*libmpv\.so'; then
-  echo "error: build-arm64/kestrel is not linked against libmpv" >&2
+if ! readelf -d build-arm64/smartzeros | grep -q 'NEEDED.*libmpv\.so'; then
+  echo "error: build-arm64/smartzeros is not linked against libmpv" >&2
   exit 1
 fi
 mkdir -p dist

@@ -4,7 +4,7 @@
 
 #include <memory>
 
-namespace kestrel::net {
+namespace smartzeros::net {
 namespace {
 
 struct Sink {
@@ -75,7 +75,7 @@ HttpResponse CurlHttp::send(const HttpRequest& request) {
   curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, on_data);
   curl_easy_setopt(c, CURLOPT_WRITEDATA, &sink);
   curl_easy_setopt(c, CURLOPT_HTTPHEADER, headers);
-  curl_easy_setopt(c, CURLOPT_USERAGENT, request.user_agent.empty() ? "Kestrel/" KESTREL_VERSION " (Cardputer Zero)" : request.user_agent.c_str());
+  curl_easy_setopt(c, CURLOPT_USERAGENT, request.user_agent.empty() ? "SmartZeros/" SMARTZEROS_VERSION " (Cardputer Zero)" : request.user_agent.c_str());
   curl_easy_setopt(c, CURLOPT_TCP_KEEPALIVE, 1L);
   if (request.low_speed_s > 0) {
     curl_easy_setopt(c, CURLOPT_LOW_SPEED_LIMIT, 100L);
@@ -106,4 +106,4 @@ HttpResponse CurlHttp::send(const HttpRequest& request) {
   return res;
 }
 
-}  // namespace kestrel::net
+}  // namespace smartzeros::net

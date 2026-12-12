@@ -15,4 +15,4 @@
 - **libcurl** (https://curl.se), curl license. **FreeType**, FreeType License.
 - **DejaVu fonts** (assets/fonts), Bitstream Vera / DejaVu license, see `assets/fonts/LICENSE-DejaVu.txt`.
 
-IPTV Smarters is a trademark of its owners. Kestrel is not made or endorsed by them, and uses none of their code, names or artwork.
+IPTV Smarters is a trademark of its owners. IPTV SmartZeros is an unofficial app, not made or endorsed by them, and uses none of their code or artwork.

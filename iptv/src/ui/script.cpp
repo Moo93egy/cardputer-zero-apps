@@ -6,7 +6,7 @@
 
 #include "core/log.h"
 
-namespace kestrel::ui {
+namespace smartzeros::ui {
 namespace {
 
 KeyEvent named_key(const std::string& n) {
@@ -39,7 +39,7 @@ Script::Script(const std::string& path) : rng_(1) {
   while (std::getline(in, line)) {
     if (!line.empty() && line[0] != '#') lines_.push_back(line);
   }
-  const char* d = std::getenv("KESTREL_SHOT_DIR");
+  const char* d = std::getenv("SMARTZEROS_SHOT_DIR");
   shot_dir_ = d && *d ? d : ".";
   log::info("script: %zu commands", lines_.size());
 }
@@ -97,4 +97,4 @@ bool Script::tick(uint32_t now, std::vector<KeyEvent>& keys, platform::Platform&
   return true;
 }
 
-}  // namespace kestrel::ui
+}  // namespace smartzeros::ui

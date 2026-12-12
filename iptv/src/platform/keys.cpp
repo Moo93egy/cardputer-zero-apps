@@ -5,7 +5,7 @@
 #include <cctype>
 #include <cstddef>
 
-namespace kestrel::ui {
+namespace smartzeros::ui {
 namespace {
 
 KeyEvent ch(char c) { return KeyEvent{Key::Char, c, false}; }
@@ -122,4 +122,4 @@ KeyEvent translate_navigation_key(const KeyEvent& event) {
   return out;
 }
 
-}  // namespace kestrel::ui
+}  // namespace smartzeros::ui

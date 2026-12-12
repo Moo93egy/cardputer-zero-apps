@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-namespace kestrel::net {
+namespace smartzeros::net {
 
 // Percent-encodes a query value (RFC 3986 unreserved characters stay).
 std::string url_encode(const std::string& value);
@@ -20,4 +20,4 @@ std::string normalize_base(const std::string& url);
 // Parses a port number. nullopt for anything that is not 1..65535 (no exceptions, unlike stoi).
 std::optional<int> parse_port(const std::string& text);
 
-}  // namespace kestrel::net
+}  // namespace smartzeros::net

@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-namespace kestrel::player {
+namespace smartzeros::player {
 
 struct State {
   double position_s = 0;
@@ -32,7 +32,7 @@ struct DesktopSession {
   bool valid() const { return !wayland_display.empty() || !x11_display.empty(); }
   std::string describe() const;  // "Wayland wayland-0", "X11 :0"
 };
-// Looks for a desktop session this user can draw on. $KESTREL_RUNTIME_DIR / $KESTREL_X11_DIR override
+// Looks for a desktop session this user can draw on. $SMARTZEROS_RUNTIME_DIR / $SMARTZEROS_X11_DIR override
 // the folders searched (tests).
 bool find_desktop_session(DesktopSession& out);
 
@@ -51,7 +51,7 @@ struct HdmiConnector {
   std::string connector;  // "HDMI-A-1"
   std::string best_mode;  // first line of `modes`, e.g. "1920x1080" (may be empty)
 };
-// `drm_dir` defaults to /sys/class/drm; $KESTREL_DRM_DIR overrides it (tests).
+// `drm_dir` defaults to /sys/class/drm; $SMARTZEROS_DRM_DIR overrides it (tests).
 bool find_connected_hdmi(HdmiConnector& out, const std::string& drm_dir = "");
 
 // How a stream should be fetched and decoded.
@@ -91,4 +91,4 @@ std::unique_ptr<Player> make_player(bool fake);
 // True when this build can really play media.
 bool has_media_engine();
 
-}  // namespace kestrel::player
+}  // namespace smartzeros::player

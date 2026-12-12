@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-namespace kestrel::iptv {
+namespace smartzeros::iptv {
 
 enum class ErrorKind { None, Network, Unauthorized, NotFound, Http, Parse, Invalid, Expired };
 
@@ -177,4 +177,4 @@ std::string lower(std::string s);
 // True for "adult", "xxx", "18+" categories (hidden when Settings asks).
 bool looks_adult(const std::string& name);
 
-}  // namespace kestrel::iptv
+}  // namespace smartzeros::iptv

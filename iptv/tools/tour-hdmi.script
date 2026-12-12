@@ -1,4 +1,4 @@
-# Second tour (KESTREL_OUTPUT=hdmi): the remote page while a channel plays on the monitor, the
+# Second tour (SMARTZEROS_OUTPUT=hdmi): the remote page while a channel plays on the monitor, the
 # catch-up list, the account page and the profile form.
 wait 600
 type e

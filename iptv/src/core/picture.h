@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-namespace kestrel::picture {
+namespace smartzeros::picture {
 
 // Decodes a JPEG or PNG and fits it to exactly w x h RGB565 pixels: centre-cropped to the target
 // aspect ratio, then box-filtered down (or stretched up). Returns false for anything that is not a
@@ -22,4 +22,4 @@ inline uint16_t rgb565(int r, int g, int b) {
   return static_cast<uint16_t>(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3));
 }
 
-}  // namespace kestrel::picture
+}  // namespace smartzeros::picture

@@ -11,18 +11,18 @@
 
 #include "core/log.h"
 
-#if KESTREL_WITH_MPV
+#if SMARTZEROS_WITH_MPV
 #include <mpv/client.h>
 #include <mpv/render.h>
 #endif
 
-namespace kestrel::player {
+namespace smartzeros::player {
 
 bool find_connected_hdmi(HdmiConnector& out, const std::string& drm_dir) {
   namespace fs = std::filesystem;
   std::string dir = drm_dir;
   if (dir.empty()) {
-    const char* e = std::getenv("KESTREL_DRM_DIR");
+    const char* e = std::getenv("SMARTZEROS_DRM_DIR");
     dir = e && *e ? e : "/sys/class/drm";
   }
   auto first_line = [](const fs::path& p) {
@@ -59,7 +59,7 @@ bool find_desktop_session(DesktopSession& out) {
   out = DesktopSession{};
   std::error_code ec;
   std::string runtime;
-  if (const char* e = std::getenv("KESTREL_RUNTIME_DIR"); e && *e) runtime = e;
+  if (const char* e = std::getenv("SMARTZEROS_RUNTIME_DIR"); e && *e) runtime = e;
   else if (const char* x = std::getenv("XDG_RUNTIME_DIR"); x && *x) runtime = x;
   else runtime = "/run/user/" + std::to_string(getuid());
   out.runtime_dir = runtime;
@@ -80,7 +80,7 @@ bool find_desktop_session(DesktopSession& out) {
   if (!sockets.empty()) out.wayland_display = sockets.front();
   // X11 (also XWayland next to a Wayland desktop, as a fallback): /tmp/.X11-unix/XN that this user
   // may connect to (the login screen's own display belongs to another user).
-  const char* xdir_env = std::getenv("KESTREL_X11_DIR");
+  const char* xdir_env = std::getenv("SMARTZEROS_X11_DIR");
   const std::string xdir = xdir_env && *xdir_env ? xdir_env : "/tmp/.X11-unix";
   std::vector<int> displays;
   for (fs::directory_iterator it(xdir, ec), end; !ec && it != end; it.increment(ec)) {
@@ -173,7 +173,7 @@ class MissingPlayer : public Player {
  public:
   bool start(const std::string&, double, bool, int, const std::vector<std::string>&, const VideoOut&,
              const Tuning&) override {
-    log::error("player: this build of Kestrel has no media engine (libmpv)");
+    log::error("player: this build of SmartZeros has no media engine (libmpv)");
     state_ = State{};
     state_.failed = true;
     state_.error = "This build cannot play media (no libmpv)";
@@ -191,7 +191,7 @@ class MissingPlayer : public Player {
   State state_;
 };
 
-#if KESTREL_WITH_MPV
+#if SMARTZEROS_WITH_MPV
 class MpvPlayer : public Player {
  public:
   ~MpvPlayer() override { stop(); }
@@ -259,7 +259,7 @@ class MpvPlayer : public Player {
         // The small screen gains nothing from a big HLS variant: take the smallest there.
         opt("hls-bitrate", hdmi_ ? "max" : "min");
       }
-      const char* ao_env = std::getenv("KESTREL_AO");
+      const char* ao_env = std::getenv("SMARTZEROS_AO");
       if (on_desktop) {
         // The desktop's sound server owns the HDMI sound card: go through it and pick the sink below.
         opt("ao", ao_env && *ao_env ? ao_env : "pipewire,pulse,alsa,");
@@ -270,7 +270,7 @@ class MpvPlayer : public Player {
         opt("audio-device", "alsa/hdmi:CARD=vc4hdmi,DEV=0");
       } else {
         opt("audio-device", "auto");
-        // Same output order as PodShelf (works on the device); KESTREL_AO overrides, e.g. KESTREL_AO=alsa.
+        // Same output order as PodShelf (works on the device); SMARTZEROS_AO overrides, e.g. SMARTZEROS_AO=alsa.
         if (ao_env && *ao_env) opt("ao", ao_env);
         else opt("ao", "pipewire,pulse,alsa,");
       }
@@ -297,8 +297,8 @@ class MpvPlayer : public Player {
         opt("border", "no");
         opt("ontop", "yes");
         opt("cursor-autohide", "always");
-        opt("title", "Kestrel");
-        opt("wayland-app-id", "kestrel");
+        opt("title", "SmartZeros");
+        opt("wayland-app-id", "smartzeros");
         opt("framedrop", "vo");
         opt("vd-lavc-threads", "4");
         opt("vd-lavc-fast", "yes");
@@ -593,13 +593,13 @@ class MpvPlayer : public Player {
 
 std::unique_ptr<Player> make_player(bool fake) {
   if (fake) return std::make_unique<FakePlayer>();
-#if KESTREL_WITH_MPV
+#if SMARTZEROS_WITH_MPV
   return std::make_unique<MpvPlayer>();
 #else
   return std::make_unique<MissingPlayer>();
 #endif
 }
 
-bool has_media_engine() { return KESTREL_WITH_MPV != 0; }
+bool has_media_engine() { return SMARTZEROS_WITH_MPV != 0; }
 
-}  // namespace kestrel::player
+}  // namespace smartzeros::player

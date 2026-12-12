@@ -9,7 +9,7 @@
 #include "platform/platform.h"
 #include "ui/app.h"
 
-namespace kestrel::ui {
+namespace smartzeros::ui {
 namespace {
 
 std::string type_name(const store::Profile& p) { return p.type == store::Profile::Type::Xtream ? "Xtream Codes" : "M3U playlist"; }
@@ -71,11 +71,11 @@ class ProfilesScreen : public Screen {
     lv_obj_set_style_bg_opa(badge, LV_OPA_COVER, 0);
     lv_obj_set_style_text_color(lv_obj_get_child(badge, 0), lv_color_hex(color::kAccent), 0);
     lv_obj_align(badge, LV_ALIGN_TOP_MID, 0, 22);
-    lv_obj_t* name = make_label(side, app.fonts.title, 0x1A1208, "Kestrel");
-    lv_obj_align(name, LV_ALIGN_TOP_MID, 0, 62);
-    lv_obj_t* sub = make_label(side, app.fonts.small, 0x2A1A08, "IPTV player");
-    lv_obj_align(sub, LV_ALIGN_TOP_MID, 0, 84);
-    lv_obj_t* ver = make_label(side, app.fonts.small, 0x3A2408, "v" KESTREL_VERSION);
+    lv_obj_t* sub = make_label(side, app.fonts.title, 0x1A1208, "IPTV");
+    lv_obj_align(sub, LV_ALIGN_TOP_MID, 0, 62);
+    lv_obj_t* name = make_label(side, app.fonts.bold, 0x2A1A08, "SmartZeros");
+    lv_obj_align(name, LV_ALIGN_TOP_MID, 0, 86);
+    lv_obj_t* ver = make_label(side, app.fonts.small, 0x3A2408, "v" SMARTZEROS_VERSION);
     lv_obj_align(ver, LV_ALIGN_BOTTOM_MID, 0, -6);
 
     title_ = make_label(root_, app.fonts.bold, color::kText, "Who's watching?");
@@ -118,7 +118,7 @@ class ProfilesScreen : public Screen {
     const int n = static_cast<int>(app_.config.profiles.size());
     const int i = list_->selected();
     if (k.key == Key::Esc) {
-      if (std::getenv("KESTREL_NO_QUIT")) return true;
+      if (std::getenv("SMARTZEROS_NO_QUIT")) return true;
       if (app_.now - esc_at_ < 2000) std::raise(SIGTERM);
       esc_at_ = app_.now;
       app_.toast->show("Press Esc again to quit", Toast::Kind::Info, 1800);
@@ -498,4 +498,4 @@ std::unique_ptr<Screen> make_profile_edit_screen(App& app, const store::Profile*
 }
 std::unique_ptr<Screen> make_account_screen(App& app) { return std::make_unique<AccountScreen>(app); }
 
-}  // namespace kestrel::ui
+}  // namespace smartzeros::ui

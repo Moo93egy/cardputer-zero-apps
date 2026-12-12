@@ -9,14 +9,14 @@
 #include "core/log.h"
 #include "platform/platform.h"
 
-namespace kestrel::ui {
+namespace smartzeros::ui {
 namespace {
 
 std::string find_font(const char* file) {
   std::vector<std::string> roots;
-  if (const char* e = std::getenv("KESTREL_ASSETS"); e && *e) roots.emplace_back(e);
-  roots.emplace_back(KESTREL_ASSETS_SOURCE_DIR);
-  roots.emplace_back("/usr/share/kestrel");
+  if (const char* e = std::getenv("SMARTZEROS_ASSETS"); e && *e) roots.emplace_back(e);
+  roots.emplace_back(SMARTZEROS_ASSETS_SOURCE_DIR);
+  roots.emplace_back("/usr/share/smartzeros");
   for (const auto& r : roots) {
     const std::string p = r + "/fonts/" + file;
     std::error_code ec;
@@ -110,7 +110,7 @@ lv_obj_t* make_badge(lv_obj_t* parent, const Fonts& f, int size) {
   lv_obj_set_style_radius(b, size / 4, 0);
   style_gradient(b);
   lv_obj_remove_flag(b, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_t* l = make_label(b, size >= 20 ? f.title : f.bold, 0x1A1208, "K");
+  lv_obj_t* l = make_label(b, size >= 20 ? f.title : f.bold, 0x1A1208, "S");
   lv_obj_center(l);
   return b;
 }
@@ -567,4 +567,4 @@ void Toast::tick(uint32_t now) {
   }
 }
 
-}  // namespace kestrel::ui
+}  // namespace smartzeros::ui

@@ -9,8 +9,8 @@ for tour in tour tour-hdmi; do
   HOME_DIR="$(mktemp -d)"
   OUTPUT=lcd
   [ "$tour" = tour-hdmi ] && OUTPUT=hdmi
-  KESTREL_HOME="$HOME_DIR" KESTREL_HEADLESS=1 KESTREL_DEMO=1 KESTREL_OUTPUT="$OUTPUT" KESTREL_SCRIPT="tools/$tour.script" \
-    KESTREL_SHOT_DIR="$OUT" timeout 180 "$BUILD/kestrel"
+  SMARTZEROS_HOME="$HOME_DIR" SMARTZEROS_HEADLESS=1 SMARTZEROS_DEMO=1 SMARTZEROS_OUTPUT="$OUTPUT" SMARTZEROS_SCRIPT="tools/$tour.script" \
+    SMARTZEROS_SHOT_DIR="$OUT" timeout 180 "$BUILD/smartzeros"
   rm -rf "$HOME_DIR"
 done
 python3 tools/montage.py "$OUT"

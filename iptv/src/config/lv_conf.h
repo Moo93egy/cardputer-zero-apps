@@ -1,4 +1,4 @@
-/* LVGL 9.5 configuration for Kestrel. One file for the SDL simulator and the device.
+/* LVGL 9.5 configuration for SmartZeros. One file for the SDL simulator and the device.
  * Based on the CardputerZero Template config (MIT, M5Stack CardputerZero Community). */
 #ifndef LV_CONF_H
 #define LV_CONF_H

@@ -4,7 +4,7 @@
 
 #include <cstdint>
 
-namespace kestrel::ui {
+namespace smartzeros::ui {
 
 enum class Key {
   None,
@@ -59,4 +59,4 @@ KeyEvent map_evdev_key(unsigned code, bool shift, KeyLayout layout = KeyLayout::
 // come back unchanged. Screens that take text must not use it.
 KeyEvent translate_navigation_key(const KeyEvent& event);
 
-}  // namespace kestrel::ui
+}  // namespace smartzeros::ui

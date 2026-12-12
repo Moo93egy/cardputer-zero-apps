@@ -10,7 +10,7 @@
 #include "net/http.h"
 #include "store/config.h"
 
-namespace kestrel::iptv {
+namespace smartzeros::iptv {
 
 // The id of the "everything" category in lists.
 inline const char* kAllCategory = "*";
@@ -87,4 +87,4 @@ class Source {
   int epg_offset_s_ = 0;
 };
 
-}  // namespace kestrel::iptv
+}  // namespace smartzeros::iptv

@@ -5,7 +5,7 @@
 #include <utility>
 #include <vector>
 
-namespace kestrel::net {
+namespace smartzeros::net {
 
 struct HttpRequest {
   std::string method = "GET";
@@ -19,7 +19,7 @@ struct HttpRequest {
   // Return false to stop the download.
   std::function<bool(const char*, size_t)> on_chunk;
   long low_speed_s = 0;  // > 0: give up when under 100 bytes/s for this long (long downloads)
-  std::string user_agent;  // empty: "Kestrel/<version>"
+  std::string user_agent;  // empty: "SmartZeros/<version>"
 };
 
 struct HttpResponse {
@@ -47,4 +47,4 @@ class CurlHttp : public Http {
 void global_init();
 void global_cleanup();
 
-}  // namespace kestrel::net
+}  // namespace smartzeros::net

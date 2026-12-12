@@ -9,7 +9,7 @@
 #include "platform/platform.h"
 #include "ui/app.h"
 
-namespace kestrel::ui {
+namespace smartzeros::ui {
 namespace {
 
 constexpr int kCatW = 96;
@@ -679,4 +679,4 @@ std::unique_ptr<Screen> make_guide_screen(App& app, const iptv::Entry& channel, 
 }
 std::unique_ptr<Screen> make_catchup_screen(App& app) { return std::make_unique<CatchupScreen>(app); }
 
-}  // namespace kestrel::ui
+}  // namespace smartzeros::ui

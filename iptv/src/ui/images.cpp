@@ -5,7 +5,7 @@
 #include "src/misc/cache/instance/lv_image_header_cache.h"
 #include "core/picture.h"
 
-namespace kestrel::ui {
+namespace smartzeros::ui {
 namespace {
 
 constexpr size_t kMaxQueue = 40;
@@ -176,4 +176,4 @@ void ImageCache::clear() {
   ++generation_;
 }
 
-}  // namespace kestrel::ui
+}  // namespace smartzeros::ui

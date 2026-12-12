@@ -14,7 +14,7 @@
 #include "ui/images.h"
 #include "ui/widgets.h"
 
-namespace kestrel::ui {
+namespace smartzeros::ui {
 
 class App;
 
@@ -157,7 +157,7 @@ class App {
   // Back to the profile list.
   void leave_profile();
   void error(const iptv::Error& e);
-  // Where the next video goes, from the Output setting and the HDMI port ($KESTREL_OUTPUT=lcd|hdmi overrides).
+  // Where the next video goes, from the Output setting and the HDMI port ($SMARTZEROS_OUTPUT=lcd|hdmi overrides).
   player::VideoOut video_out() const;
   bool monitor_connected() const;
   player::Tuning tuning(bool live) const;
@@ -193,4 +193,4 @@ ImageRef image_of(const iptv::Entry& e);
 // Entry point.
 int run();
 
-}  // namespace kestrel::ui
+}  // namespace smartzeros::ui

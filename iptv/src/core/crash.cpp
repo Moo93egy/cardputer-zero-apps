@@ -14,7 +14,7 @@
 
 #include "core/log.h"
 
-namespace kestrel::crash {
+namespace smartzeros::crash {
 namespace {
 
 char g_crash_path[512] = {};
@@ -108,4 +108,4 @@ bool last_run_crashed(const std::string& dir, bool consume) {
   return true;
 }
 
-}  // namespace kestrel::crash
+}  // namespace smartzeros::crash

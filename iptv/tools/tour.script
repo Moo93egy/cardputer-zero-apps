@@ -1,4 +1,4 @@
-# Screenshot tour with the demo provider (KESTREL_DEMO=1). Run with tools/screenshots.sh.
+# Screenshot tour with the demo provider (SMARTZEROS_DEMO=1). Run with tools/screenshots.sh.
 wait 600
 shot 01-profiles
 key enter

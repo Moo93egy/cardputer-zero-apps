@@ -10,7 +10,7 @@
 #include "core/log.h"
 #include "net/url.h"
 
-namespace kestrel::iptv {
+namespace smartzeros::iptv {
 namespace {
 
 constexpr size_t kBigList = 48u * 1024 * 1024;
@@ -620,4 +620,4 @@ std::vector<std::string> Source::http_headers() const {
   return h;
 }
 
-}  // namespace kestrel::iptv
+}  // namespace smartzeros::iptv

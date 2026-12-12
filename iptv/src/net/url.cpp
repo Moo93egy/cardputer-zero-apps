@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cctype>
 
-namespace kestrel::net {
+namespace smartzeros::net {
 namespace {
 
 std::string trim(const std::string& s) {
@@ -142,4 +142,4 @@ std::vector<std::string> candidate_addresses(const std::string& typed) {
   return out;
 }
 
-}  // namespace kestrel::net
+}  // namespace smartzeros::net

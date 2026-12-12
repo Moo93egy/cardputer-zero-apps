@@ -1,3 +1,3 @@
 #include "ui/app.h"
 
-int main() { return kestrel::ui::run(); }
+int main() { return smartzeros::ui::run(); }

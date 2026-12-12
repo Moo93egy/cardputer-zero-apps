@@ -8,7 +8,7 @@
 #include "lvgl.h"
 #include "platform/keys.h"
 
-namespace kestrel::platform {
+namespace smartzeros::platform {
 
 constexpr int kScreenW = 320;
 constexpr int kScreenH = 170;
@@ -28,4 +28,4 @@ std::unique_ptr<Platform> create_platform();
 
 uint32_t tick_ms();
 
-}  // namespace kestrel::platform
+}  // namespace smartzeros::platform

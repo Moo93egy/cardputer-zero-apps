@@ -1,6 +1,6 @@
 #include "core/worker.h"
 
-namespace kestrel {
+namespace smartzeros {
 
 Worker::Worker(std::string name) : name_(std::move(name)), thread_([this] { loop(); }) {}
 
@@ -71,4 +71,4 @@ void Worker::pump() {
   }
 }
 
-}  // namespace kestrel
+}  // namespace smartzeros
