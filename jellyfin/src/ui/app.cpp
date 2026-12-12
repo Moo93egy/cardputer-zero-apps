@@ -175,6 +175,9 @@ player::VideoOut App::video_out() const {
   if (!want) return out;
   if (!found && f != "hdmi") return out;  // asked for HDMI but no monitor: the caller says so
   out.hdmi = true;
+  // The Pi desktop on the monitor owns the screen: play in a window there. FINCH_HDMI_MODE=drm skips it.
+  const char* mode = std::getenv("FINCH_HDMI_MODE");
+  if (!(mode && std::string(mode) == "drm")) player::find_desktop_session(out.desktop);
   out.drm_device = found ? c.device : "/dev/dri/card0";
   out.drm_connector = found ? c.connector : "HDMI-A-1";
   out.monitor_sound = config.hdmi_sound_on_monitor;

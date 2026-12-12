@@ -60,8 +60,13 @@ mpv's GPU output on the DRM display, which ZeroFin measured as smooth at 720p.
 - **Settings → HDMI quality**: *720p* (3 Mbps, the safe choice) or *1080p 30 fps* (8 Mbps; Jellyfin only sends 1080p at
   about 8 Mbps or more). At 1080p the CP0's CPU is near its limit, so frames may drop on busy scenes.
 - **Settings → HDMI sound**: the monitor's speakers (`alsa/hdmi:CARD=vc4hdmi`) or the Cardputer's.
-- The monitor is found in `/sys/class/drm/card*-HDMI-A-*/status`. If it cannot be opened or no picture reaches it,
-  the video moves to the LCD at the same spot. `FINCH_OUTPUT=lcd|hdmi` overrides the setting.
+- On the Cardputer Zero's OS, plugging in a monitor starts the Raspberry Pi desktop on it, and the desktop then owns
+  the screen. Finch finds that desktop (a Wayland socket in `$XDG_RUNTIME_DIR`, else an X11 display in
+  `/tmp/.X11-unix`) and plays in a full-screen window on it, with sound through the desktop's sound server (the HDMI
+  sink for "Monitor speakers"). With no desktop running, mpv draws straight to the screen through DRM.
+- The monitor is found in `/sys/class/drm/card*-HDMI-A-*/status`. If it cannot be opened or no picture reaches it
+  within 10 s, the video moves to the LCD at the same spot. `FINCH_OUTPUT=lcd|hdmi` overrides the setting,
+  `FINCH_HDMI_MODE=drm` skips the desktop.
 
 ## Built not to crash
 
@@ -148,6 +153,9 @@ tests         unit tests (no framework)
   Continue Watching, Next Up, Latest), poster walls, detail pages with action buttons, season and album pages, a
   Now Playing page and a mini player. Video can play on an HDMI monitor (720p or 1080p at 30 fps, sound on the monitor
   or the Cardputer), chosen in Settings, on the detail page, or with `o` while playing.
+- 0.2.1: HDMI playback works when the Raspberry Pi desktop is running on the monitor (it starts when a monitor is
+  plugged in and holds the screen, so 0.2.0 could not draw there). Finch now plays in a full-screen window on that
+  desktop (Wayland or X11) and sends the sound to its HDMI output. Settings shows whether a desktop is running.
 
 - 0.1.1: real playback. 0.1.0 packages were built without libmpv (a cross-build pkg-config bug) and only
   showed the demo picture with no sound. The build now fails without libmpv, and a build that has no

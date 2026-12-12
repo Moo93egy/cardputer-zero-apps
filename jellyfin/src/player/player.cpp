@@ -1,11 +1,13 @@
 #include "player/player.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <unistd.h>
 
 #include "core/log.h"
 
@@ -44,6 +46,53 @@ bool find_connected_hdmi(HdmiConnector& out, const std::string& drm_dir) {
     return true;
   }
   return false;
+}
+
+std::string DesktopSession::describe() const {
+  if (!wayland_display.empty()) return "Wayland " + wayland_display;
+  if (!x11_display.empty()) return "X11 " + x11_display;
+  return "none";
+}
+
+bool find_desktop_session(DesktopSession& out) {
+  namespace fs = std::filesystem;
+  out = DesktopSession{};
+  std::error_code ec;
+  std::string runtime;
+  if (const char* e = std::getenv("FINCH_RUNTIME_DIR"); e && *e) runtime = e;
+  else if (const char* x = std::getenv("XDG_RUNTIME_DIR"); x && *x) runtime = x;
+  else runtime = "/run/user/" + std::to_string(getuid());
+  out.runtime_dir = runtime;
+  // Wayland: a socket "wayland-N" in the runtime folder (the Pi desktop runs labwc or wayfire).
+  std::string best;
+  for (fs::directory_iterator it(runtime, ec), end; !ec && it != end; it.increment(ec)) {
+    const std::string name = it->path().filename().string();
+    if (name.rfind("wayland-", 0) != 0 || name.size() > 20) continue;
+    if (name.find('.') != std::string::npos) continue;  // wayland-0.lock
+    std::error_code e2;
+    if (!fs::is_socket(it->status(e2))) continue;
+    if (access(it->path().c_str(), R_OK | W_OK) != 0) continue;
+    if (best.empty() || name < best) best = name;
+  }
+  out.wayland_display = best;
+  // X11 (also XWayland next to a Wayland desktop, as a fallback): /tmp/.X11-unix/XN.
+  const char* xdir_env = std::getenv("FINCH_X11_DIR");
+  const std::string xdir = xdir_env && *xdir_env ? xdir_env : "/tmp/.X11-unix";
+  int best_n = -1;
+  for (fs::directory_iterator it(xdir, ec), end; !ec && it != end; it.increment(ec)) {
+    const std::string name = it->path().filename().string();
+    if (name.size() < 2 || name[0] != 'X' || name.find_first_not_of("0123456789", 1) != std::string::npos) continue;
+    const int n = std::atoi(name.c_str() + 1);
+    if (best_n < 0 || n < best_n) best_n = n;
+  }
+  if (best_n >= 0) {
+    out.x11_display = ":" + std::to_string(best_n);
+    const char* home = std::getenv("HOME");
+    const std::string xa = home ? std::string(home) + "/.Xauthority" : "";
+    if (const char* e = std::getenv("XAUTHORITY"); e && *e) out.xauthority = e;
+    else if (!xa.empty() && fs::exists(xa, ec)) out.xauthority = xa;
+  }
+  return out.valid();
 }
 
 namespace {
@@ -139,6 +188,7 @@ class MpvPlayer : public Player {
     hdmi_ = video && out.hdmi;
     vo_checked_ = false;
     vo_failed_ = false;
+    start_ms_ = 0;
     logged_ao_ = false;
     mpv_ = mpv_create();
     if (!mpv_) return fail("cannot create the player");
@@ -163,7 +213,12 @@ class MpvPlayer : public Player {
     opt("demuxer-readahead-secs", "20");
     opt("network-timeout", "20");
     const char* ao_env = std::getenv("FINCH_AO");
-    if (hdmi_ && out.monitor_sound) {
+    const bool on_desktop = hdmi_ && out.desktop.valid();
+    if (on_desktop) {
+      // The desktop's sound server owns the HDMI sound card: go through it and pick the sink below.
+      opt("ao", ao_env && *ao_env ? ao_env : "pipewire,pulse,alsa,");
+      opt("audio-device", "auto");
+    } else if (hdmi_ && out.monitor_sound) {
       // The monitor's speakers: the vc4 HDMI sound card, straight through ALSA.
       opt("ao", ao_env && *ao_env ? ao_env : "alsa");
       opt("audio-device", "alsa/hdmi:CARD=vc4hdmi,DEV=0");
@@ -174,7 +229,33 @@ class MpvPlayer : public Player {
       else opt("ao", "pipewire,pulse,alsa,");
     }
     opt("volume-max", "100");
-    if (hdmi_) {
+    if (on_desktop) {
+      // A full-screen window on the desktop that runs on the monitor (it holds the screen, so DRM
+      // is not ours to take). libmpv reads the display from the environment when the window opens.
+      setenv("XDG_RUNTIME_DIR", out.desktop.runtime_dir.c_str(), 1);
+      if (!out.desktop.wayland_display.empty()) {
+        setenv("WAYLAND_DISPLAY", out.desktop.wayland_display.c_str(), 1);
+      } else {
+        setenv("DISPLAY", out.desktop.x11_display.c_str(), 1);
+        if (!out.desktop.xauthority.empty()) setenv("XAUTHORITY", out.desktop.xauthority.c_str(), 1);
+      }
+      // Name the context: when mpv probes ("auto") it skips a context it thinks renders in software.
+      opt("gpu-context", out.desktop.wayland_display.empty() ? "x11egl" : "wayland");
+      if (!out.desktop.x11_display.empty()) setenv("DISPLAY", out.desktop.x11_display.c_str(), 1);
+      opt("vo", out.desktop.wayland_display.empty() ? "gpu,x11" : "gpu,wlshm");
+      opt("fullscreen", "yes");
+      opt("force-window", "immediate");
+      opt("border", "no");
+      opt("ontop", "yes");
+      opt("cursor-autohide", "always");
+      opt("title", "Finch");
+      opt("wayland-app-id", "finch");
+      opt("framedrop", "vo");
+      opt("vd-lavc-threads", "4");
+      opt("vd-lavc-fast", "yes");
+      opt("vd-lavc-skiploopfilter", "nonref");
+      opt("demuxer-max-bytes", "24MiB");
+    } else if (hdmi_) {
       // Full screen on the monitor. ZeroFin measured on the CP0: vo=gpu with the DRM context plays
       // 720p with no dropped frames (vo=drm scales on the CPU, kept as the fallback). Software decode:
       // the Pi's v4l2m2m decoder hung on 720p/1080p streams there.
@@ -216,8 +297,14 @@ class MpvPlayer : public Player {
     // Warnings too: they name the cause when a stream or the audio output does not open.
     mpv_request_log_messages(mpv_, "warn");
     char* ver = mpv_get_property_string(mpv_, "mpv-version");
-    log::info("player: %s, %s, start at %.1fs", ver ? ver : "mpv", hdmi_ ? "video on HDMI" : video ? "video" : "audio", start_s);
+    log::info("player: %s, %s, start at %.1fs", ver ? ver : "mpv",
+              on_desktop ? ("video on HDMI, desktop " + out.desktop.describe()).c_str()
+              : hdmi_    ? ("video on HDMI, DRM " + out.drm_device + " " + out.drm_connector).c_str()
+              : video    ? "video"
+                         : "audio",
+              start_s);
     if (ver) mpv_free(ver);
+    if (on_desktop) pick_audio_device(out.monitor_sound);
 
     if (video && !hdmi_) {
       mpv_render_param params[] = {
@@ -297,7 +384,9 @@ class MpvPlayer : public Player {
       if (mpv_get_property(mpv_, "pause", MPV_FORMAT_FLAG, &f) >= 0) state_.paused = f != 0;
       f = 0;
       if (mpv_get_property(mpv_, "paused-for-cache", MPV_FORMAT_FLAG, &f) >= 0) state_.buffering = f != 0;
-      if (hdmi_ && state_.started && !vo_checked_ && state_.position_s > 3.0) {
+      if (hdmi_ && start_ms_ == 0) start_ms_ = now;
+      // Check once the video runs, or after 10 s at most (a stream that never shows a picture).
+      if (hdmi_ && !vo_checked_ && ((state_.started && state_.position_s > 3.0) || now - start_ms_ > 10000)) {
         vo_checked_ = true;
         int vo = 0;
         if (mpv_get_property(mpv_, "vo-configured", MPV_FORMAT_FLAG, &vo) >= 0 && !vo) {
@@ -341,6 +430,37 @@ class MpvPlayer : public Player {
 
   bool video_output_failed() const override { return vo_failed_; }
 
+  // Through the desktop's sound server: the HDMI sink for the monitor, another one for the
+  // Cardputer's speaker. Leaves "auto" when no sink matches.
+  void pick_audio_device(bool monitor) {
+    mpv_node list;
+    if (mpv_get_property(mpv_, "audio-device-list", MPV_FORMAT_NODE, &list) < 0) return;
+    std::string chosen;
+    if (list.format == MPV_FORMAT_NODE_ARRAY) {
+      for (int i = 0; i < list.u.list->num && chosen.empty(); ++i) {
+        const mpv_node& e = list.u.list->values[i];
+        if (e.format != MPV_FORMAT_NODE_MAP) continue;
+        std::string name, desc;
+        for (int k = 0; k < e.u.list->num; ++k) {
+          const mpv_node& v = e.u.list->values[k];
+          if (v.format != MPV_FORMAT_STRING) continue;
+          if (std::strcmp(e.u.list->keys[k], "name") == 0) name = v.u.string;
+          if (std::strcmp(e.u.list->keys[k], "description") == 0) desc = v.u.string;
+        }
+        std::string all = name + " " + desc;
+        for (auto& c : all) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        log::info("player: audio device %s (%s)", name.c_str(), desc.c_str());
+        const bool hdmi = all.find("hdmi") != std::string::npos;
+        if (name == "auto" || name.empty()) continue;
+        if (monitor == hdmi) chosen = name;
+      }
+    }
+    mpv_free_node_contents(&list);
+    if (chosen.empty()) return;
+    log::info("player: sound to %s", chosen.c_str());
+    mpv_set_property_string(mpv_, "audio-device", chosen.c_str());
+  }
+
   void set_volume(int percent) override {
     if (!mpv_) return;
     double v = std::clamp(percent, 0, 100);
@@ -363,6 +483,7 @@ class MpvPlayer : public Player {
   bool hdmi_ = false;
   bool vo_checked_ = false;
   bool vo_failed_ = false;
+  uint32_t start_ms_ = 0;
   bool logged_ao_ = false;
   uint32_t last_props_ = 0;
 };

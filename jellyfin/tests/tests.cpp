@@ -9,6 +9,10 @@
 #include <string>
 #include <thread>
 
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <unistd.h>
+
 #include "core/picture.h"
 #include "core/worker.h"
 #include "net/jellyfin.h"
@@ -311,6 +315,37 @@ void test_hdmi_detect() {
   if (std::system(("rm -rf " + dir).c_str()) != 0) std::fprintf(stderr, "cleanup failed\n");
 }
 
+void test_desktop_detect() {
+  char t1[] = "/tmp/finch_run_XXXXXX";
+  char t2[] = "/tmp/finch_x11_XXXXXX";
+  const std::string run = mkdtemp(t1), x11 = mkdtemp(t2);
+  setenv("FINCH_RUNTIME_DIR", run.c_str(), 1);
+  setenv("FINCH_X11_DIR", x11.c_str(), 1);
+  player::DesktopSession d;
+  CHECK(!player::find_desktop_session(d));
+  // A plain file named like a socket, and a lock file, are not a desktop.
+  FILE* f = std::fopen((run + "/wayland-0.lock").c_str(), "w");
+  std::fclose(f);
+  f = std::fopen((run + "/wayland-1").c_str(), "w");
+  std::fclose(f);
+  CHECK(!player::find_desktop_session(d));
+  f = std::fopen((x11 + "/X0").c_str(), "w");
+  std::fclose(f);
+  CHECK(player::find_desktop_session(d) && d.wayland_display.empty() && d.x11_display == ":0");
+  // A real Wayland socket wins.
+  const std::string sock = run + "/wayland-0";
+  const int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+  sockaddr_un addr{};
+  addr.sun_family = AF_UNIX;
+  std::snprintf(addr.sun_path, sizeof(addr.sun_path), "%s", sock.c_str());
+  CHECK(fd >= 0 && bind(fd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) == 0);
+  CHECK(player::find_desktop_session(d) && d.wayland_display == "wayland-0" && d.x11_display == ":0" && d.runtime_dir == run);
+  close(fd);
+  unsetenv("FINCH_RUNTIME_DIR");
+  unsetenv("FINCH_X11_DIR");
+  if (std::system(("rm -rf " + run + " " + x11).c_str()) != 0) std::fprintf(stderr, "cleanup failed\n");
+}
+
 void test_hdmi_stream_url() {
   JunkHttp http;
   jf::Client c(http, jf::ClientInfo{}, "http://x");
@@ -340,6 +375,7 @@ int main() {
   test_artwork_choice();
   test_hdmi_detect();
   test_hdmi_stream_url();
+  test_desktop_detect();
   test_items_parsing();
   test_fuzz_parsers();
   test_addresses();

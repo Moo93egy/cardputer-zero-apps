@@ -19,9 +19,25 @@ struct State {
   std::string error;
 };
 
+// A desktop (Wayland or X11) running on the HDMI monitor. On the Cardputer Zero's OS, plugging in
+// a monitor starts the Raspberry Pi desktop there; it then owns the screen (DRM master), so a video
+// has to go to it as a full-screen window instead of straight to DRM.
+struct DesktopSession {
+  std::string runtime_dir;      // XDG_RUNTIME_DIR, e.g. /run/user/1000
+  std::string wayland_display;  // "wayland-0" (preferred)
+  std::string x11_display;      // ":0"
+  std::string xauthority;       // ~/.Xauthority when present
+  bool valid() const { return !wayland_display.empty() || !x11_display.empty(); }
+  std::string describe() const;  // "Wayland wayland-0", "X11 :0"
+};
+// Looks for a desktop session this user can draw on. $FINCH_RUNTIME_DIR / $FINCH_X11_DIR override
+// the folders searched (tests).
+bool find_desktop_session(DesktopSession& out);
+
 // Where a video goes. Default: the app's own 320x170 frame buffer (render()).
 struct VideoOut {
-  bool hdmi = false;          // full screen on the HDMI monitor through DRM (render() then draws nothing)
+  bool hdmi = false;          // full screen on the HDMI monitor (render() then draws nothing)
+  DesktopSession desktop;     // set: a full-screen window on this desktop; empty: straight to DRM
   std::string drm_device;     // "/dev/dri/card0"
   std::string drm_connector;  // "HDMI-A-1"
   bool monitor_sound = true;  // HDMI: sound on the monitor (false: the Cardputer's speaker)

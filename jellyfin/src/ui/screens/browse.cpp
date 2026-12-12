@@ -323,6 +323,8 @@ class SettingsScreen : public Screen {
     const bool found = player::find_connected_hdmi(c);
     std::string monitor = monitor_ ? "Connected" : "Not connected";
     if (found && !c.best_mode.empty()) monitor += " (" + c.best_mode + ")";
+    player::DesktopSession desk;
+    if (monitor_ && player::find_desktop_session(desk)) monitor += ", desktop";
     const char* out = app_.config.output == store::Output::Auto  ? "Auto (HDMI if plugged in)"
                       : app_.config.output == store::Output::Hdmi ? "HDMI monitor"
                                                                   : "Cardputer screen";
