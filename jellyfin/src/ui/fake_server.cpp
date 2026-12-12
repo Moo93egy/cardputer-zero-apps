@@ -7,6 +7,9 @@
 #include <mutex>
 #include <nlohmann/json.hpp>
 #include <thread>
+#include <cmath>
+
+#include "core/picture.h"
 
 namespace finch::ui {
 namespace {
@@ -42,6 +45,74 @@ std::string param(const std::string& url, const std::string& key) {
     pos = amp + 1;
   }
   return {};
+}
+
+// Pretend artwork for the demo: a gradient sky, a sun, layered hills (films, shows, episodes) or a
+// record with a coloured label (music). Same picture for the same item every time.
+std::string demo_art(const std::string& id, const std::string& type, int w, int h, bool music) {
+  w = std::clamp(w, 8, 640);
+  h = std::clamp(h, 8, 640);
+  uint32_t seed = 2166136261u;
+  for (char c : id) seed = (seed ^ static_cast<uint8_t>(c)) * 16777619u;
+  if (type == "Backdrop") seed ^= 0x5bd1e995u;
+  auto rnd = [&seed] {
+    seed ^= seed << 13;
+    seed ^= seed >> 17;
+    seed ^= seed << 5;
+    return seed;
+  };
+  auto hsv = [](double hdeg, double s, double v, int out[3]) {
+    const double c = v * s, x = c * (1 - std::fabs(std::fmod(hdeg / 60.0, 2) - 1)), m = v - c;
+    double r = 0, g = 0, b = 0;
+    if (hdeg < 60) r = c, g = x;
+    else if (hdeg < 120) r = x, g = c;
+    else if (hdeg < 180) g = c, b = x;
+    else if (hdeg < 240) g = x, b = c;
+    else if (hdeg < 300) r = x, b = c;
+    else r = c, b = x;
+    out[0] = static_cast<int>((r + m) * 255);
+    out[1] = static_cast<int>((g + m) * 255);
+    out[2] = static_cast<int>((b + m) * 255);
+  };
+  const double hue = rnd() % 360;
+  int top[3], bottom[3], sun[3], hill[3], label[3];
+  hsv(hue, 0.65, 0.35, top);
+  hsv(std::fmod(hue + 40, 360), 0.75, 0.95, bottom);
+  hsv(std::fmod(hue + 180, 360), 0.35, 1.0, sun);
+  hsv(std::fmod(hue + 200, 360), 0.6, 0.18, hill);
+  hsv(std::fmod(hue + 120, 360), 0.7, 0.9, label);
+  const double sx = 0.25 + (rnd() % 50) / 100.0, sy = 0.25 + (rnd() % 25) / 100.0, sr = 0.10 + (rnd() % 10) / 100.0;
+  const double f1 = 2 + rnd() % 4, f2 = 5 + rnd() % 6, p1 = rnd() % 628 / 100.0, p2 = rnd() % 628 / 100.0;
+  std::vector<uint8_t> rgb(static_cast<size_t>(w) * h * 3);
+  const double scale = std::min(w, h);
+  for (int y = 0; y < h; ++y) {
+    for (int x = 0; x < w; ++x) {
+      const double u = static_cast<double>(x) / w, v = static_cast<double>(y) / h;
+      double c[3];
+      if (music) {
+        const double dx = (x - w / 2.0) / scale, dy = (y - h / 2.0) / scale, d = std::sqrt(dx * dx + dy * dy);
+        for (int k = 0; k < 3; ++k) c[k] = top[k] * 0.6;
+        if (d < 0.46) {
+          const double groove = 0.5 + 0.5 * std::sin(d * 160);
+          for (int k = 0; k < 3; ++k) c[k] = 18 + 14 * groove;
+        }
+        if (d < 0.17) for (int k = 0; k < 3; ++k) c[k] = label[k];
+        if (d < 0.025) for (int k = 0; k < 3; ++k) c[k] = 10;
+      } else {
+        for (int k = 0; k < 3; ++k) c[k] = top[k] + (bottom[k] - top[k]) * v;
+        const double dx = (u - sx) * w / scale, dy = (v - sy) * h / scale, d = std::sqrt(dx * dx + dy * dy);
+        if (d < sr) for (int k = 0; k < 3; ++k) c[k] = sun[k];
+        else if (d < sr * 1.8) for (int k = 0; k < 3; ++k) c[k] += (sun[k] - c[k]) * 0.25 * (1 - (d - sr) / (sr * 0.8));
+        const double ridge1 = 0.62 + 0.08 * std::sin(u * f1 + p1) + 0.03 * std::sin(u * f2 * 2 + p2);
+        const double ridge2 = 0.78 + 0.06 * std::sin(u * f2 + p2);
+        if (v > ridge1) for (int k = 0; k < 3; ++k) c[k] = hill[k] * 1.8 + 10;
+        if (v > ridge2) for (int k = 0; k < 3; ++k) c[k] = hill[k];
+      }
+      uint8_t* px = &rgb[(static_cast<size_t>(y) * w + x) * 3];
+      for (int k = 0; k < 3; ++k) px[k] = static_cast<uint8_t>(std::clamp(c[k], 0.0, 255.0));
+    }
+  }
+  return picture::encode_jpeg(rgb, w, h, 85);
 }
 
 std::string lower(std::string s) {
@@ -81,11 +152,42 @@ class FakeServer : public net::Http {
     if (r.method == "DELETE") return {204, "", "", ""};
     if (route.rfind("/UserPlayedItems", 0) == 0 || route.rfind("/UserFavoriteItems", 0) == 0) return ok({});
 
+    if (route.rfind("/Items/", 0) == 0 && route.find("/Images/") != std::string::npos) {
+      const std::string id = route.substr(7, route.find("/Images/") - 7);
+      const std::string type = route.substr(route.find("/Images/") + 8);
+      auto it = by_id_.find(id);
+      if (it == by_id_.end()) return {404, "", "", ""};
+      const std::string t = it->second.value("Type", "");
+      const bool music = t == "MusicAlbum" || t == "Audio" || it->second.value("CollectionType", "") == "music";
+      std::this_thread::sleep_for(std::chrono::milliseconds(20));
+      return {200, demo_art(id, type, std::atoi(param(r.url, "fillWidth").c_str()), std::atoi(param(r.url, "fillHeight").c_str()),
+                            music && type == "Primary"), "", ""};
+    }
+
     if (r.headers.empty() || r.headers[0].second.find("Token=") == std::string::npos) return {401, "", "", ""};
 
     if (route == "/UserViews") return ok(page(views_, 0, 100));
     if (route == "/UserItems/Resume") return ok(page(resume_, 0, 20));
-    if (route == "/Shows/NextUp") return ok(page(next_up_, 0, 20));
+    if (route == "/Shows/NextUp") {
+      const std::string series = param(r.url, "SeriesId");
+      std::vector<json> out;
+      for (const auto& e : next_up_) {
+        if (series.empty() || e.value("SeriesId", "") == series) out.push_back(e);
+      }
+      return ok(page(out, 0, 20));
+    }
+    if (route == "/Items/Latest") {
+      const std::string parent = param(r.url, "ParentId");
+      json arr = json::array();
+      for (auto it = all_.rbegin(); it != all_.rend(); ++it) {
+        const std::string t = it->value("Type", "");
+        if (it->value("ParentId", "") != parent || it->value("Name", "").rfind("Zz", 0) == 0) continue;
+        if (t != "Movie" && t != "Series" && t != "MusicAlbum") continue;
+        arr.push_back(*it);
+        if (arr.size() >= 16) break;
+      }
+      return ok(arr);
+    }
     if (route.rfind("/Items/", 0) == 0 && route.find("/PlaybackInfo") != std::string::npos) {
       return ok({{"PlaySessionId", "demo-session"},
                  {"MediaSources",
@@ -147,16 +249,21 @@ class FakeServer : public net::Http {
 
   void build() {
     views_ = {
-        {{"Id", "lib-movies"}, {"Name", "Movies"}, {"Type", "CollectionFolder"}, {"CollectionType", "movies"}, {"IsFolder", true}},
-        {{"Id", "lib-shows"}, {"Name", "Shows"}, {"Type", "CollectionFolder"}, {"CollectionType", "tvshows"}, {"IsFolder", true}},
-        {{"Id", "lib-music"}, {"Name", "Music"}, {"Type", "CollectionFolder"}, {"CollectionType", "music"}, {"IsFolder", true}},
+        {{"Id", "lib-movies"}, {"Name", "Movies"}, {"Type", "CollectionFolder"}, {"CollectionType", "movies"}, {"IsFolder", true},
+         {"ImageTags", {{"Primary", "lm"}}}},
+        {{"Id", "lib-shows"}, {"Name", "Shows"}, {"Type", "CollectionFolder"}, {"CollectionType", "tvshows"}, {"IsFolder", true},
+         {"ImageTags", {{"Primary", "ls"}}}},
+        {{"Id", "lib-music"}, {"Name", "Music"}, {"Type", "CollectionFolder"}, {"CollectionType", "music"}, {"IsFolder", true},
+         {"ImageTags", {{"Primary", "lu"}}}},
+        {{"Id", "lib-lists"}, {"Name", "Playlists"}, {"Type", "CollectionFolder"}, {"CollectionType", "playlists"}, {"IsFolder", true}},
     };
     for (auto& v : views_) by_id_[v["Id"].get<std::string>()] = v;
 
-    const char* names[] = {"Arrival",       "Blade Runner 2049", "Amélie",          "Coco",     "Dune",
-                           "Everything Everywhere All at Once", "Für immer", "Gravity", "Her",   "Inception",
-                           "Jojo Rabbit",   "Knives Out",        "La La Land",      "Moonlight", "Nomadland",
-                           "Oldboy",        "Parasite",          "千と千尋の神隠し", "Roma",     "Soul"};
+    // Made-up titles (the demo shows on store screenshots).
+    const char* names[] = {"Arrival at Dawn", "Blue Meridian", "Amélie's Garden", "Copper Sky", "Dune Riders",
+                           "Every Little Star", "Für immer jung", "Glass Harbor", "Hollow Pines", "Inland Sea",
+                           "June Bug", "Kingfisher", "Last Light", "Moonwalkers", "North of Nowhere",
+                           "Orchard Road", "Paper Kites", "星の海", "River Song", "Summer Static"};
     int n = 0;
     for (const char* name : names) {
       ++n;
@@ -165,9 +272,13 @@ class FakeServer : public net::Http {
                 {"RunTimeTicks", (90LL + n * 3) * 600000000LL}, {"IsFolder", false},
                 {"Overview", std::string(name) + " is a demo film. This text stands in for the plot summary that a real server "
                              "sends, long enough to wrap over several lines on the small screen of the Cardputer Zero."},
-                {"UserData", {{"Played", n % 4 == 0}, {"PlaybackPositionTicks", n == 5 ? 1800LL * 10000000 : 0}, {"IsFavorite", n % 6 == 0}}}};
+                {"UserData", {{"Played", n % 4 == 0}, {"PlaybackPositionTicks", (n == 5 || n == 10) ? 1800LL * 10000000 : 0}, {"IsFavorite", n % 6 == 0}}},
+                {"ImageTags", {{"Primary", "p" + std::to_string(n)}}}, {"BackdropImageTags", json::array({"b" + std::to_string(n)})},
+                {"PrimaryImageAspectRatio", 0.6667}, {"OfficialRating", n % 3 == 0 ? "PG-13" : n % 3 == 1 ? "R" : "PG"},
+                {"CommunityRating", 6.4 + (n * 7 % 30) / 10.0},
+                {"Genres", n % 2 ? json::array({"Drama", "Science Fiction"}) : json::array({"Comedy", "Romance"})}};
       json added = add(m);
-      if (n == 5) resume_.push_back(added);
+      if (n == 5 || n == 10) resume_.push_back(added);
     }
     // A big library for paging and the scroll bar: "Demo film 001" ... "Demo film 480".
     for (int i = 1; i <= 480; ++i) {
@@ -178,42 +289,54 @@ class FakeServer : public net::Http {
            {"RunTimeTicks", 100LL * 600000000LL}, {"IsFolder", false}});
     }
 
-    const char* shows[] = {"Severance", "The Bear", "Dark"};
+    const char* shows[] = {"Signal Lost", "The Kitchen Line", "Darkwater"};
     int s = 0;
     for (const char* show : shows) {
       ++s;
       const std::string sid = "s" + std::to_string(s);
       add({{"Id", sid}, {"Name", show}, {"Type", "Series"}, {"ParentId", "lib-shows"}, {"TopParentId", "lib-shows"},
-           {"IsFolder", true}, {"ProductionYear", 2016 + s}, {"ChildCount", 2},
-           {"UserData", {{"UnplayedItemCount", 12}}}});
+           {"IsFolder", true}, {"ProductionYear", 2016 + s}, {"ChildCount", 2}, {"Status", s == 3 ? "Ended" : "Continuing"},
+           {"EndDate", "2020-06-27T00:00:00.0000000Z"}, {"OfficialRating", "TV-MA"}, {"CommunityRating", 8.1 + s * 0.2},
+           {"Genres", json::array({"Drama", "Mystery"})},
+           {"Overview", std::string(show) + " is a demo series. A real server sends the show's summary here."},
+           {"ImageTags", {{"Primary", "p" + sid}}}, {"BackdropImageTags", json::array({"b" + sid})},
+           {"UserData", {{"UnplayedItemCount", 10}}}});
       for (int season = 1; season <= 2; ++season) {
         const std::string seid = sid + "-se" + std::to_string(season);
         add({{"Id", seid}, {"Name", "Season " + std::to_string(season)}, {"Type", "Season"}, {"ParentId", sid},
-             {"TopParentId", "lib-shows"}, {"IndexNumber", season}, {"IsFolder", true}, {"SeriesName", show}, {"ChildCount", 6}});
+             {"TopParentId", "lib-shows"}, {"IndexNumber", season}, {"IsFolder", true}, {"SeriesName", show}, {"SeriesId", sid},
+             {"ChildCount", 6}, {"ImageTags", {{"Primary", "p" + seid}}}, {"ParentBackdropItemId", sid},
+             {"ParentBackdropImageTags", json::array({"b" + sid})}, {"UserData", {{"UnplayedItemCount", season == 1 ? 4 : 6}}}});
         for (int ep = 1; ep <= 6; ++ep) {
           json e = add({{"Id", seid + "-e" + std::to_string(ep)}, {"Name", "Episode title " + std::to_string(ep)},
                         {"Type", "Episode"}, {"MediaType", "Video"}, {"ParentId", seid}, {"TopParentId", "lib-shows"},
                         {"SeriesName", show}, {"SeriesId", sid}, {"SeasonId", seid}, {"IndexNumber", ep},
                         {"ParentIndexNumber", season}, {"RunTimeTicks", 45LL * 600000000LL}, {"IsFolder", false},
-                        {"Overview", "An episode of the demo series."},
-                        {"UserData", {{"Played", season == 1 && ep < 3}, {"PlaybackPositionTicks", 0}}}});
+                        {"Overview", "An episode of the demo series. Its summary from the server goes here, over a line or two."},
+                        {"ImageTags", {{"Primary", "p" + seid + std::to_string(ep)}}}, {"SeriesPrimaryImageTag", "p" + sid},
+                        {"ParentBackdropItemId", sid}, {"ParentBackdropImageTags", json::array({"b" + sid})},
+                        {"CommunityRating", 7.5 + ep * 0.1},
+                        {"UserData", {{"Played", season == 1 && ep < 3}, {"PlaybackPositionTicks", (season == 1 && ep == 3 && s == 2) ? 900LL * 10000000 : 0}}}});
+          if (season == 1 && ep == 3 && s == 2) resume_.push_back(e);
           if (season == 1 && ep == 3) next_up_.push_back(e);
         }
       }
     }
 
-    const char* albums[][2] = {{"Kind of Blue", "Miles Davis"}, {"Random Access Memories", "Daft Punk"}, {"Björk Post", "Björk"}};
+    const char* albums[][2] = {{"Night Tram", "Ella Moreau"}, {"Neon Arcade", "Pixel Kids"}, {"Fjord", "Sól"},
+                               {"Blue Hours", "The Quartet"}, {"Glacier", "Sól"}, {"Static Bloom", "Pixel Kids"}};
     int a = 0;
     for (auto& al : albums) {
       ++a;
       const std::string aid = "a" + std::to_string(a);
       add({{"Id", aid}, {"Name", al[0]}, {"Type", "MusicAlbum"}, {"AlbumArtist", al[1]}, {"ParentId", "lib-music"},
-           {"TopParentId", "lib-music"}, {"IsFolder", true}, {"ProductionYear", 1959 + a * 20}, {"ChildCount", 8}});
+           {"TopParentId", "lib-music"}, {"IsFolder", true}, {"ProductionYear", 1957 + a * 8}, {"ChildCount", 8},
+           {"ImageTags", {{"Primary", "p" + aid}}}});
       for (int t = 1; t <= 8; ++t) {
         add({{"Id", aid + "-t" + std::to_string(t)}, {"Name", "Track number " + std::to_string(t)}, {"Type", "Audio"},
              {"MediaType", "Audio"}, {"ParentId", aid}, {"TopParentId", "lib-music"}, {"Album", al[0]}, {"AlbumArtist", al[1]},
              {"Artists", json::array({al[1]})}, {"IndexNumber", t}, {"RunTimeTicks", (180LL + t * 13) * 10000000LL},
-             {"IsFolder", false}});
+             {"IsFolder", false}, {"AlbumId", aid}, {"AlbumPrimaryImageTag", "p" + aid}});
       }
     }
   }

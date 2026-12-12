@@ -74,13 +74,19 @@ Config load(const std::string& dir, bool* damaged) {
   const int q = num(j, "quality", 1);
   c.quality = (q >= 0 && q <= 2) ? static_cast<Quality>(q) : Quality::Medium;
   c.volume = std::max(0, std::min(100, num(j, "volume", 80)));
+  const int o = num(j, "output", 2);
+  c.output = (o >= 0 && o <= 2) ? static_cast<Output>(o) : Output::Auto;
+  c.hdmi_quality = num(j, "hdmi_quality", 0) == 1 ? HdmiQuality::P1080 : HdmiQuality::P720;
+  c.hdmi_sound_on_monitor = num(j, "hdmi_sound", 1) != 0;
   return c;
 }
 
 bool save(const std::string& dir, const Config& c) {
   json j = {{"device_id", c.device_id}, {"server_url", c.server_url}, {"server_name", c.server_name},
             {"token", c.token},         {"user_id", c.user_id},       {"user_name", c.user_name},
-            {"quality", static_cast<int>(c.quality)}, {"volume", c.volume}};
+            {"quality", static_cast<int>(c.quality)}, {"volume", c.volume},
+            {"output", static_cast<int>(c.output)},   {"hdmi_quality", static_cast<int>(c.hdmi_quality)},
+            {"hdmi_sound", c.hdmi_sound_on_monitor ? 1 : 0}};
   const std::string text = j.dump(2, ' ', false, json::error_handler_t::replace);
   const std::string path = dir + "/config.json";
   const std::string tmp = path + ".tmp";

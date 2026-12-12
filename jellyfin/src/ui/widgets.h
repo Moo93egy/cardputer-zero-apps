@@ -6,18 +6,23 @@
 #include <vector>
 
 #include "lvgl.h"
+#include "net/models.h"
 #include "platform/keys.h"
+#include "ui/images.h"
 
 namespace finch::ui {
 
+// A dark theme in the spirit of the Jellyfin apps: near-black background, grey cards, a blue accent
+// and a purple-to-blue gradient for highlights.
 namespace color {
-constexpr uint32_t kBg = 0x0E1116;
-constexpr uint32_t kPanel = 0x1A1F27;
-constexpr uint32_t kText = 0xE8EAED;
-constexpr uint32_t kDim = 0x8A94A3;
+constexpr uint32_t kBg = 0x101010;
+constexpr uint32_t kPanel = 0x1C1C1C;
+constexpr uint32_t kCard = 0x262626;
+constexpr uint32_t kText = 0xF2F2F2;
+constexpr uint32_t kDim = 0x9A9A9A;
 constexpr uint32_t kAccent = 0x00A4DC;
 constexpr uint32_t kAccent2 = 0xAA5CC3;
-constexpr uint32_t kSelect = 0x0B5C80;
+constexpr uint32_t kSelect = 0x00739B;
 constexpr uint32_t kGood = 0x4CAF50;
 constexpr uint32_t kWarn = 0xF0A030;
 constexpr uint32_t kBad = 0xE05050;
@@ -128,6 +133,45 @@ class Toast {
   uint32_t hide_at_ = 0;
   bool pending_start_ = false;
   uint32_t duration_ = 0;
+};
+
+// Fills an object with the purple-to-blue accent gradient.
+void style_gradient(lv_obj_t* o, bool horizontal = false);
+// The small "F" app badge (gradient square) used in headers.
+lv_obj_t* make_badge(lv_obj_t* parent, const Fonts& f, int size);
+
+// A Jellyfin-style card: artwork (or a placeholder with the title), a progress bar along the bottom,
+// a watched tick or an unwatched count in the corner, and up to two caption lines underneath.
+class Card {
+ public:
+  Card(lv_obj_t* parent, const Fonts& f, int w, int h, int caption_lines);
+  void set_pos(int x, int y);
+  void set_visible(bool v);
+  // Shows an item. `ref` is the artwork to fetch; captions may be empty.
+  void set(const jf::Item& item, const jf::ImageRef& ref, const std::string& line1, const std::string& line2);
+  // Placeholder look only (libraries without art, "More" tiles, ...).
+  void set_plain(const std::string& text, const std::string& line1, const std::string& line2, uint32_t tint);
+  void set_selected(bool s);
+  // Puts the artwork in when the cache has it (asks for it otherwise).
+  void refresh(ImageCache& cache);
+  int width() const { return w_; }
+  int height() const { return h_; }
+  // Height of the card with its captions.
+  int full_height() const;
+
+ private:
+  lv_obj_t* frame_;
+  lv_obj_t* image_;
+  lv_obj_t* placeholder_;
+  lv_obj_t* progress_;
+  lv_obj_t* badge_;
+  lv_obj_t* badge_text_;
+  lv_obj_t* cap1_ = nullptr;
+  lv_obj_t* cap2_ = nullptr;
+  jf::ImageRef ref_;
+  PicturePtr picture_;
+  int w_, h_, lines_;
+  bool selected_ = false;
 };
 
 // Creates the full-screen root of a screen (320x170, background color, no scrolling).

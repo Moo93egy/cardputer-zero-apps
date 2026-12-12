@@ -96,6 +96,25 @@ lv_obj_t* make_label(lv_obj_t* parent, const lv_font_t* font, uint32_t c, const 
   return l;
 }
 
+void style_gradient(lv_obj_t* o, bool horizontal) {
+  lv_obj_set_style_bg_color(o, lv_color_hex(color::kAccent2), 0);
+  lv_obj_set_style_bg_grad_color(o, lv_color_hex(color::kAccent), 0);
+  lv_obj_set_style_bg_grad_dir(o, horizontal ? LV_GRAD_DIR_HOR : LV_GRAD_DIR_VER, 0);
+  lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
+}
+
+lv_obj_t* make_badge(lv_obj_t* parent, const Fonts& f, int size) {
+  lv_obj_t* b = lv_obj_create(parent);
+  lv_obj_remove_style_all(b);
+  lv_obj_set_size(b, size, size);
+  lv_obj_set_style_radius(b, size / 4, 0);
+  style_gradient(b);
+  lv_obj_remove_flag(b, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_t* l = make_label(b, size >= 20 ? f.title : f.bold, 0xFFFFFF, "F");
+  lv_obj_center(l);
+  return b;
+}
+
 // ---------- Header ----------
 
 Header::Header(lv_obj_t* parent, const Fonts& f, const std::string& title) {
@@ -106,11 +125,17 @@ Header::Header(lv_obj_t* parent, const Fonts& f, const std::string& title) {
   lv_obj_set_style_bg_color(bar, lv_color_hex(color::kPanel), 0);
   lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
   lv_obj_remove_flag(bar, LV_OBJ_FLAG_SCROLLABLE);
+  // A thin accent gradient under the bar.
+  lv_obj_t* line = lv_obj_create(bar);
+  lv_obj_remove_style_all(line);
+  lv_obj_set_size(line, platform::kScreenW, 1);
+  lv_obj_align(line, LV_ALIGN_BOTTOM_LEFT, 0, 0);
+  style_gradient(line, true);
 
-  title_ = make_label(bar, f.bold, color::kAccent, title);
+  title_ = make_label(bar, f.bold, color::kText, title);
   lv_label_set_long_mode(title_, LV_LABEL_LONG_MODE_DOTS);
   lv_obj_set_width(title_, 200);
-  lv_obj_align(title_, LV_ALIGN_LEFT_MID, 5, 0);
+  lv_obj_align(title_, LV_ALIGN_LEFT_MID, 6, 0);
 
   hint_ = make_label(bar, f.small, color::kDim, "");
   lv_obj_align(hint_, LV_ALIGN_RIGHT_MID, -5, 0);
@@ -118,6 +143,159 @@ Header::Header(lv_obj_t* parent, const Fonts& f, const std::string& title) {
 
 void Header::set_title(const std::string& t) { lv_label_set_text(title_, t.c_str()); }
 void Header::set_hint(const std::string& h) { lv_label_set_text(hint_, h.c_str()); }
+
+// ---------- Card ----------
+
+namespace {
+uint32_t tint_for(const std::string& s) {
+  // A muted colour from the title, so placeholders are not all the same grey.
+  static const uint32_t kTints[] = {0x2B2F3A, 0x332B3A, 0x2B3A36, 0x3A332B, 0x2B343A, 0x382B2F};
+  uint32_t h = 2166136261u;
+  for (char c : s) h = (h ^ static_cast<uint8_t>(c)) * 16777619u;
+  return kTints[h % 6];
+}
+}  // namespace
+
+Card::Card(lv_obj_t* parent, const Fonts& f, int w, int h, int caption_lines) : w_(w), h_(h), lines_(caption_lines) {
+  frame_ = lv_obj_create(parent);
+  lv_obj_remove_style_all(frame_);
+  lv_obj_set_size(frame_, w, h);
+  lv_obj_set_style_radius(frame_, 4, 0);
+  lv_obj_set_style_clip_corner(frame_, true, 0);
+  lv_obj_set_style_bg_color(frame_, lv_color_hex(color::kCard), 0);
+  lv_obj_set_style_bg_opa(frame_, LV_OPA_COVER, 0);
+  lv_obj_set_style_outline_color(frame_, lv_color_hex(color::kAccent), 0);
+  lv_obj_set_style_outline_pad(frame_, 1, 0);
+  lv_obj_set_style_outline_width(frame_, 0, 0);
+  lv_obj_remove_flag(frame_, LV_OBJ_FLAG_SCROLLABLE);
+
+  placeholder_ = make_label(frame_, f.small, 0xB8B8B8, "");
+  lv_obj_set_width(placeholder_, w - 6);
+  lv_label_set_long_mode(placeholder_, LV_LABEL_LONG_MODE_WRAP);
+  lv_obj_set_style_text_align(placeholder_, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_set_style_max_height(placeholder_, h - 4, 0);
+  lv_obj_center(placeholder_);
+
+  image_ = lv_image_create(frame_);
+  lv_obj_set_pos(image_, 0, 0);
+  lv_obj_add_flag(image_, LV_OBJ_FLAG_HIDDEN);
+
+  progress_ = lv_bar_create(frame_);
+  lv_obj_remove_style_all(progress_);
+  lv_obj_set_size(progress_, w, 3);
+  lv_obj_align(progress_, LV_ALIGN_BOTTOM_LEFT, 0, 0);
+  lv_obj_set_style_bg_color(progress_, lv_color_black(), LV_PART_MAIN);
+  lv_obj_set_style_bg_opa(progress_, LV_OPA_60, LV_PART_MAIN);
+  lv_obj_set_style_bg_color(progress_, lv_color_hex(color::kAccent), LV_PART_INDICATOR);
+  lv_obj_set_style_bg_opa(progress_, LV_OPA_COVER, LV_PART_INDICATOR);
+  lv_bar_set_range(progress_, 0, 100);
+  lv_obj_add_flag(progress_, LV_OBJ_FLAG_HIDDEN);
+
+  badge_ = lv_obj_create(frame_);
+  lv_obj_remove_style_all(badge_);
+  lv_obj_set_height(badge_, 14);
+  lv_obj_set_style_min_width(badge_, 14, 0);
+  lv_obj_set_width(badge_, LV_SIZE_CONTENT);
+  lv_obj_set_style_pad_hor(badge_, 3, 0);
+  lv_obj_set_style_radius(badge_, 7, 0);
+  lv_obj_set_style_bg_color(badge_, lv_color_hex(color::kAccent), 0);
+  lv_obj_set_style_bg_opa(badge_, LV_OPA_COVER, 0);
+  lv_obj_remove_flag(badge_, LV_OBJ_FLAG_SCROLLABLE);
+  badge_text_ = make_label(badge_, f.small, 0xFFFFFF, "");
+  lv_obj_center(badge_text_);
+  lv_obj_align(badge_, LV_ALIGN_TOP_RIGHT, -2, 2);
+  lv_obj_add_flag(badge_, LV_OBJ_FLAG_HIDDEN);
+
+  if (lines_ >= 1) {
+    cap1_ = make_label(parent, f.small, color::kText, "");
+    lv_obj_set_size(cap1_, w, 15);
+    lv_label_set_long_mode(cap1_, LV_LABEL_LONG_MODE_DOTS);
+  }
+  if (lines_ >= 2) {
+    cap2_ = make_label(parent, f.small, color::kDim, "");
+    lv_obj_set_size(cap2_, w, 15);
+    lv_label_set_long_mode(cap2_, LV_LABEL_LONG_MODE_DOTS);
+  }
+}
+
+int Card::full_height() const { return h_ + (lines_ > 0 ? 2 + 14 * lines_ : 0); }
+
+void Card::set_pos(int x, int y) {
+  lv_obj_set_pos(frame_, x, y);
+  if (cap1_) lv_obj_set_pos(cap1_, x, y + h_ + 2);
+  if (cap2_) lv_obj_set_pos(cap2_, x, y + h_ + 16);
+}
+
+void Card::set_visible(bool v) {
+  for (lv_obj_t* o : {frame_, cap1_, cap2_}) {
+    if (!o) continue;
+    if (v) lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
+  }
+}
+
+void Card::set(const jf::Item& it, const jf::ImageRef& ref, const std::string& line1, const std::string& line2) {
+  const jf::ImageRef old_ref = ref_;
+  PicturePtr old_pic = picture_;
+  set_plain(it.name, line1, line2, tint_for(it.name));
+  ref_ = ref;
+  if (old_pic && ref == old_ref) {  // same art as before: keep it up, no flicker
+    picture_ = std::move(old_pic);
+    lv_obj_remove_flag(image_, LV_OBJ_FLAG_HIDDEN);
+  }
+  // Progress, watched tick, unwatched count: as on Jellyfin's cards.
+  int pct = 0;
+  if (it.user.position_ticks > 0 && it.runtime_ticks > 0) {
+    pct = static_cast<int>(it.user.position_ticks * 100 / it.runtime_ticks);
+  } else if (it.user.played_percentage > 0 && it.user.played_percentage < 100 && !it.is_folder) {
+    pct = static_cast<int>(it.user.played_percentage);
+  }
+  if (pct > 0 && !it.user.played) {
+    lv_bar_set_value(progress_, std::clamp(pct, 2, 98), LV_ANIM_OFF);
+    lv_obj_remove_flag(progress_, LV_OBJ_FLAG_HIDDEN);
+  } else {
+    lv_obj_add_flag(progress_, LV_OBJ_FLAG_HIDDEN);
+  }
+  std::string badge;
+  if (it.user.played) badge = "\xE2\x9C\x93";  // check mark
+  else if (it.is_folder && it.user.unplayed_count > 0) badge = it.user.unplayed_count > 99 ? "99+" : std::to_string(it.user.unplayed_count);
+  if (badge.empty()) {
+    lv_obj_add_flag(badge_, LV_OBJ_FLAG_HIDDEN);
+  } else {
+    lv_label_set_text(badge_text_, badge.c_str());
+    lv_obj_remove_flag(badge_, LV_OBJ_FLAG_HIDDEN);
+  }
+}
+
+void Card::set_plain(const std::string& text, const std::string& line1, const std::string& line2, uint32_t tint) {
+  lv_label_set_text(placeholder_, text.c_str());
+  lv_obj_center(placeholder_);
+  lv_obj_set_style_bg_color(frame_, lv_color_hex(tint), 0);
+  if (cap1_) lv_label_set_text(cap1_, line1.c_str());
+  if (cap2_) lv_label_set_text(cap2_, line2.c_str());
+  ref_ = {};
+  picture_.reset();
+  lv_obj_add_flag(image_, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_add_flag(progress_, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_add_flag(badge_, LV_OBJ_FLAG_HIDDEN);
+}
+
+void Card::set_selected(bool s) {
+  selected_ = s;
+  lv_obj_set_style_outline_width(frame_, s ? 2 : 0, 0);
+  if (cap1_) lv_obj_set_style_text_color(cap1_, lv_color_hex(s ? 0xFFFFFF : 0xD0D0D0), 0);
+  if (cap1_) lv_label_set_long_mode(cap1_, s ? LV_LABEL_LONG_MODE_SCROLL_CIRCULAR : LV_LABEL_LONG_MODE_DOTS);
+}
+
+void Card::refresh(ImageCache& cache) {
+  if (!ref_.valid() || picture_) return;
+  PicturePtr p = cache.get(ref_, w_, h_);
+  if (!p) return;
+  picture_ = std::move(p);
+  lv_image_set_src(image_, &picture_->dsc);
+  lv_obj_remove_flag(image_, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_move_to_index(image_, 1);  // above the placeholder, under the progress bar and the badge
+}
 
 // ---------- ListView ----------
 

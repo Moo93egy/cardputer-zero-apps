@@ -1,198 +1,15 @@
-// Item details (videos) and the player.
+// The player: video on the LCD, a remote control while the video plays on the HDMI monitor, and
+// the Now Playing page for music.
 #include <cstring>
 #include <memory>
 
 #include "core/log.h"
 #include "platform/platform.h"
 #include "ui/app.h"
+#include "ui/rows.h"
 
 namespace finch::ui {
 namespace {
-
-// ---------- Details ----------
-
-class DetailScreen : public Screen {
- public:
-  DetailScreen(App& app, jf::Item item) : Screen(app), header_(root_, app.fonts, item.name), item_(std::move(item)) {
-    sub_ = make_label(root_, app.fonts.small, color::kAccent2, jf::subtitle_line(item_));
-    lv_obj_set_pos(sub_, 6, 21);
-    lv_obj_set_width(sub_, 308);
-    lv_label_set_long_mode(sub_, LV_LABEL_LONG_MODE_DOTS);
-
-    overview_ = make_label(root_, app.fonts.small, color::kText, item_.overview);
-    lv_obj_set_pos(overview_, 6, 37);
-    lv_obj_set_size(overview_, 308, 56);
-    lv_label_set_long_mode(overview_, LV_LABEL_LONG_MODE_DOTS);
-
-    list_ = std::make_unique<ListView>(root_, app.fonts, 2, 95, 316, 75);
-    build_actions();
-    load();
-  }
-
-  void on_show() override {
-    if (shown_) load();  // after playing: new resume point
-    shown_ = true;
-  }
-
-  bool on_key(const KeyEvent& k) override {
-    if (k.key == Key::Esc) {
-      app_.nav->pop();
-      return true;
-    }
-    const bool cycle = k.key == Key::Left || k.key == Key::Right;
-    if (k.key == Key::Enter || cycle) {
-      const int i = list_->selected();
-      if (i < 0 || i >= static_cast<int>(actions_.size())) return true;
-      const int dir = k.key == Key::Left ? -1 : 1;
-      switch (actions_[static_cast<size_t>(i)]) {
-        case Action::Resume:
-          if (!cycle) play(item_.user.position_ticks);
-          break;
-        case Action::Play:
-          if (!cycle) play(0);
-          break;
-        case Action::Audio:
-          if (!info_.audio.empty()) audio_sel_ = (audio_sel_ + dir + static_cast<int>(info_.audio.size())) % static_cast<int>(info_.audio.size());
-          build_actions();
-          break;
-        case Action::Subs: {
-          const int n = static_cast<int>(info_.subtitles.size()) + 1;  // + Off
-          sub_sel_ = ((sub_sel_ + 1 + dir) % n + n) % n - 1;
-          build_actions();
-          break;
-        }
-        case Action::Played:
-          if (!cycle) toggle_played();
-          break;
-        case Action::Favorite:
-          if (!cycle) toggle_favorite();
-          break;
-        case Action::Series:
-          if (!cycle && !item_.series_id.empty()) {
-            jf::Item s;
-            s.id = item_.series_id;
-            s.name = item_.series_name;
-            s.type = "Series";
-            s.is_folder = true;
-            open_item(app_, s, {}, 0);
-          }
-          break;
-      }
-      return true;
-    }
-    return list_->handle_key(k);
-  }
-
- private:
-  enum class Action { Resume, Play, Audio, Subs, Played, Favorite, Series };
-
-  void load() {
-    auto client = app_.client;
-    const std::string id = item_.id;
-    struct Loaded {
-      jf::Result<jf::Item> item;
-      jf::Result<jf::PlaybackInfo> info;
-    };
-    const bool need_info = !info_loaded_;
-    app_.api->run(
-        alive_,
-        [client, id, need_info] {
-          Loaded l;
-          l.item = client->item(id);
-          if (need_info) l.info = client->playback_info(id);
-          return l;
-        },
-        [this, need_info](Loaded l) {
-          if (l.item.ok()) {
-            item_ = l.item.value;
-            lv_label_set_text(overview_, item_.overview.empty() ? "No description." : item_.overview.c_str());
-            lv_label_set_text(sub_, jf::subtitle_line(item_).c_str());
-          } else if (l.item.error.kind == jf::ErrorKind::Unauthorized) {
-            app_.error(l.item.error);
-            return;
-          }
-          if (need_info && l.info.ok()) {
-            info_ = l.info.value;
-            info_loaded_ = true;
-            audio_sel_ = 0;
-            for (size_t i = 0; i < info_.audio.size(); ++i) {
-              if (info_.audio[i].is_default) audio_sel_ = static_cast<int>(i);
-            }
-          }
-          build_actions();
-        });
-  }
-
-  void build_actions() {
-    actions_.clear();
-    std::vector<ListView::Row> rows;
-    if (item_.user.position_ticks > 0) {
-      actions_.push_back(Action::Resume);
-      rows.push_back({"▶ Resume from " + jf::format_ticks(item_.user.position_ticks), "", false});
-      actions_.push_back(Action::Play);
-      rows.push_back({"Play from the start", "", false});
-    } else {
-      actions_.push_back(Action::Play);
-      rows.push_back({"▶ Play", item_.runtime_ticks > 0 ? jf::format_ticks(item_.runtime_ticks) : "", false});
-    }
-    if (info_.audio.size() > 1) {
-      actions_.push_back(Action::Audio);
-      rows.push_back({"Audio", "◀ " + info_.audio[static_cast<size_t>(audio_sel_)].label + " ▶", false});
-    }
-    if (!info_.subtitles.empty()) {
-      actions_.push_back(Action::Subs);
-      rows.push_back({"Subtitles", "◀ " + (sub_sel_ < 0 ? std::string("Off") : info_.subtitles[static_cast<size_t>(sub_sel_)].label) + " ▶", false});
-    }
-    if (item_.type == "Episode" && !item_.series_id.empty()) {
-      actions_.push_back(Action::Series);
-      rows.push_back({"Go to " + item_.series_name, "", false});
-    }
-    actions_.push_back(Action::Played);
-    rows.push_back({item_.user.played ? "Mark as not watched" : "Mark as watched", "", false});
-    actions_.push_back(Action::Favorite);
-    rows.push_back({item_.user.favorite ? "Remove from favorites" : "Add to favorites", "", false});
-    list_->set_rows(rows, true);
-  }
-
-  void play(int64_t start) {
-    const int a = info_.audio.size() > 1 ? info_.audio[static_cast<size_t>(audio_sel_)].index : -1;
-    const int s = sub_sel_ < 0 ? -1 : info_.subtitles[static_cast<size_t>(sub_sel_)].index;
-    app_.playback->play({item_}, 0, start, a, s);
-    app_.nav->push(make_player_screen(app_));
-  }
-
-  void toggle_played() {
-    item_.user.played = !item_.user.played;
-    if (item_.user.played) item_.user.position_ticks = 0;
-    auto client = app_.client;
-    const std::string id = item_.id;
-    const bool v = item_.user.played;
-    app_.reports->post_job([client, id, v] { client->set_played(id, v); });
-    build_actions();
-  }
-
-  void toggle_favorite() {
-    item_.user.favorite = !item_.user.favorite;
-    auto client = app_.client;
-    const std::string id = item_.id;
-    const bool v = item_.user.favorite;
-    app_.reports->post_job([client, id, v] { client->set_favorite(id, v); });
-    app_.toast->show(v ? "Added to favorites" : "Removed from favorites", Toast::Kind::Info, 1200);
-    build_actions();
-  }
-
-  Header header_;
-  jf::Item item_;
-  jf::PlaybackInfo info_;
-  bool info_loaded_ = false;
-  int audio_sel_ = 0;
-  int sub_sel_ = -1;  // -1: off
-  lv_obj_t* sub_;
-  lv_obj_t* overview_;
-  std::unique_ptr<ListView> list_;
-  std::vector<Action> actions_;
-  bool shown_ = false;
-};
 
 // ---------- Player ----------
 
@@ -200,8 +17,10 @@ class PlayerScreen : public Screen {
  public:
   explicit PlayerScreen(App& app) : Screen(app) {
     video_ = app.playback->is_video();
+    hdmi_ = app.playback->on_hdmi();
     lv_obj_set_style_bg_color(root_, lv_color_black(), 0);
-    if (video_) build_video();
+    if (hdmi_) build_remote();
+    else if (video_) build_video();
     else build_audio();
     overlay_until_ = app.now + 4000;  // show the title and time when the video starts
     update(app.now, true);
@@ -218,7 +37,7 @@ class PlayerScreen : public Screen {
     overlay_until_ = app_.now + 3500;
     switch (k.key) {
       case Key::Esc:
-        if (video_) pb.stop();  // audio keeps playing in the background
+        if (video_) pb.stop();  // audio keeps playing in the background; video (LCD or HDMI) stops
         app_.nav->pop();
         return true;
       case Key::Enter: pb.toggle_pause(); return true;
@@ -251,7 +70,19 @@ class PlayerScreen : public Screen {
       }
       return;
     }
-    if (video_ && pb.render(frame_.data(), platform::kScreenW, platform::kScreenH, platform::kScreenW * 2)) {
+    if (video_ && !pb.loading() && pb.on_hdmi() != hdmi_) {
+      // The video moved between the LCD and the monitor: rebuild this page for the new place.
+      if (!closing_) {
+        closing_ = true;
+        app_.nav->replace(make_player_screen(app_));
+      }
+      return;
+    }
+    if (art_ && app_.images->generation() != image_gen_) {
+      image_gen_ = app_.images->generation();
+      art_->refresh(*app_.images);
+    }
+    if (video_ && !hdmi_ && pb.render(frame_.data(), platform::kScreenW, platform::kScreenH, platform::kScreenW * 2)) {
       lv_obj_invalidate(canvas_);
     }
     if (now - last_update_ >= 250) update(now, false);
@@ -290,30 +121,74 @@ class PlayerScreen : public Screen {
     lv_obj_align(center_, LV_ALIGN_CENTER, 0, 0);
   }
 
-  void build_audio() {
+  // Big artwork on the left, the text on the right, a progress bar and transport buttons below.
+  void build_now_playing(bool remote) {
     lv_obj_set_style_bg_color(root_, lv_color_hex(color::kBg), 0);
-    Header* h = new Header(root_, app_.fonts, "Now playing");
-    header_.reset(h);
+    // A soft gradient wash at the top, like Jellyfin's now-playing page.
+    lv_obj_t* wash = lv_obj_create(root_);
+    lv_obj_remove_style_all(wash);
+    lv_obj_set_size(wash, platform::kScreenW, 110);
+    lv_obj_set_style_bg_color(wash, lv_color_hex(0x2A1F38), 0);
+    lv_obj_set_style_bg_grad_color(wash, lv_color_hex(color::kBg), 0);
+    lv_obj_set_style_bg_grad_dir(wash, LV_GRAD_DIR_VER, 0);
+    lv_obj_set_style_bg_opa(wash, LV_OPA_COVER, 0);
+
+    const jf::Item& it = app_.playback->current();
+    const int aw = remote ? 96 : 92, ah = remote ? 54 : 92;
+    art_ = std::make_unique<Card>(root_, app_.fonts, aw, ah, 0);
+    art_->set_pos(8, remote ? 26 : 8);
+    art_->set(it, remote ? jf::landscape_ref(it) : jf::poster_ref(it), "", "");
+    art_->refresh(*app_.images);
+    const int tx = 8 + aw + 10, tw = platform::kScreenW - tx - 8;
+
+    kicker_ = make_label(root_, app_.fonts.small, color::kAccent, remote ? "PLAYING ON THE HDMI MONITOR" : "NOW PLAYING");
+    lv_obj_set_pos(kicker_, remote ? 8 : tx, remote ? 6 : 10);
+    lv_obj_set_width(kicker_, remote ? 304 : tw);
+    lv_label_set_long_mode(kicker_, LV_LABEL_LONG_MODE_DOTS);
     title_ = make_label(root_, app_.fonts.title, color::kText, "");
-    lv_obj_set_width(title_, 304);
-    lv_label_set_long_mode(title_, LV_LABEL_LONG_MODE_DOTS);
-    lv_obj_set_pos(title_, 8, 30);
-    artist_ = make_label(root_, app_.fonts.normal, color::kAccent2, "");
-    lv_obj_set_width(artist_, 304);
+    lv_obj_set_width(title_, tw);
+    lv_label_set_long_mode(title_, LV_LABEL_LONG_MODE_WRAP);
+    lv_obj_set_style_max_height(title_, 44, 0);
+    lv_obj_set_pos(title_, tx, remote ? 26 : 26);
+    artist_ = make_label(root_, app_.fonts.normal, 0xD0D0D0, "");
+    lv_obj_set_width(artist_, tw);
     lv_label_set_long_mode(artist_, LV_LABEL_LONG_MODE_DOTS);
-    lv_obj_set_pos(artist_, 8, 56);
+    lv_obj_set_pos(artist_, tx, 72);
     album_ = make_label(root_, app_.fonts.small, color::kDim, "");
-    lv_obj_set_width(album_, 304);
+    lv_obj_set_width(album_, tw);
     lv_label_set_long_mode(album_, LV_LABEL_LONG_MODE_DOTS);
-    lv_obj_set_pos(album_, 8, 76);
-    bar_ = make_bar(root_, 8, 104, 304);
+    lv_obj_set_pos(album_, tx, 90);
+
+    bar_ = make_bar(root_, 8, 112, 304);
     time_ = make_label(root_, app_.fonts.small, color::kText, "");
-    lv_obj_set_pos(time_, 8, 112);
+    lv_obj_set_pos(time_, 8, 118);
+    dur_ = make_label(root_, app_.fonts.small, color::kDim, "");
+    lv_obj_align(dur_, LV_ALIGN_TOP_RIGHT, -8, 118);
+
+    // Transport: previous, play/pause (accent circle), next.
+    auto round = [this](int x, int size, bool accent, const char* sym) {
+      lv_obj_t* b = lv_obj_create(root_);
+      lv_obj_remove_style_all(b);
+      lv_obj_set_size(b, size, size);
+      lv_obj_set_pos(b, x, 146 - size / 2);
+      lv_obj_set_style_radius(b, size / 2, 0);
+      if (accent) style_gradient(b);
+      lv_obj_remove_flag(b, LV_OBJ_FLAG_SCROLLABLE);
+      lv_obj_t* l = make_label(b, app_.fonts.bold, 0xFFFFFF, sym);
+      lv_obj_center(l);
+      return l;
+    };
+    round(118, 22, false, LV_SYMBOL_PREV);
+    play_icon_ = round(146, 28, true, LV_SYMBOL_PAUSE);
+    round(180, 22, false, LV_SYMBOL_NEXT);
     status_ = make_label(root_, app_.fonts.small, color::kWarn, "");
-    lv_obj_align(status_, LV_ALIGN_TOP_RIGHT, -8, 112);
-    hint_ = make_label(root_, app_.fonts.small, color::kDim, "Enter pause  ◀▶ seek  ▲▼ volume  n/p track  Esc back");
-    lv_obj_set_pos(hint_, 8, 150);
+    lv_obj_set_pos(status_, 8, 140);
+    hint_ = make_label(root_, app_.fonts.small, color::kDim, remote ? "o: play here" : "\xE2\x96\xB2\xE2\x96\xBC vol");
+    lv_obj_align(hint_, LV_ALIGN_TOP_RIGHT, -8, 140);
   }
+
+  void build_audio() { build_now_playing(false); }
+  void build_remote() { build_now_playing(true); }
 
   lv_obj_t* make_bar(lv_obj_t* parent, int x, int y, int w) {
     lv_obj_t* b = lv_bar_create(parent);
@@ -338,23 +213,40 @@ class PlayerScreen : public Screen {
     if (force || it.id != shown_id_) {
       shown_id_ = it.id;
       lv_label_set_text(title_, it.name.c_str());
-      if (!video_) {
+      if (art_) {
+        art_->set(it, hdmi_ ? jf::landscape_ref(it) : jf::poster_ref(it), "", "");
+        art_->refresh(*app_.images);
+      }
+      if (hdmi_) {
+        lv_label_set_text(artist_, it.series_name.c_str());
+        std::string sub = jf::info_line(it);
+        lv_label_set_text(album_, sub.c_str());
+        const std::string k = std::string("ON THE HDMI MONITOR  \xC2\xB7  ") +
+                              (app_.config.hdmi_quality == store::HdmiQuality::P1080 ? "1080p" : "720p");
+        lv_label_set_text(kicker_, k.c_str());
+      } else if (!video_) {
         lv_label_set_text(artist_, it.artists.empty() ? it.album_artist.c_str() : it.artists.front().c_str());
         std::string album = it.album;
-        if (pb.count() > 1) album += (album.empty() ? "" : "  ·  ") + std::string("Track ") + std::to_string(pb.index() + 1) + " of " + std::to_string(pb.count());
+        if (pb.count() > 1) album += (album.empty() ? "" : "  \xC2\xB7  ") + std::string("Track ") + std::to_string(pb.index() + 1) + " of " + std::to_string(pb.count());
         lv_label_set_text(album_, album.c_str());
       }
     }
     const double dur = st.duration_s > 0 ? st.duration_s : it.runtime_ticks / 1e7;
     const int permille = dur > 0 ? static_cast<int>(st.position_s * 1000 / dur) : 0;
     lv_bar_set_value(bar_, std::max(0, std::min(1000, permille)), LV_ANIM_OFF);
-    const std::string t = jf::format_ticks(static_cast<int64_t>(st.position_s * 1e7)) + " / " +
-                          jf::format_ticks(static_cast<int64_t>(dur * 1e7));
-    lv_label_set_text(time_, t.c_str());
+    if (dur_) {
+      lv_label_set_text(time_, jf::format_ticks(static_cast<int64_t>(st.position_s * 1e7)).c_str());
+      lv_label_set_text(dur_, ("-" + jf::format_ticks(static_cast<int64_t>(std::max(0.0, dur - st.position_s) * 1e7))).c_str());
+    } else {
+      const std::string t = jf::format_ticks(static_cast<int64_t>(st.position_s * 1e7)) + " / " +
+                            jf::format_ticks(static_cast<int64_t>(dur * 1e7));
+      lv_label_set_text(time_, t.c_str());
+    }
+    if (play_icon_) lv_label_set_text(play_icon_, st.paused ? LV_SYMBOL_PLAY : LV_SYMBOL_PAUSE);
     const char* s = pb.loading() ? "Loading..." : st.buffering ? "Buffering..." : st.paused ? "Paused" : "";
     lv_label_set_text(status_, s);
 
-    if (video_) {
+    if (video_ && !hdmi_) {
       const bool waiting = pb.loading() || !st.started;
       if (waiting) lv_obj_remove_flag(center_, LV_OBJ_FLAG_HIDDEN);
       else lv_obj_add_flag(center_, LV_OBJ_FLAG_HIDDEN);
@@ -370,7 +262,13 @@ class PlayerScreen : public Screen {
   }
 
   bool video_ = false;
+  bool hdmi_ = false;
   bool closing_ = false;
+  std::unique_ptr<Card> art_;
+  lv_obj_t* kicker_ = nullptr;
+  lv_obj_t* dur_ = nullptr;
+  lv_obj_t* play_icon_ = nullptr;
+  uint32_t image_gen_ = 0;
   std::vector<uint8_t> frame_;
   std::unique_ptr<Header> header_;
   lv_obj_t* canvas_ = nullptr;
@@ -392,7 +290,6 @@ class PlayerScreen : public Screen {
 
 }  // namespace
 
-std::unique_ptr<Screen> make_detail_screen(App& app, const jf::Item& item) { return std::make_unique<DetailScreen>(app, item); }
 std::unique_ptr<Screen> make_player_screen(App& app) { return std::make_unique<PlayerScreen>(app); }
 
 }  // namespace finch::ui

@@ -9,11 +9,13 @@
 #include <string>
 #include <thread>
 
+#include "core/picture.h"
 #include "core/worker.h"
 #include "net/jellyfin.h"
 #include "net/models.h"
 #include "net/url.h"
 #include "platform/keys.h"
+#include "player/player.h"
 #include "store/config.h"
 
 namespace {
@@ -173,6 +175,19 @@ void test_config() {
   std::fclose(f);
   back = store::load(dir, &damaged);
   CHECK(damaged && back.server_url.empty());
+  // Output settings survive a save; out-of-range values fall back to the defaults.
+  store::Config o;
+  o.output = store::Output::Hdmi;
+  o.hdmi_quality = store::HdmiQuality::P1080;
+  o.hdmi_sound_on_monitor = false;
+  CHECK(store::save(dir, o));
+  back = store::load(dir, &damaged);
+  CHECK(back.output == store::Output::Hdmi && back.hdmi_quality == store::HdmiQuality::P1080 && !back.hdmi_sound_on_monitor);
+  f = std::fopen((dir + "/config.json").c_str(), "w");
+  std::fputs("{\"output\": 9, \"hdmi_quality\": \"x\"}", f);
+  std::fclose(f);
+  back = store::load(dir, &damaged);
+  CHECK(back.output == store::Output::Auto && back.hdmi_quality == store::HdmiQuality::P720 && back.hdmi_sound_on_monitor);
   if (std::system(("rm -rf " + dir).c_str()) != 0) std::fprintf(stderr, "cleanup failed\n");
 }
 
@@ -207,9 +222,124 @@ void test_client_with_junk() {
   CHECK(c.audio_url(it, "ps", jf::StreamOptions{}).find("/Audio/a%20b/universal") != std::string::npos);
 }
 
+void test_pictures() {
+  // A 60x30 JPEG: left half red, right half blue. Fit into 20x20 (centre crop) keeps both halves.
+  std::vector<uint8_t> rgb(60 * 30 * 3);
+  for (int y = 0; y < 30; ++y) {
+    for (int x = 0; x < 60; ++x) {
+      uint8_t* p = &rgb[(y * 60 + x) * 3];
+      p[0] = x < 30 ? 255 : 0;
+      p[2] = x < 30 ? 0 : 255;
+    }
+  }
+  const std::string jpg = picture::encode_jpeg(rgb, 60, 30);
+  CHECK(jpg.size() > 100);
+  std::vector<uint16_t> out;
+  CHECK(picture::decode_fit(jpg, 20, 20, out) && out.size() == 400);
+  CHECK((out[10 * 20 + 2] >> 11) > 25);         // left: red
+  CHECK((out[10 * 20 + 17] & 0x1F) > 25);       // right: blue
+  CHECK(picture::decode_fit(jpg, 200, 100, out) && out.size() == 20000);  // upscale works too
+  // Junk, truncated and absurd sizes are refused, never crash.
+  CHECK(!picture::decode_fit("", 10, 10, out));
+  CHECK(!picture::decode_fit("<html>404</html>", 10, 10, out));
+  CHECK(!picture::decode_fit(jpg.substr(0, jpg.size() / 3) + std::string(16, '\0'), 10, 10, out) || out.size() == 100);
+  CHECK(!picture::decode_fit(jpg, 0, 10, out));
+  std::mt19937 rng(7);
+  int survived = 0;
+  for (int i = 0; i < 300; ++i) {
+    std::string bad = jpg;
+    for (int k = 0; k < 6; ++k) bad[rng() % bad.size()] = static_cast<char>(rng());
+    picture::decode_fit(bad, 24, 36, out);
+    ++survived;
+  }
+  CHECK(survived == 300);
+}
+
+void test_artwork_choice() {
+  jf::Item ep;
+  ep.id = "e";
+  ep.type = "Episode";
+  ep.series_id = "s";
+  ep.series_primary_tag = "sp";
+  ep.parent_backdrop_id = "s";
+  ep.parent_backdrop_tag = "sb";
+  CHECK(jf::poster_ref(ep).item_id == "s");          // no own poster: the show's
+  CHECK(jf::landscape_ref(ep).type == "Backdrop");   // no still: the show's backdrop
+  ep.primary_tag = "ep";
+  CHECK(jf::landscape_ref(ep).item_id == "e" && jf::landscape_ref(ep).type == "Primary");  // the still
+  jf::Item m;
+  m.id = "m";
+  m.type = "Movie";
+  CHECK(!jf::poster_ref(m).valid() && !jf::backdrop_ref(m).valid());
+  m.primary_tag = "p";
+  m.backdrop_tag = "b";
+  m.year = 2019;
+  m.runtime_ticks = 112LL * 600000000LL;
+  m.community_rating = 7.84;
+  m.official_rating = "PG-13";
+  CHECK(jf::backdrop_ref(m).type == "Backdrop");
+  CHECK(jf::info_line(m) == "2019 \xC2\xB7 PG-13 \xC2\xB7 1h 52m \xC2\xB7 \xE2\x98\x85 7.8");
+  auto r = jf::parse_items(R"({"Items":[{"Id":"x","ImageTags":{"Primary":"t1","Thumb":null},"BackdropImageTags":[],
+    "ParentBackdropImageTags":["pb"],"ParentBackdropItemId":"px","Genres":["A",5,"B"],"CommunityRating":"9",
+    "EndDate":"2022-04-08T00:00:00Z"}]})");
+  CHECK(r.ok() && r.value.items.size() == 1);
+  const jf::Item& x = r.value.items[0];
+  CHECK(x.primary_tag == "t1" && x.thumb_tag.empty() && x.backdrop_tag.empty() && x.parent_backdrop_tag == "pb");
+  CHECK(x.genres.size() == 2 && x.community_rating == 0 && x.end_year == 2022);
+}
+
+void test_hdmi_detect() {
+  char tmpl[] = "/tmp/finch_drm_XXXXXX";
+  const std::string dir = mkdtemp(tmpl);
+  player::HdmiConnector c;
+  CHECK(!player::find_connected_hdmi(c, dir));
+  auto make = [&dir](const std::string& name, const char* status, const char* modes) {
+    if (std::system(("mkdir -p " + dir + "/" + name).c_str()) != 0) return;
+    FILE* f = std::fopen((dir + "/" + name + "/status").c_str(), "w");
+    std::fputs(status, f);
+    std::fclose(f);
+    f = std::fopen((dir + "/" + name + "/modes").c_str(), "w");
+    std::fputs(modes, f);
+    std::fclose(f);
+  };
+  make("card0-Composite-1", "connected\n", "720x480\n");
+  make("card0-HDMI-A-1", "disconnected\n", "");
+  CHECK(!player::find_connected_hdmi(c, dir));
+  make("card1-HDMI-A-2", "connected\n", "1920x1080\n1280x720\n");
+  CHECK(player::find_connected_hdmi(c, dir) && c.device == "/dev/dri/card1" && c.connector == "HDMI-A-2" &&
+        c.best_mode == "1920x1080");
+  if (std::system(("rm -rf " + dir).c_str()) != 0) std::fprintf(stderr, "cleanup failed\n");
+}
+
+void test_hdmi_stream_url() {
+  JunkHttp http;
+  jf::Client c(http, jf::ClientInfo{}, "http://x");
+  c.set_session({"tok", "uid", "n"});
+  jf::Item it;
+  it.id = "v";
+  jf::PlaybackInfo pb;
+  pb.media_source_id = "v";
+  pb.play_session_id = "ps";
+  jf::StreamOptions o;
+  o.max_width = 1920;
+  o.max_height = 1080;
+  o.max_framerate = 30;
+  o.h264_level = 41;
+  o.video_bitrate = 8000000;
+  const std::string u = c.video_url(it, pb, o);
+  CHECK(u.find("MaxWidth=1920") != std::string::npos && u.find("MaxHeight=1080") != std::string::npos);
+  CHECK(u.find("MaxFramerate=30") != std::string::npos && u.find("h264-level=41") != std::string::npos);
+  CHECK(u.find("VideoBitrate=8000000") != std::string::npos);
+  CHECK(c.video_url(it, pb, jf::StreamOptions{}).find("MaxHeight") == std::string::npos);  // LCD: unchanged
+}
+
 }  // namespace
 
 int main() {
+  test_pictures();
+  test_artwork_choice();
+  test_hdmi_detect();
+  test_hdmi_stream_url();
   test_items_parsing();
   test_fuzz_parsers();
   test_addresses();

@@ -11,6 +11,7 @@
 #include "platform/keys.h"
 #include "player/player.h"
 #include "store/config.h"
+#include "ui/rows.h"
 #include "ui/widgets.h"
 
 namespace finch::ui {
@@ -83,8 +84,12 @@ class Playback {
   void change_volume(int delta);
   void set_tracks(int audio_index, int subtitle_index);  // restarts the current video at the same spot
 
+  // Plays the current video again from the same spot on the other screen (LCD <-> HDMI).
+  void switch_output();
+
   bool active() const { return active_; }
   bool is_video() const { return active_ && !current().is_audio(); }
+  bool on_hdmi() const { return is_video() && out_.hdmi; }
   const jf::Item& current() const;
   int index() const { return index_; }
   int count() const { return static_cast<int>(queue_.size()); }
@@ -107,6 +112,8 @@ class Playback {
   bool loading_ = false;
   jf::PlaybackInfo info_;
   jf::StreamOptions stream_;
+  player::VideoOut out_;
+  bool force_lcd_ = false;  // the monitor failed or was unplugged: stay on the LCD for this queue
   player::State state_;
   uint32_t last_report_ = 0;
   uint32_t now_ = 0;
@@ -128,6 +135,7 @@ class App {
   Navigator* nav = nullptr;
   Toast* toast = nullptr;
   Playback* playback = nullptr;
+  ImageCache* images = nullptr;
   bool demo = false;
   uint32_t now = 0;
 
@@ -138,7 +146,11 @@ class App {
   // An Unauthorized answer: the token expired or was revoked on the server.
   void session_expired();
   void error(const jf::Error& e);
-  jf::StreamOptions stream_options() const;
+  jf::StreamOptions stream_options(bool hdmi = false) const;
+  // Where the next video goes, from the Output setting and the HDMI port ($FINCH_OUTPUT=lcd|hdmi overrides).
+  player::VideoOut video_out() const;
+  bool monitor_connected() const;
+  std::string hdmi_description() const;  // "720p · sound on the monitor"
 };
 
 // Screens (screens/*.cpp).
@@ -151,7 +163,12 @@ std::unique_ptr<Screen> make_player_screen(App& app);
 
 using Loader = std::function<jf::Result<jf::ItemPage>(jf::Client&, int start, int limit)>;
 std::unique_ptr<Screen> make_browse_screen(App& app, const std::string& title, Loader loader);
+// Movies, episodes and shows: backdrop, poster, actions, overview, seasons / more episodes.
 std::unique_ptr<Screen> make_detail_screen(App& app, const jf::Item& item);
+// A poster wall (libraries, collections, favorites, an artist's albums).
+std::unique_ptr<Screen> make_grid_screen(App& app, const std::string& title, Loader loader, Shape shape);
+std::unique_ptr<Screen> make_episodes_screen(App& app, const jf::Item& season);
+std::unique_ptr<Screen> make_album_screen(App& app, const jf::Item& album);
 
 // Opens an item the way its type wants: a folder lists its children, a video opens its details,
 // audio starts playing with the rest of `siblings` queued.

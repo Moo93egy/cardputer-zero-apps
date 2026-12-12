@@ -36,6 +36,9 @@ struct ItemQuery {
 // refused by Jellyfin 12+), and the player also sends stream_auth_header() on every request.
 struct StreamOptions {
   int max_width = 320;
+  int max_height = 0;      // 0: no limit
+  int max_framerate = 0;   // 0: no limit
+  int h264_level = 40;
   int video_bitrate = 600000;
   int audio_bitrate = 192000;
   int audio_stream_index = -1;
@@ -65,9 +68,14 @@ class Client {
   // Browse
   Result<ItemPage> views();
   Result<ItemPage> resume(int limit = 20);
-  Result<ItemPage> next_up(int limit = 20);
+  Result<ItemPage> next_up(int limit = 20, const std::string& series_id = "");
+  // Newest items of one library (Jellyfin groups new episodes under their show).
+  Result<ItemPage> latest(const std::string& parent_id, int limit = 16);
   Result<ItemPage> items(const ItemQuery& q);
   Result<Item> item(const std::string& id);
+
+  // Artwork: a JPEG of about w x h pixels (the server keeps the aspect ratio; the caller crops).
+  Result<std::string> image(const ImageRef& ref, int w, int h);
 
   // Playback
   Result<PlaybackInfo> playback_info(const std::string& item_id);
@@ -85,7 +93,8 @@ class Client {
   std::string auth_header() const;
 
  private:
-  net::HttpResponse get(const std::string& path_and_query, long timeout_ms = 12000);
+  net::HttpResponse get(const std::string& path_and_query, long timeout_ms = 12000,
+                        const char* accept = "application/json");
   net::HttpResponse post(const std::string& path_and_query, const std::string& body, long timeout_ms = 12000);
   net::HttpResponse del(const std::string& path_and_query);
   // Tries the current API route first, then the legacy /Users/{id}/... route on 404 (servers
