@@ -9,6 +9,7 @@ Each app builds an arm64 `.deb` and is published to the on-device Store with
 | [`podshelf/`](podshelf/) | PodShelf | Podcasts and Audiobookshelf player | In development |
 | [`jellyfin/`](jellyfin/) | Finch | Jellyfin videos and music | In development |
 | [`homelab-dashboard/`](homelab-dashboard/) | LabDash | Homelab dashboard: Pi-hole, Proxmox, Docker, Uptime Kuma, *arr and more | In development |
+| [`keepass/`](keepass/) | KeeZero | Read-only KeePass (KDBX) viewer with TOTP codes | Ready for device testing |
 
 ## Conventions
 
