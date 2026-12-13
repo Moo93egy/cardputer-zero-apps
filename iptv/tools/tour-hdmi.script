@@ -1,0 +1,61 @@
+# Second tour (SMARTZEROS_OUTPUT=hdmi): the remote page while a channel plays on the monitor, the
+# catch-up list, the account page and the profile form.
+wait 600
+type e
+wait 300
+key tab
+key tab
+wait 300
+shot 20-edit-profile
+key esc
+wait 300
+key enter
+idle
+wait 900
+key enter
+idle
+wait 1500
+key right
+wait 300
+key enter
+wait 1500
+idle
+wait 800
+shot 21-player-hdmi
+key esc
+wait 300
+key esc
+wait 300
+key esc
+wait 300
+key down
+key down
+key down
+key enter
+idle
+wait 1500
+idle
+wait 600
+shot 22-catchup
+key esc
+wait 300
+key down
+key down
+key down
+key down
+key enter
+wait 300
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key enter
+wait 400
+shot 23-account
+quit
