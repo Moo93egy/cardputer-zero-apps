@@ -1,0 +1,101 @@
+[
+ {
+  "Id": "jellyfin",
+  "Names": [
+   "/jellyfin"
+  ],
+  "Image": "jellyfin",
+  "State": "running",
+  "Status": "Up 6 days (healthy)"
+ },
+ {
+  "Id": "immich-server",
+  "Names": [
+   "/immich-server"
+  ],
+  "Image": "immich-server",
+  "State": "running",
+  "Status": "Up 2 hours (unhealthy)"
+ },
+ {
+  "Id": "nextcloud",
+  "Names": [
+   "/nextcloud"
+  ],
+  "Image": "nextcloud",
+  "State": "running",
+  "Status": "Up 6 days"
+ },
+ {
+  "Id": "postgres",
+  "Names": [
+   "/postgres"
+  ],
+  "Image": "postgres",
+  "State": "running",
+  "Status": "Up 6 days (healthy)"
+ },
+ {
+  "Id": "redis",
+  "Names": [
+   "/redis"
+  ],
+  "Image": "redis",
+  "State": "running",
+  "Status": "Up 6 days"
+ },
+ {
+  "Id": "vaultwarden",
+  "Names": [
+   "/vaultwarden"
+  ],
+  "Image": "vaultwarden",
+  "State": "running",
+  "Status": "Up 3 days (healthy)"
+ },
+ {
+  "Id": "caddy",
+  "Names": [
+   "/caddy"
+  ],
+  "Image": "caddy",
+  "State": "running",
+  "Status": "Up 6 days"
+ },
+ {
+  "Id": "sonarr",
+  "Names": [
+   "/sonarr"
+  ],
+  "Image": "sonarr",
+  "State": "running",
+  "Status": "Up 6 days"
+ },
+ {
+  "Id": "radarr",
+  "Names": [
+   "/radarr"
+  ],
+  "Image": "radarr",
+  "State": "running",
+  "Status": "Up 6 days"
+ },
+ {
+  "Id": "qbittorrent",
+  "Names": [
+   "/qbittorrent"
+  ],
+  "Image": "qbittorrent",
+  "State": "running",
+  "Status": "Up 6 days"
+ },
+ {
+  "Id": "watchtower",
+  "Names": [
+   "/watchtower"
+  ],
+  "Image": "watchtower",
+  "State": "exited",
+  "Status": "Exited (0) 5 hours ago"
+ }
+]

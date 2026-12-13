@@ -1,0 +1,12 @@
+{
+ "version": "25.10.1",
+ "hostname": "nas",
+ "uptime_seconds": 1912345.2,
+ "loadavg": [
+  0.42,
+  0.51,
+  0.48
+ ],
+ "physmem": 34359738368,
+ "cores": 8
+}

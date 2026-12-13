@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=LabDash
+Comment=Homelab dashboard
+Exec=/usr/share/APPLaunch/bin/labdash
+Terminal=false
+Icon=share/images/labdash.png
+Type=Application

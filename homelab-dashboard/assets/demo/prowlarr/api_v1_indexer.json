@@ -1,0 +1,32 @@
+[
+ {
+  "id": 1,
+  "name": "NZBgeek",
+  "enable": true,
+  "protocol": "usenet"
+ },
+ {
+  "id": 2,
+  "name": "DrunkenSlug",
+  "enable": true,
+  "protocol": "usenet"
+ },
+ {
+  "id": 3,
+  "name": "1337x",
+  "enable": true,
+  "protocol": "torrent"
+ },
+ {
+  "id": 4,
+  "name": "TorrentLeech",
+  "enable": true,
+  "protocol": "torrent"
+ },
+ {
+  "id": 5,
+  "name": "Old indexer",
+  "enable": false,
+  "protocol": "torrent"
+ }
+]

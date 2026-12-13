@@ -1,0 +1,8 @@
+{
+ "entity_id": "sensor.living_room_temperature",
+ "state": "21.43",
+ "attributes": {
+  "friendly_name": "Living room",
+  "unit_of_measurement": "\u00b0C"
+ }
+}

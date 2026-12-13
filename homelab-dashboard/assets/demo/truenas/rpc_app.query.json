@@ -1,0 +1,38 @@
+[
+ {
+  "name": "jellyfin",
+  "state": "RUNNING",
+  "upgrade_available": true,
+  "human_version": "10.11.4_1.2.3"
+ },
+ {
+  "name": "immich",
+  "state": "RUNNING",
+  "upgrade_available": false,
+  "human_version": "v2.3.1_1.9.0"
+ },
+ {
+  "name": "nextcloud",
+  "state": "RUNNING",
+  "upgrade_available": false,
+  "human_version": "31.0.4_2.1.0"
+ },
+ {
+  "name": "syncthing",
+  "state": "RUNNING",
+  "upgrade_available": false,
+  "human_version": "2.0.10_1.2.1"
+ },
+ {
+  "name": "home-assistant",
+  "state": "STOPPED",
+  "upgrade_available": false,
+  "human_version": "2026.11.3_1.5.0"
+ },
+ {
+  "name": "minio",
+  "state": "CRASHED",
+  "upgrade_available": false,
+  "human_version": "2025.10.15_1.3.2"
+ }
+]
