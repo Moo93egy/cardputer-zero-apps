@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=PodShelf
+Comment=Podcasts and Audiobookshelf player
+Exec=/usr/share/APPLaunch/bin/podshelf
+Terminal=false
+Icon=share/images/podshelf.png
+Type=Application
