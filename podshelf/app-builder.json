@@ -33,6 +33,16 @@
       "additional_hardware": false,
       "background_service": false,
       "external_display": false
+    },
+    "locales": {
+      "zh-CN": {
+        "title": "PodShelf",
+        "summary": "播客与 Audiobookshelf 播放器：离线下载、断点续听、睡眠定时"
+      },
+      "ar": {
+        "title": "PodShelf",
+        "summary": "مشغّل بودكاست وAudiobookshelf مع التنزيل دون اتصال والاستئناف ومؤقت النوم"
+      }
     }
   }
 }

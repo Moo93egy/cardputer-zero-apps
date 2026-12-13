@@ -34,6 +34,16 @@
       "additional_hardware": false,
       "background_service": false,
       "external_display": false
+    },
+    "locales": {
+      "zh-CN": {
+        "title": "LabDash",
+        "summary": "家庭实验室状态一览：在设备上直接登录 Proxmox、Home Assistant、TrueNAS"
+      },
+      "ar": {
+        "title": "LabDash",
+        "summary": "لوحة مختبرك المنزلي: سجّل الدخول إلى Proxmox وHome Assistant وTrueNAS من الجهاز"
+      }
     }
   }
 }

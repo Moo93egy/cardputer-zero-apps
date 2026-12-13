@@ -4,11 +4,12 @@
   "bin_name": "keezero",
   "version": "0.1.0",
   "description": "Read-only KeePass (KDBX) password viewer with TOTP codes",
-
   "store": {
     "summary": "Read-only KeePass vault viewer with 2FA (TOTP) codes",
     "description": "KeeZero opens your KeePass database (.kdbx) on the Cardputer Zero so you can look up user names, passwords and two-factor codes without your phone or PC.\n\nSupports KDBX 3.1 and KDBX 4 files from KeePass, KeePassXC, KeePassDX and Strongbox: AES-256 and ChaCha20 encryption, Argon2d, Argon2id and AES-KDF key derivation, passwords, key files (.key/.keyx) or both. Shows live TOTP codes (otpauth URIs, KeePassXC and KeePass 2 formats, Steam), resolves field references, and searches titles, user names, URLs, notes and tags.\n\nThe database is opened read-only and never modified. Nothing is sent over the network. The vault locks itself after 2 minutes idle (or press L), and secrets are wiped from memory on lock.\n\nCopy your .kdbx to ~/keepass, a USB stick or the SD card's boot partition (or sync it with Syncthing), then pick it from the list.",
-    "categories": ["Security"],
+    "categories": [
+      "Security"
+    ],
     "screenshots": [
       "screenshots/unlock.png",
       "screenshots/groups.png",
@@ -18,7 +19,10 @@
     ],
     "icon": "assets/images/keezero_256.png",
     "license": "MIT",
-    "author": { "github": "Moo93egy", "display_name": "Osama" },
+    "author": {
+      "github": "Moo93egy",
+      "display_name": "Osama"
+    },
     "share_code": "KEEZ",
     "permissions": {
       "camera": false,
@@ -28,6 +32,16 @@
       "additional_hardware": false,
       "background_service": false,
       "external_display": false
+    },
+    "locales": {
+      "zh-CN": {
+        "title": "KeeZero",
+        "summary": "只读 KeePass 密码库查看器，支持两步验证 (TOTP) 动态码"
+      },
+      "ar": {
+        "title": "KeeZero",
+        "summary": "عارض خزنة KeePass للقراءة فقط مع رموز التحقق بخطوتين (TOTP)"
+      }
     }
   }
 }
