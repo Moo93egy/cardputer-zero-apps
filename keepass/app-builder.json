@@ -19,6 +19,7 @@
     ],
     "icon": "assets/images/keezero_256.png",
     "license": "MIT",
+    "source_repo": "https://github.com/Moo93egy/cardputer-zero-apps",
     "author": {
       "github": "Moo93egy",
       "display_name": "Osama"
