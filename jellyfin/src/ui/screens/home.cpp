@@ -7,6 +7,7 @@
 
 #include "core/log.h"
 #include "platform/platform.h"
+#include "core/arabic_keys.h"
 #include "ui/app.h"
 #include "ui/rows.h"
 
@@ -113,7 +114,7 @@ class HomeScreen : public Screen {
       const char* text;
       bool avatar;
     };
-    std::string initial = app_.config.user_name.empty() ? "?" : app_.config.user_name.substr(0, 1);
+    std::string initial = app_.config.user_name.empty() ? "?" : cz::arabic::first_char(app_.config.user_name);
     if (!initial.empty() && initial[0] >= 'a' && initial[0] <= 'z') initial[0] = static_cast<char>(initial[0] - 32);
     const Def defs[] = {{"/", false}, {"\xE2\x99\xA5", false}, {initial.c_str(), true}};  // search, heart, avatar
     int x = platform::kScreenW - 3 * 22 - 4;

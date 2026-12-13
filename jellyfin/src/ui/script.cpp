@@ -19,6 +19,7 @@ KeyEvent named_key(const std::string& n) {
   else if (n == "esc") k.key = Key::Esc;
   else if (n == "tab") k.key = Key::Tab;
   else if (n == "bs") k.key = Key::Backspace;
+  else if (n == "lang") k.key = Key::SwitchLanguage;
   else if (n == "pp") k.key = Key::PlayPause;
   else if (n == "next") k.key = Key::Next;
   else if (n == "prev") k.key = Key::Prev;

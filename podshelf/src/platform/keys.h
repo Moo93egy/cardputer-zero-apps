@@ -25,6 +25,7 @@ enum class Key {
   Next,       // fn+E
   VolumeDown, // fn+S
   VolumeUp,   // fn+D
+  SwitchLanguage,  // Shift+Space, Ctrl+Space or Alt+Space: English <-> Arabic typing
   Char        // a printable ASCII character in KeyEvent::ch (letters, digits, space, punctuation)
 };
 
@@ -40,9 +41,17 @@ namespace evdev {
 constexpr unsigned kLeftShift = 42;
 constexpr unsigned kRightShift = 54;
 constexpr unsigned kCapsLock = 58;
+constexpr unsigned kLeftCtrl = 29;
+constexpr unsigned kRightCtrl = 97;
+constexpr unsigned kLeftAlt = 56;
+constexpr unsigned kRightAlt = 100;
+constexpr unsigned kSpace = 57;
 }  // namespace evdev
 
 inline bool is_shift_code(unsigned code) { return code == evdev::kLeftShift || code == evdev::kRightShift; }
+inline bool is_ctrl_alt_code(unsigned code) {
+  return code == evdev::kLeftCtrl || code == evdev::kRightCtrl || code == evdev::kLeftAlt || code == evdev::kRightAlt;
+}
 
 // Which codes a keyboard sends. A normal keyboard sends the standard US codes. The Cardputer Zero
 // keyboard (a TCA8418 matrix) sends its own codes for the sym layer, and several of them are the

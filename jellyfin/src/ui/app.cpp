@@ -1,5 +1,7 @@
 #include "ui/app.h"
 
+#include "core/arabic_keys.h"
+
 #include <unistd.h>
 
 #include <algorithm>
@@ -608,6 +610,13 @@ int run() {
             default: used = false;
           }
           if (used) continue;
+        }
+        if (raw.key == Key::SwitchLanguage) {
+          cz::arabic::toggle();
+          TextField::redraw_all();
+          toast.show(cz::arabic::active() ? "Arabic keyboard  \xD8\xB9\xD8\xB1\xD8\xA8\xD9\x8A" : "English keyboard",
+                     Toast::Kind::Info, 1200);
+          continue;
         }
         Screen* top = nav.top();
         if (!top) continue;

@@ -1,5 +1,6 @@
 // Desktop simulator: the 320x170 display in an SDL window (3x zoom). SMARTZEROS_HEADLESS=1 uses the
 // dummy video driver (CI, screenshots).
+#include <string>
 #include <SDL.h>
 
 #include <cstdio>
@@ -52,10 +53,17 @@ class SdlPlatform : public Platform {
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
       if (e.type == SDL_QUIT) return false;
-      if (e.type == SDL_KEYDOWN) {
+      if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_SPACE &&
+          (e.key.keysym.mod & (KMOD_SHIFT | KMOD_CTRL | KMOD_ALT))) {
+        if (!e.key.repeat) out.push_back(ui::KeyEvent{ui::Key::SwitchLanguage, 0, false});
+        skip_space_ = (e.key.keysym.mod & KMOD_SHIFT) != 0;  // shift+space also sends a " " text event
+      } else if (e.type == SDL_KEYDOWN) {
         const ui::Key k = map(e.key.keysym.sym);
         if (k != ui::Key::None) out.push_back(ui::KeyEvent{k, 0, e.key.repeat != 0});
       } else if (e.type == SDL_TEXTINPUT) {
+        const bool skip = skip_space_ && std::string(e.text.text) == " ";
+        skip_space_ = false;
+        if (skip) continue;
         for (const char* p = e.text.text; *p; ++p) {
           if (*p >= 32 && *p <= 126) out.push_back(ui::KeyEvent{ui::Key::Char, *p, false});
         }
@@ -130,6 +138,7 @@ class SdlPlatform : public Platform {
   SDL_Renderer* renderer_ = nullptr;
   SDL_Texture* texture_ = nullptr;
   lv_display_t* disp_ = nullptr;
+  bool skip_space_ = false;
   std::vector<uint16_t> shadow_;
   std::vector<uint8_t> draw_buf_;
 };

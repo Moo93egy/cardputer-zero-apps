@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <vector>
 
+#include "core/arabic_keys.h"
 #include "core/log.h"
 #include "platform/platform.h"
 
@@ -461,6 +462,13 @@ void ListView::redraw() {
 
 // ---------- TextField ----------
 
+namespace {
+std::vector<TextField*>& live_fields() {
+  static std::vector<TextField*> v;
+  return v;
+}
+}  // namespace
+
 TextField::TextField(lv_obj_t* parent, const Fonts& f, int x, int y, int w, const std::string& label, bool password)
     : password_(password) {
   lv_obj_t* l = make_label(parent, f.small, color::kDim, label);
@@ -479,13 +487,25 @@ TextField::TextField(lv_obj_t* parent, const Fonts& f, int x, int y, int w, cons
 
   value_ = make_label(box_, f.normal, color::kText, "");
   lv_label_set_long_mode(value_, LV_LABEL_LONG_MODE_CLIP);
-  lv_obj_set_width(value_, w - 10);
+  lv_obj_set_width(value_, w - 26);
   lv_obj_align(value_, LV_ALIGN_LEFT_MID, 5, 0);
+  lang_ = make_label(box_, f.bold, color::kAccent, "\xD8\xB9");  // ع
+  lv_obj_align(lang_, LV_ALIGN_RIGHT_MID, -5, 0);
+  live_fields().push_back(this);
   redraw();
 }
 
+TextField::~TextField() {
+  auto& v = live_fields();
+  v.erase(std::remove(v.begin(), v.end(), this), v.end());
+}
+
+void TextField::redraw_all() {
+  for (TextField* f : live_fields()) f->redraw();
+}
+
 void TextField::set_text(const std::string& t) {
-  text_ = t.substr(0, 256);
+  text_ = cz::arabic::head_bytes(t, 256);
   redraw();
 }
 
@@ -497,12 +517,16 @@ void TextField::set_focused(bool f) {
 bool TextField::handle_key(const KeyEvent& k) {
   if (k.key == Key::Char && k.ch >= 32 && k.ch <= 126) {
     if (text_.size() >= 256) return false;
-    text_ += k.ch;
+    text_ += password_ ? std::string(1, k.ch) : cz::arabic::typed(k.ch);  // passwords stay Latin
     redraw();
     return true;
   }
+  if (k.key == Key::SwitchLanguage) {
+    redraw();
+    return false;
+  }
   if ((k.key == Key::Backspace || k.key == Key::Delete) && !text_.empty()) {
-    text_.pop_back();
+    cz::arabic::pop_back_char(text_);
     redraw();
     return true;
   }
@@ -510,12 +534,15 @@ bool TextField::handle_key(const KeyEvent& k) {
 }
 
 void TextField::redraw() {
-  std::string shown = password_ ? std::string(text_.size(), '*') : text_;
-  // Show the end of a long value (the part being typed).
-  constexpr size_t kVisible = 38;
-  if (shown.size() > kVisible) shown = shown.substr(shown.size() - kVisible);
+  std::string shown = password_ ? std::string(cz::arabic::char_count(text_), '*') : text_;
+  // Show the end of a long value (the part being typed), never half a character.
+  constexpr size_t kVisible = 36;
+  shown = cz::arabic::tail_chars(shown, kVisible);
   if (focused_) shown += "_";
   lv_label_set_text(value_, shown.c_str());
+  const bool arabic = cz::arabic::active() && !password_;
+  if (arabic) lv_obj_remove_flag(lang_, LV_OBJ_FLAG_HIDDEN);
+  else lv_obj_add_flag(lang_, LV_OBJ_FLAG_HIDDEN);
   lv_obj_set_style_border_color(box_, lv_color_hex(focused_ ? color::kAccent : 0x3A4350), 0);
 }
 

@@ -28,9 +28,17 @@ set(CPACK_DEBIAN_PACKAGE_HOMEPAGE "https://github.com/Moo93egy/cardputer-zero-ap
 set(CPACK_DEB_COMPONENT_INSTALL ON)
 set(CPACK_COMPONENTS_ALL podshelf)
 set(CPACK_DEBIAN_PODSHELF_PACKAGE_NAME "podshelf")
-set(CPACK_DEBIAN_PODSHELF_PACKAGE_SHLIBDEPS ON)
-# mpv plays the audio; it is a program the app starts, so dpkg-shlibdeps cannot find it.
-set(CPACK_DEBIAN_PODSHELF_PACKAGE_DEPENDS "mpv")
+if(CMAKE_SYSROOT)
+  # Cross build against an extracted sysroot (cmake/aarch64-sysroot.cmake): dpkg-shlibdeps cannot
+  # look the libraries up there, so these are the Debian 13 package names.
+  set(CPACK_DEBIAN_PODSHELF_PACKAGE_SHLIBDEPS OFF)
+  set(CPACK_DEBIAN_PODSHELF_PACKAGE_DEPENDS
+      "mpv, libc6 (>= 2.38), libcurl4t64 (>= 7.16.2) | libcurl4, libfreetype6 (>= 2.2.1), libgcc-s1 (>= 3.0), libstdc++6 (>= 12)")
+else()
+  set(CPACK_DEBIAN_PODSHELF_PACKAGE_SHLIBDEPS ON)
+  # mpv plays the audio; it is a program the app starts, so dpkg-shlibdeps cannot find it.
+  set(CPACK_DEBIAN_PODSHELF_PACKAGE_DEPENDS "mpv")
+endif()
 set(CPACK_DEBIAN_PODSHELF_FILE_NAME DEB-DEFAULT)
 set(CPACK_DEBIAN_PACKAGE_CONTROL_STRICT_PERMISSION TRUE)
 include(CPack)

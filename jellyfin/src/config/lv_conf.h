@@ -62,4 +62,11 @@
 #define LV_USE_PERF_MONITOR 0
 #define LV_USE_SYSMON 0
 
+
+/* Arabic and other right-to-left text: bidi reordering, and Arabic letters joined into their
+ * connected forms (the bundled DejaVu fonts have the Arabic presentation forms). */
+#define LV_USE_BIDI 1
+#define LV_BIDI_BASE_DIR_DEF LV_BASE_DIR_AUTO
+#define LV_USE_ARABIC_PERSIAN_CHARS 1
+
 #endif /* LV_CONF_H */

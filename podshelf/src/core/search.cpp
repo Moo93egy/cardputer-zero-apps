@@ -8,8 +8,18 @@ namespace podshelf {
 
 using nlohmann::json;
 
-std::string itunes_search_url(const std::string& term) {
-  return "https://itunes.apple.com/search?media=podcast&entity=podcast&limit=40&term=" + url_encode(trim(term));
+std::string itunes_search_url(const std::string& term, const std::string& country) {
+  std::string url = "https://itunes.apple.com/search?media=podcast&entity=podcast&limit=40&term=" + url_encode(trim(term));
+  if (!country.empty()) url += "&country=" + country;
+  return url;
+}
+
+bool has_arabic_letters(const std::string& s) {
+  for (size_t i = 0; i + 1 < s.size(); ++i) {
+    const unsigned char c = static_cast<unsigned char>(s[i]);
+    if (c >= 0xD8 && c <= 0xDB) return true;  // U+0600..U+06FF
+  }
+  return false;
 }
 
 std::vector<Podcast> parse_itunes_results(const std::string& text) {
@@ -37,6 +47,18 @@ bool search_podcasts(Http& http, const std::string& term, std::vector<Podcast>& 
     return false;
   }
   out = parse_itunes_results(r.body);
+  if (has_arabic_letters(term)) {
+    // Arabic shows rank far better in the Arabic storefronts; add their results after the US ones.
+    for (const char* country : {"sa", "eg", "ae"}) {
+      const HttpResponse more = http.get(itunes_search_url(term, country));
+      if (!more.ok()) continue;
+      for (Podcast& p : parse_itunes_results(more.body)) {
+        bool seen = false;
+        for (const Podcast& q : out) seen = seen || q.feed_url == p.feed_url;
+        if (!seen) out.push_back(std::move(p));
+      }
+    }
+  }
   return true;
 }
 
@@ -93,7 +115,8 @@ const std::vector<Topic>& language_topics() {
       {"Arabic", "learn arabic"},     {"Chinese", "learn chinese"},       {"Dutch", "learn dutch"},
       {"English", "learn english"},   {"French", "learn french"},         {"German", "learn german"},
       {"Greek", "learn greek"},       {"Hindi", "learn hindi"},           {"Italian", "learn italian"},
-      {"Japanese", "learn japanese"}, {"Korean", "learn korean"},         {"Polish", "learn polish"},
+      {"Japanese", "learn japanese"}, {"Korean", "learn korean"},         {"Norwegian", "learn norwegian"},
+      {"Polish", "learn polish"},
       {"Portuguese", "learn portuguese"}, {"Russian", "learn russian"},   {"Spanish", "learn spanish"},
       {"Swedish", "learn swedish"},   {"Turkish", "learn turkish"},       {"Ukrainian", "learn ukrainian"},
   };

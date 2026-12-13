@@ -1,5 +1,7 @@
 #include "ui/widgets.h"
 
+#include "core/arabic_keys.h"
+
 #include <algorithm>
 #include <cctype>
 
@@ -568,6 +570,13 @@ bool MenuScreen::key(const ui::KeyEvent& e) {
 
 // --- TextField ---
 
+namespace {
+std::vector<TextField*>& live_fields() {
+  static std::vector<TextField*> v;
+  return v;
+}
+}  // namespace
+
 TextField::TextField(App& app, lv_obj_t* parent, int x, int y, int w, const std::string& placeholder, bool masked)
     : app_(app), placeholder_(placeholder), masked_(masked) {
   box_ = lv_obj_create(parent);
@@ -580,10 +589,23 @@ TextField::TextField(App& app, lv_obj_t* parent, int x, int y, int w, const std:
   lv_obj_set_style_border_width(box_, 1, 0);
   lv_obj_set_style_border_color(box_, rgb(color::kTrack), 0);
   label_ = make_label(box_, app.fonts().normal, color::kText);
-  lv_obj_set_width(label_, w - 12);
+  lv_obj_set_width(label_, w - 28);
   lv_label_set_long_mode(label_, LV_LABEL_LONG_MODE_CLIP);
   lv_obj_align(label_, LV_ALIGN_LEFT_MID, 6, 0);
+  lang_ = make_label(box_, app.fonts().bold, color::kAccent);
+  lv_label_set_text(lang_, "\xD8\xB9");  // ع
+  lv_obj_align(lang_, LV_ALIGN_RIGHT_MID, -6, 0);
+  live_fields().push_back(this);
   refresh();
+}
+
+TextField::~TextField() {
+  auto& v = live_fields();
+  v.erase(std::remove(v.begin(), v.end(), this), v.end());
+}
+
+void TextField::refresh_all() {
+  for (TextField* f : live_fields()) f->refresh();
 }
 
 void TextField::set_value(const std::string& v) {
@@ -601,13 +623,13 @@ void TextField::set_focus(bool focused) {
 bool TextField::key(const ui::KeyEvent& e) {
   if (!focused_) return false;
   if (e.key == ui::Key::Char) {
-    if (value_.size() < 200) value_ += e.ch;
+    if (value_.size() < 200) value_ += masked_ ? std::string(1, e.ch) : cz::arabic::typed(e.ch);  // passwords stay Latin
     cursor_on_ = true;
     refresh();
     return true;
   }
   if (e.key == ui::Key::Backspace) {
-    if (!value_.empty()) value_.pop_back();
+    cz::arabic::pop_back_char(value_);
     cursor_on_ = true;
     refresh();
     return true;
@@ -626,7 +648,10 @@ void TextField::tick() {
 }
 
 void TextField::refresh() {
-  std::string shown = masked_ ? std::string(value_.size(), '*') : value_;
+  const bool arabic = cz::arabic::active() && !masked_;
+  if (arabic) lv_obj_remove_flag(lang_, LV_OBJ_FLAG_HIDDEN);
+  else lv_obj_add_flag(lang_, LV_OBJ_FLAG_HIDDEN);
+  std::string shown = masked_ ? std::string(cz::arabic::char_count(value_), '*') : value_;
   if (shown.empty() && !focused_) {
     lv_label_set_text(label_, placeholder_.c_str());
     lv_obj_set_style_text_color(label_, rgb(color::kDim), 0);
@@ -634,7 +659,7 @@ void TextField::refresh() {
   }
   // Keep the end of long text visible.
   const size_t max_chars = 34;
-  if (shown.size() > max_chars) shown = shown.substr(shown.size() - max_chars);
+  shown = cz::arabic::tail_chars(shown, max_chars);
   if (focused_) shown += cursor_on_ ? "|" : " ";
   lv_label_set_text(label_, shown.c_str());
   lv_obj_set_style_text_color(label_, rgb(color::kText), 0);

@@ -193,7 +193,8 @@ const Chan kChannels[] = {
     {501, "Groove FM TV", 5, false},      {502, "Retro Hits", 5, false},       {503, "Studio Live", 5, false},
     {601, "Wild Planet", 6, true},        {602, "Deep Blue", 6, false},        {603, "History Lens", 6, true},
     {604, "Skyward", 6, false},           {701, "Valley Channel", 7, false},   {702, "Coastline TV", 7, false},
-    {703, "Old Town Local", 7, false}};
+    {703, "Old Town Local", 7, false},
+    {704, "قناة الوادي", 7, false}};  // "Valley Channel" in Arabic
 
 const char* kShows[][6] = {
     {"Morning Brief", "Headlines at the top of the hour", "World Desk", "Market Watch", "The Big Interview", "Evening Wrap"},

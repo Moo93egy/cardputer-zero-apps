@@ -107,11 +107,18 @@ class TextField {
   const std::string& text() const { return text_; }
   void set_text(const std::string& t);
   void set_focused(bool f);
-  // Chars, Backspace, Delete. Returns true when the text changed.
+  // Chars (Arabic letters when Arabic typing is on), Backspace, Delete. Returns true when the
+  // text changed.
   bool handle_key(const KeyEvent& k);
+  ~TextField();
+  TextField(const TextField&) = delete;
+  TextField& operator=(const TextField&) = delete;
+  // Redraws every live field, after the typing language changed (shows the Arabic mark).
+  static void redraw_all();
 
  private:
   void redraw();
+  lv_obj_t* lang_ = nullptr;  // "ع" while Arabic typing is on
   lv_obj_t* box_;
   lv_obj_t* value_;
   std::string text_;

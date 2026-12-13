@@ -433,7 +433,8 @@ void ScriptRunner::step(std::vector<ui::KeyEvent>& keys, platform::Platform& pla
     static const struct { const char* name; ui::Key key; } kKeys[] = {
         {"enter", ui::Key::Enter}, {"esc", ui::Key::Esc},   {"up", ui::Key::Up},     {"down", ui::Key::Down},
         {"left", ui::Key::Left},   {"right", ui::Key::Right}, {"tab", ui::Key::Tab}, {"bs", ui::Key::Backspace},
-        {"play", ui::Key::PlayPause}, {"next", ui::Key::Next}, {"prev", ui::Key::Prev}};
+        {"play", ui::Key::PlayPause}, {"next", ui::Key::Next}, {"prev", ui::Key::Prev},
+        {"lang", ui::Key::SwitchLanguage}};
     for (const auto& k : kKeys) {
       if (arg == k.name) keys.push_back(ui::KeyEvent{k.key, 0, false});
     }

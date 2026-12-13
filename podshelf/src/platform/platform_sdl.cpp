@@ -1,5 +1,6 @@
 // Adapted from ZeroFin (https://github.com/serginator/ZeroFin), MIT License, Copyright (c) serginator.
 // Desktop simulator: draws the 320x170 LVGL display into an SDL window (3x zoom).
+#include <string>
 #include <SDL.h>
 
 #include <cstdio>
@@ -63,11 +64,21 @@ class SdlPlatform : public Platform {
         case SDL_QUIT:
           return false;
         case SDL_KEYDOWN:
+          if (e.key.keysym.sym == SDLK_SPACE && (e.key.keysym.mod & (KMOD_SHIFT | KMOD_CTRL | KMOD_ALT))) {
+            if (!e.key.repeat) out.push_back(ui::KeyEvent{ui::Key::SwitchLanguage, 0, false});
+            skip_space_ = (e.key.keysym.mod & KMOD_SHIFT) != 0;  // shift+space also sends a " " text event
+            break;
+          }
           if (auto k = map_key(e.key.keysym.sym); k != ui::Key::None) {
             out.push_back(ui::KeyEvent{k, 0, e.key.repeat != 0});
           }
           break;
         case SDL_TEXTINPUT:
+          if (skip_space_ && std::string(e.text.text) == " ") {
+            skip_space_ = false;
+            break;
+          }
+          skip_space_ = false;
           for (const char* p = e.text.text; *p; ++p) {
             if (*p >= 32 && *p <= 126) out.push_back(ui::KeyEvent{ui::Key::Char, *p, false});
           }
@@ -143,6 +154,7 @@ class SdlPlatform : public Platform {
   SDL_Renderer* renderer_ = nullptr;
   SDL_Texture* texture_ = nullptr;
   lv_display_t* disp_ = nullptr;
+  bool skip_space_ = false;
   std::vector<uint32_t> pixels_;
   std::vector<uint8_t> buffer_;
 };

@@ -58,6 +58,16 @@ IPTV Smarters or any IPTV provider; IPTV Smarters is a trademark of its owners.
 | Player (live) | Up/Down zap, Backspace last channel, `+`/`-` volume, `g` guide, `f` favorite, `o` LCD/HDMI, Tab info bar, Esc stop |
 | Player (movie, episode, catch-up) | Enter or Space pause, Left/Right seek 10 s (held: 30 s), Up/Down volume, `n`/`p` next/previous episode, `o` LCD/HDMI, Esc stop |
 
+## Arabic
+
+Arabic titles show joined and right to left (LVGL bidi and Arabic shaping; the bundled DejaVu fonts have the
+Arabic letters). To type Arabic in a text box, press **Shift+Space** (Ctrl+Space or Alt+Space also work): a
+**ع** appears in the box and the keys type the letters of the standard Arabic PC keyboard (Q ض, W ص, E ث, ...,
+B لا). Letters that sit on [ ] ; ' , . / ` there are also on Shift here: Shift+P ج, Shift+O د, Shift+L ك, Shift+K ط,
+Shift+M و, Shift+N ز, Shift+B ظ, Shift+V ذ; alef forms: Shift+H أ, Shift+Y إ, Shift+J آ, Shift+G لأ, Shift+T لإ; `?` is ؟.
+Shift+E/R/A/D/U add fatha, damma, kasra, sukun and shadda. Press Shift+Space again for English. Passwords always
+type English letters.
+
 ## A note on performance
 
 IPTV streams are sent at full size (often 1080p H.264, sometimes HEVC), unlike Jellyfin, which can shrink a stream for
@@ -139,6 +149,8 @@ tests         unit tests (no framework)
 ## Changes
 
 - 0.1.0: first release (first built as "Kestrel", renamed IPTV SmartZeros before release).
+- 0.2.0: Arabic: channel and film names show joined and right to left, and Shift+Space switches the keyboard to
+  Arabic for search.
 
 ## License
 

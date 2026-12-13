@@ -50,11 +50,23 @@ socket. The UI is C++17 with LVGL 9.5, like the official CardputerZero Template.
 | Downloads | Enter / D twice | play / delete (Tab: delete a show, everything played, cancel all) |
 | Podcasts tab | D twice | remove a subscription |
 | Search, library | Tab | jump to the search box |
+| Text boxes | Shift+Space | switch typing between English and Arabic |
 | Player | Space or Enter | play / pause |
 | Player | Z / C | back 15 s / forward 30 s (Settings changes the steps) |
 | Player | F / X | volume up / down |
 | Player | B / N, K | previous / next chapter, chapter list |
 | Player | P, T, O, H | speed, sleep timer, stop, help |
+
+## Arabic
+
+Arabic titles show joined and right to left (LVGL bidi and Arabic shaping; the bundled DejaVu fonts have the
+Arabic letters). To type Arabic in a text box, press **Shift+Space** (Ctrl+Space or Alt+Space also work): a
+**ع** appears in the box and the keys type the letters of the standard Arabic PC keyboard (Q ض, W ص, E ث, ...,
+B لا). Letters that sit on [ ] ; ' , . / ` there are also on Shift here: Shift+P ج, Shift+O د, Shift+L ك, Shift+K ط,
+Shift+M و, Shift+N ز, Shift+B ظ, Shift+V ذ; alef forms: Shift+H أ, Shift+Y إ, Shift+J آ, Shift+G لأ, Shift+T لإ; `?` is ؟.
+Shift+E/R/A/D/U add fatha, damma, kasra, sukun and shadda. Press Shift+Space again for English. Passwords always
+type English letters. A search in Arabic also asks the Saudi, Egyptian and UAE Apple Podcasts
+directories, where Arabic shows rank much higher.
 
 ## Build and test on a computer
 
@@ -85,7 +97,8 @@ tools/build-deb.sh        # Docker, Debian 13 container, cross compiles to arm64
 
 Or cross compile directly on Debian/Ubuntu with `g++-aarch64-linux-gnu` and the arm64 `libcurl` and
 `libfreetype` packages, using `-DCMAKE_TOOLCHAIN_FILE=cmake/aarch64-toolchain.cmake -DUSE_DESKTOP=OFF`,
-then `cpack -G DEB` in the build directory. The GitHub Actions workflow in this repository does the same
+then `cpack -G DEB` in the build directory. Without arm64 packages installed, use an extracted sysroot (for
+example from `../jellyfin/tools/make-sysroot.sh`) with `cmake/aarch64-sysroot.cmake -DPODSHELF_SYSROOT=<dir>`. The GitHub Actions workflow in this repository does the same
 and attaches the .deb to every run.
 
 Install on the Cardputer Zero:
@@ -102,7 +115,7 @@ PodShelf then shows up in the launcher. Settings and progress live in `~/.config
 
 1. Get `czdev`: `git clone https://github.com/CardputerZero/AppBuilder && cd AppBuilder && ./czdev login`
    (GitHub device sign-in as the account in `app-builder.json` → `store.author.github`).
-2. From this folder: `../AppBuilder/czdev publish --deb dist/podshelf_0.3.0_arm64.deb`
+2. From this folder: `../AppBuilder/czdev publish --deb dist/podshelf_0.4.0_arm64.deb`
    It uploads the .deb to a release in your fork of `CardputerZero/packages` and opens a PR with the
    listing from `app-builder.json` (summary, description, icon, 6 screenshots, share code `PDSH`).
 3. CI validates the package. The first release is reviewed by a maintainer, who may ask for a short

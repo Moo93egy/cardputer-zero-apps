@@ -11,6 +11,7 @@
 #include <chrono>
 
 #include "core/abs.h"
+#include "core/arabic_keys.h"
 #include "core/demo.h"
 #include "core/downloads.h"
 #include "core/rss.h"
@@ -113,7 +114,32 @@ static void test_search() {
   std::vector<Podcast> found;
   std::string err;
   CHECK(search_podcasts(demo_http(), "any", found, err));
-  CHECK_EQ(found.size(), 3u);
+  CHECK_EQ(found.size(), 4u);
+  // Arabic searches also ask the Arabic storefronts; the same shows are not listed twice.
+  CHECK(has_arabic_letters("\xD9\x81\xD9\x86\xD8\xAC\xD8\xA7\xD9\x86"));
+  CHECK(!has_arabic_letters("Caf\xC3\xA9"));
+  CHECK(itunes_search_url("x", "sa").find("&country=sa") != std::string::npos);
+  CHECK(search_podcasts(demo_http(), "\xD9\x81\xD9\x86\xD8\xAC\xD8\xA7\xD9\x86", found, err));
+  CHECK_EQ(found.size(), 4u);
+}
+
+static void test_arabic_keys() {
+  using namespace cz::arabic;
+  set_active(false);
+  CHECK_EQ(typed('g'), "g");
+  set_active(true);
+  CHECK_EQ(typed('g'), "\xD9\x84");          // l -> lam
+  CHECK_EQ(typed('b'), "\xD9\x84\xD8\xA7");  // lam-alef
+  CHECK_EQ(typed('M'), "\xD9\x88");          // shift+M -> waw
+  CHECK_EQ(typed('5'), "5");
+  set_active(false);
+  std::string s = "ab\xD9\x84";
+  pop_back_char(s);
+  CHECK_EQ(s, "ab");
+  CHECK_EQ(char_count("\xD9\x84\xD8\xA7x"), 3u);
+  CHECK_EQ(tail_chars("\xD9\x84\xD8\xA7x", 2), "\xD8\xA7x");
+  CHECK_EQ(head_bytes("\xD9\x84\xD8\xA7", 3), "\xD9\x84");
+  CHECK_EQ(first_char("\xD9\x84\xD8\xA7"), "\xD9\x84");
 }
 
 static void test_abs_parsers() {
@@ -373,6 +399,9 @@ static void test_links() {
   CHECK(classify_link("https://feeds.example.com/show.xml") == LinkKind::Feed);
   CHECK(classify_link("coffee break german") == LinkKind::None);
   CHECK(!language_topics().empty());
+  bool norwegian = false;
+  for (const auto& t : language_topics()) norwegian = norwegian || t.label == std::string("Norwegian");
+  CHECK(norwegian);
   // The demo directory answers lookups.
   Podcast p;
   std::string err;
@@ -384,6 +413,7 @@ int main() {
   test_text();
   test_rss();
   test_search();
+  test_arabic_keys();
   test_abs_parsers();
   test_abs_client_demo();
   test_state();

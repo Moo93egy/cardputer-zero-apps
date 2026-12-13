@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <filesystem>
 
+#include "core/arabic_keys.h"
 #include "core/rss.h"
 #include "core/text.h"
 #include "ui/screens.h"
@@ -480,6 +481,11 @@ void App::handle_key(ui::KeyEvent e) {
   Screen* top = stack_.back().get();
   // Media keys work everywhere.
   switch (e.key) {
+    case ui::Key::SwitchLanguage:
+      cz::arabic::toggle();
+      TextField::refresh_all();
+      toast(cz::arabic::active() ? "Arabic keyboard  \xD8\xB9\xD8\xB1\xD8\xA8\xD9\x8A" : "English keyboard");
+      return;
     case ui::Key::PlayPause:
       if (now_.active) {
         player_.toggle_pause();

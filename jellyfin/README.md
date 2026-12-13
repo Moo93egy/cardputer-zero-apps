@@ -47,6 +47,16 @@ Videos and music from your [Jellyfin](https://jellyfin.org) server on the M5Stac
 | Player | Enter or Space pause, Left/Right seek 10 s (held: 30 s), Up/Down volume, `n`/`p` next/previous, `s` stop, `o` move the video between the LCD and the HDMI monitor, Tab shows the bar, Esc back (music keeps playing; video stops) |
 | Anywhere | fn+Q play/pause, fn+W/fn+E previous/next, fn+S/fn+D volume |
 
+## Arabic
+
+Arabic titles show joined and right to left (LVGL bidi and Arabic shaping; the bundled DejaVu fonts have the
+Arabic letters). To type Arabic in a text box, press **Shift+Space** (Ctrl+Space or Alt+Space also work): a
+**ع** appears in the box and the keys type the letters of the standard Arabic PC keyboard (Q ض, W ص, E ث, ...,
+B لا). Letters that sit on [ ] ; ' , . / ` there are also on Shift here: Shift+P ج, Shift+O د, Shift+L ك, Shift+K ط,
+Shift+M و, Shift+N ز, Shift+B ظ, Shift+V ذ; alef forms: Shift+H أ, Shift+Y إ, Shift+J آ, Shift+G لأ, Shift+T لإ; `?` is ؟.
+Shift+E/R/A/D/U add fatha, damma, kasra, sukun and shadda. Press Shift+Space again for English. Passwords always
+type English letters.
+
 ## HDMI output
 
 The Cardputer Zero (Raspberry Pi CM0, BCM2837) puts out at most **1080p at 30 fps** on its HDMI port, and its
@@ -165,6 +175,8 @@ tests         unit tests (no framework)
   media engine says so instead of faking playback. Stream URLs use `ApiKey` plus the Authorization
   header on every playlist and segment request (Jellyfin 12 refuses the old `api_key`). mpv logs
   warnings and the chosen audio output to the app log; `FINCH_AO` overrides the audio output.
+- 0.3.0: Arabic: titles show joined and right to left, and Shift+Space switches the keyboard to Arabic for
+  search and other text boxes.
 
 ## License
 

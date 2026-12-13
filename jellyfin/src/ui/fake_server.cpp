@@ -263,7 +263,8 @@ class FakeServer : public net::Http {
     const char* names[] = {"Arrival at Dawn", "Blue Meridian", "Amélie's Garden", "Copper Sky", "Dune Riders",
                            "Every Little Star", "Für immer jung", "Glass Harbor", "Hollow Pines", "Inland Sea",
                            "June Bug", "Kingfisher", "Last Light", "Moonwalkers", "North of Nowhere",
-                           "Orchard Road", "Paper Kites", "星の海", "River Song", "Summer Static"};
+                           "Orchard Road", "Paper Kites", "星の海", "River Song", "Summer Static",
+                           "ليالي القاهرة"};  // Cairo Nights
     int n = 0;
     for (const char* name : names) {
       ++n;

@@ -130,11 +130,17 @@ class TextField {
   void set_value(const std::string& v);
   void set_focus(bool focused);
   bool focused() const { return focused_; }
-  bool key(const ui::KeyEvent& e);  // true when used
+  bool key(const ui::KeyEvent& e);  // true when used. Types Arabic letters when Arabic is on.
   void tick();                      // blinks the cursor
+  ~TextField();
+  TextField(const TextField&) = delete;
+  TextField& operator=(const TextField&) = delete;
+  // Redraws every live field, after the typing language changed (shows the Arabic mark).
+  static void refresh_all();
 
  private:
   void refresh();
+  lv_obj_t* lang_ = nullptr;  // "ع" while Arabic typing is on
 
   App& app_;
   lv_obj_t* box_ = nullptr;

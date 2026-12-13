@@ -32,6 +32,10 @@ const DemoShow kShows[] = {
     {"kitchen", "Kitchen Science Hour", "Ines & Theo", "Food",
      {"The chemistry of bread", "Cold brew, warm math", "Salt, explained", "Why onions make you cry",
       "Fermentation for beginners", "The perfect boiled egg"}},
+    // A made-up Arabic show, so the demo shows right-to-left titles.
+    {"finjan", "فنجان علوم", "ليلى حداد", "Science",
+     {"لماذا السماء زرقاء؟", "قصة الخبز", "النجوم فوق الصحراء", "كيف يعمل الراديو", "رحلة إلى المريخ",
+      "أسرار المحيط"}},
 };
 
 std::string feed_xml(const DemoShow& s) {

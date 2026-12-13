@@ -138,11 +138,19 @@ class FbPlatform : public Platform {
       shift_ = value != 0;
       return;
     }
+    if (ui::is_ctrl_alt_code(code)) {
+      ctrl_alt_ = value != 0;
+      return;
+    }
     if (code == ui::evdev::kCapsLock) {
       if (value == 1) caps_ = !caps_;
       return;
     }
     if (value == 0) return;  // release
+    if (code == ui::evdev::kSpace && (shift_ || ctrl_alt_)) {  // switch the typing language
+      if (value == 1) out.push_back(ui::KeyEvent{ui::Key::SwitchLanguage, 0, false});
+      return;
+    }
     ui::KeyEvent key = ui::map_evdev_key(code, shift_, layout);
     if (key.key == ui::Key::Char && caps_ && std::isalpha(static_cast<unsigned char>(key.ch))) {
       key.ch = shift_ ? static_cast<char>(std::tolower(static_cast<unsigned char>(key.ch)))
@@ -161,6 +169,7 @@ class FbPlatform : public Platform {
   uint32_t last_rescan_ = 0;
   bool shift_ = false;
   bool caps_ = false;
+  bool ctrl_alt_ = false;
 };
 
 }  // namespace

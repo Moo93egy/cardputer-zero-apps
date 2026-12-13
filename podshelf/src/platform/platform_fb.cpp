@@ -128,11 +128,19 @@ class FbPlatform : public Platform {
       shift_ = value != 0;
       return;
     }
+    if (ui::is_ctrl_alt_code(code)) {
+      ctrl_alt_ = value != 0;
+      return;
+    }
     if (code == ui::evdev::kCapsLock) {
       if (value == 1) caps_ = !caps_;
       return;
     }
     if (value == 0) return;  // key release
+    if (code == ui::evdev::kSpace && (shift_ || ctrl_alt_)) {  // switch the typing language
+      if (value == 1) out.push_back(ui::KeyEvent{ui::Key::SwitchLanguage, 0, false});
+      return;
+    }
     ui::KeyEvent key = ui::map_evdev_key(code, shift_, layout);
     if (key.key == ui::Key::Char && caps_) {
       // Caps Lock flips the case of letters only.
@@ -153,6 +161,7 @@ class FbPlatform : public Platform {
   std::vector<ui::KeyLayout> layouts_;  // one per entry of fds_
   bool shift_ = false;
   bool caps_ = false;
+  bool ctrl_alt_ = false;
   bool log_keys_ = false;
 };
 
