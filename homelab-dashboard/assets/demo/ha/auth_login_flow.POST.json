@@ -1,0 +1,6 @@
+{
+ "type": "form",
+ "flow_id": "demoflow",
+ "step_id": "init",
+ "errors": {}
+}

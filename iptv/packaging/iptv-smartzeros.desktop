@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=IPTV SmartZeros
+Comment=IPTV player for Xtream Codes and M3U playlists
+Exec=/usr/share/APPLaunch/bin/smartzeros
+Terminal=false
+Icon=share/images/smartzeros.png
+Type=Application
+Categories=AudioVideo;

@@ -1,0 +1,34 @@
+#!/bin/sh
+# initramfs for the Cardputer Zero QEMU test VM (see build_initramfs.sh)
+export PATH=/bin:/sbin
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev
+echo "[cz-init] loading virtio drivers"
+while read -r ko; do insmod "$ko" 2>/dev/null; done < /modules.load
+sleep 1
+
+ROOT=/dev/vda2
+for arg in $(cat /proc/cmdline); do
+  case "$arg" in cz.root=*) ROOT=${arg#cz.root=} ;; esac
+done
+[ -b "$ROOT" ] || ROOT=/dev/vda
+echo "[cz-init] mounting $ROOT"
+if ! mount -o rw "$ROOT" /newroot; then
+  echo "[cz-init] cannot mount $ROOT; dropping to shell"; exec sh
+fi
+
+# Inject test-env helpers, SSH key and units into the (overlay) root disk.
+cp -a /inject/. /newroot/
+KVER=$(cat /kver)
+if [ ! -d /newroot/lib/modules/$KVER ] && [ ! -d /newroot/usr/lib/modules/$KVER ]; then
+  mkdir -p /newroot/lib/modules && cp -a /lib/modules/$KVER /newroot/lib/modules/ 2>/dev/null
+fi
+chmod 700 /newroot/root/.ssh 2>/dev/null
+chmod 600 /newroot/root/.ssh/authorized_keys 2>/dev/null
+chown -R 0:0 /newroot/root/.ssh 2>/dev/null
+
+umount /proc /sys
+mount --move /dev /newroot/dev 2>/dev/null
+echo "[cz-init] switching to the image's init"
+exec switch_root /newroot /sbin/init

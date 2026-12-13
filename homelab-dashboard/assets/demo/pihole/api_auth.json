@@ -1,0 +1,11 @@
+{
+ "session": {
+  "valid": true,
+  "totp": false,
+  "sid": "demo-sid",
+  "csrf": "x",
+  "validity": 1800,
+  "message": "password correct"
+ },
+ "took": 0.01
+}

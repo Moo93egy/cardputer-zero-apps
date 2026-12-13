@@ -1,0 +1,96 @@
+{
+  "title": "Mock lab",
+  "refresh_seconds": 5,
+  "widgets": [
+    {
+      "type": "pihole",
+      "name": "Pi-hole",
+      "url": "http://127.0.0.1:8099/pihole",
+      "password": "demo"
+    },
+    {
+      "type": "uptime_kuma",
+      "name": "Uptime Kuma",
+      "url": "http://127.0.0.1:8099/kuma",
+      "slug": "home"
+    },
+    {
+      "type": "proxmox",
+      "name": "Proxmox",
+      "url": "http://127.0.0.1:8099/pve",
+      "token_id": "root@pam!dash",
+      "token_secret": "x"
+    },
+    {
+      "type": "docker",
+      "name": "Docker (nas)",
+      "url": "http://127.0.0.1:8099/docker"
+    },
+    {
+      "type": "sonarr",
+      "name": "Sonarr",
+      "url": "http://127.0.0.1:8099/sonarr",
+      "api_key": "x"
+    },
+    {
+      "type": "radarr",
+      "name": "Radarr",
+      "url": "http://127.0.0.1:8099/radarr",
+      "api_key": "x"
+    },
+    {
+      "type": "qbittorrent",
+      "name": "qBittorrent",
+      "url": "http://127.0.0.1:8099/qbit",
+      "username": "admin",
+      "password": "x"
+    },
+    {
+      "type": "jellyseerr",
+      "name": "Jellyseerr",
+      "url": "http://127.0.0.1:8099/seerr",
+      "api_key": "x"
+    },
+    {
+      "type": "homeassistant",
+      "name": "Home Assistant",
+      "url": "http://127.0.0.1:8099/ha",
+      "token": "x",
+      "entities": [
+        "sensor.house_power",
+        "sensor.living_room_temperature",
+        "sensor.solar_power",
+        "lock.front_door"
+      ]
+    },
+    {
+      "type": "adguard",
+      "name": "AdGuard Home",
+      "url": "http://127.0.0.1:8099/adguard"
+    },
+    {
+      "type": "prowlarr",
+      "name": "Prowlarr",
+      "url": "http://127.0.0.1:8099/prowlarr",
+      "api_key": "x"
+    },
+    {
+      "type": "http",
+      "name": "Nextcloud",
+      "url": "http://127.0.0.1:8099/nextcloud/status.php",
+      "json_path": "versionstring",
+      "label": "version"
+    },
+    {
+      "type": "tcp",
+      "name": "SSH (mock)",
+      "host": "127.0.0.1",
+      "port": 8099
+    },
+    {
+      "type": "http",
+      "name": "Broken",
+      "url": "http://127.0.0.1:1/"
+    }
+  ]
+}

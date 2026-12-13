@@ -1,0 +1,35 @@
+name: jellyfin (Finch)
+
+on:
+  push:
+    paths: ["jellyfin/**", ".github/workflows/jellyfin.yml"]
+  pull_request:
+    paths: ["jellyfin/**", ".github/workflows/jellyfin.yml"]
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: jellyfin
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install
+        run: sudo apt-get update && sudo apt-get install -y ninja-build libsdl2-dev libfreetype-dev libcurl4-openssl-dev libmpv-dev nlohmann-json3-dev
+      - name: Unit tests
+        run: cmake -S . -B build -G Ninja -DFINCH_BUILD_APP=OFF && cmake --build build && ./build/finch_tests
+  deb:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: jellyfin
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install
+        run: sudo apt-get update && sudo apt-get install -y ninja-build cmake
+      - name: Build the arm64 .deb
+        run: tools/build-deb.sh "$HOME/sysroot-arm64"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: finch-jellyfin-deb
+          path: jellyfin/dist/*.deb

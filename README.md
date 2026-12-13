@@ -7,6 +7,9 @@ Each app builds an arm64 `.deb` and is published to the on-device Store with
 | Folder | App | What it does | Status |
 |---|---|---|---|
 | [`podshelf/`](podshelf/) | PodShelf | Podcasts and Audiobookshelf player | In development |
+| [`jellyfin/`](jellyfin/) | Finch | Jellyfin videos and music | In development |
+| [`homelab-dashboard/`](homelab-dashboard/) | LabDash | Homelab dashboard: Pi-hole, Proxmox, Docker, Uptime Kuma, *arr and more | In development |
+| [`keepass/`](keepass/) | KeeZero | Read-only KeePass (KDBX) viewer with TOTP codes | Ready for device testing |
 
 ## Conventions
 
@@ -14,3 +17,9 @@ Each app builds an arm64 `.deb` and is published to the on-device Store with
   (store listing), `README.md`, and build scripts.
 - Apps follow the CardputerZero Template stack where it fits: C++17, LVGL 9.5, FreeType, SDL2 desktop simulator.
 - Store package names and share codes must be unique across the whole Store.
+
+## Testing before publishing
+
+[`test-env/`](test-env/) runs each app's arm64 `.deb` in an emulated Cardputer Zero
+(QEMU, 320×170 screen, keyboard) and checks it against the Store rules:
+`test-env/setup.sh` once, then `test-env/test-app.sh <app>`. CI does the same for every app.

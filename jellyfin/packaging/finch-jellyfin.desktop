@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Finch
+Comment=Jellyfin video and music client
+Exec=/usr/share/APPLaunch/bin/finch
+Terminal=false
+Icon=share/images/finch.png
+Type=Application
+Categories=AudioVideo;

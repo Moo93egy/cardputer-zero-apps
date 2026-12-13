@@ -1,0 +1,7 @@
+[
+ {
+  "source": "IndexerSearchCheck",
+  "type": "warning",
+  "message": "Indexers unavailable due to failures: NZBgeek"
+ }
+]

@@ -1,0 +1,16 @@
+[
+ {
+  "name": "tank",
+  "status": "ONLINE",
+  "healthy": true,
+  "size": 23991808000000,
+  "allocated": 14874920960000
+ },
+ {
+  "name": "fast",
+  "status": "ONLINE",
+  "healthy": true,
+  "size": 996432412672,
+  "allocated": 201326592000
+ }
+]

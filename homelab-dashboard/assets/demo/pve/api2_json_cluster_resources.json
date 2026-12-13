@@ -1,0 +1,108 @@
+{
+ "data": [
+  {
+   "id": "node/pve1",
+   "type": "node",
+   "node": "pve1",
+   "status": "online",
+   "cpu": 0.17,
+   "maxcpu": 12,
+   "mem": 44023414784,
+   "maxmem": 68719476736,
+   "uptime": 1912345
+  },
+  {
+   "id": "node/pve2",
+   "type": "node",
+   "node": "pve2",
+   "status": "online",
+   "cpu": 0.06,
+   "maxcpu": 4,
+   "mem": 9663676416,
+   "maxmem": 17179869184,
+   "uptime": 812345
+  },
+  {
+   "id": "qemu/100",
+   "type": "qemu",
+   "vmid": 100,
+   "name": "truenas",
+   "node": "pve1",
+   "status": "running",
+   "cpu": 0.08,
+   "mem": 17179869184,
+   "maxmem": 17179869184
+  },
+  {
+   "id": "qemu/101",
+   "type": "qemu",
+   "vmid": 101,
+   "name": "homeassistant",
+   "node": "pve1",
+   "status": "running",
+   "cpu": 0.03,
+   "mem": 3221225472,
+   "maxmem": 4294967296
+  },
+  {
+   "id": "lxc/200",
+   "type": "lxc",
+   "vmid": 200,
+   "name": "docker",
+   "node": "pve1",
+   "status": "running",
+   "cpu": 0.21,
+   "mem": 11811160064,
+   "maxmem": 17179869184
+  },
+  {
+   "id": "lxc/201",
+   "type": "lxc",
+   "vmid": 201,
+   "name": "pihole",
+   "node": "pve2",
+   "status": "running",
+   "cpu": 0.01,
+   "mem": 322122547.2,
+   "maxmem": 1073741824
+  },
+  {
+   "id": "qemu/102",
+   "type": "qemu",
+   "vmid": 102,
+   "name": "win11",
+   "node": "pve1",
+   "status": "stopped",
+   "cpu": 0,
+   "mem": 0,
+   "maxmem": 8589934592
+  },
+  {
+   "id": "qemu/9000",
+   "type": "qemu",
+   "vmid": 9000,
+   "name": "debian-tmpl",
+   "node": "pve1",
+   "status": "stopped",
+   "template": 1
+  },
+  {
+   "id": "storage/pve1/local-zfs",
+   "type": "storage",
+   "storage": "local-zfs",
+   "node": "pve1",
+   "status": "available",
+   "disk": 654982512640,
+   "maxdisk": 966367641600
+  },
+  {
+   "id": "storage/pve2/local",
+   "type": "storage",
+   "storage": "local",
+   "node": "pve2",
+   "status": "available",
+   "disk": 225485783040,
+   "maxdisk": 246960619520
+  }
+ ]
+}

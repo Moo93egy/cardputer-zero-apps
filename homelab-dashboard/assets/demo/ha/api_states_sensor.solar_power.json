@@ -1,0 +1,8 @@
+{
+ "entity_id": "sensor.solar_power",
+ "state": "3120",
+ "attributes": {
+  "friendly_name": "Solar",
+  "unit_of_measurement": "W"
+ }
+}
