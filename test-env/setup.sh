@@ -43,7 +43,13 @@ case "$IMAGE" in
   official)
     python3 "$HERE/vm/fetch_image.py" "$CACHE/image.qcow2" --keep-xz "$CACHE/downloads" ;;
   standin)
-    sudo mmdebstrap --arch=arm64 --variant=minbase \
+    # Debian 13 signing keys: hosts like Ubuntu 24.04 ship an older
+    # debian-archive-keyring without them, so fetch them from ftp-master.
+    KEYS="$CACHE/debian-keys"; mkdir -p "$KEYS"
+    for k in archive-key-12 archive-key-13 release-13; do
+      [ -s "$KEYS/$k.gpg" ] || curl -fsSL "https://ftp-master.debian.org/keys/$k.asc" | gpg --dearmor > "$KEYS/$k.gpg"
+    done
+    sudo mmdebstrap --arch=arm64 --variant=minbase --keyring="$KEYS" \
       --include=systemd-sysv,udev,openssh-server,apt,kmod,iproute2,ca-certificates,evtest,fbset,libfreetype6,libpng16-16t64,libjpeg62-turbo,zlib1g,libstdc++6,libasound2t64,libcurl4t64 \
       trixie "$CACHE/rootfs" "${DEBIAN_MIRROR:-https://deb.debian.org/debian}"
     sudo bash "$HERE/vm/make_standin_image.sh" "$CACHE/rootfs" "$CACHE/image.qcow2" 4096
