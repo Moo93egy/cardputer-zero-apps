@@ -1,0 +1,105 @@
+name: App tests (Cardputer Zero VM)
+
+# For every app folder (one with app-builder.json): build its .deb with
+# <app>/scripts/build-deb.sh, lint it against the store rules, then install,
+# launch and screenshot it in the arm64 QEMU VM (test-env/). Screenshots and
+# logs are uploaded as an artifact per app.
+#
+# Pull requests use the Debian 13 stand-in image (fast, cached). The weekly
+# run and manual runs default to the official M5Stack image.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 4 * * 1"
+  workflow_dispatch:
+    inputs:
+      image:
+        description: VM image
+        type: choice
+        options: [official, standin]
+        default: official
+      app:
+        description: Only this app folder (empty = all)
+        required: false
+
+jobs:
+  discover:
+    runs-on: ubuntu-24.04
+    outputs:
+      apps: ${{ steps.find.outputs.apps }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: find
+        run: |
+          apps=$(for f in */app-builder.json; do [ -f "$f" ] && dirname "$f"; done \
+            | { if [ -n "${{ inputs.app }}" ]; then grep -x "${{ inputs.app }}"; else cat; fi; } \
+            | python3 -c 'import json,sys; print(json.dumps([l.strip() for l in sys.stdin if l.strip()]))')
+          echo "apps=$apps" >> "$GITHUB_OUTPUT"
+          echo "apps: $apps"
+
+  test:
+    needs: discover
+    if: needs.discover.outputs.apps != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJson(needs.discover.outputs.apps) }}
+    env:
+      IMAGE: ${{ inputs.image || (github.event_name == 'schedule' && 'official') || 'standin' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install QEMU and tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qemu-system-arm qemu-utils qemu-user-static binfmt-support \
+            dpkg kmod cpio zstd xz-utils openssh-client mmdebstrap e2fsprogs dosfstools fdisk \
+            crossbuild-essential-arm64 ninja-build pkg-config
+          pip install -q "cmake>=3.31"
+
+      - id: week
+        run: echo "week=$(date +%G-%V)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache VM image
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: test-env/.cache
+          key: cz-vm-${{ env.IMAGE }}-${{ steps.week.outputs.week }}-${{ hashFiles('test-env/vm/**', 'test-env/setup.sh') }}
+
+      - name: Prepare VM image
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          rm -rf test-env/.cache/run test-env/.cache/downloads
+          test-env/setup.sh --image "$IMAGE"
+          rm -rf test-env/.cache/downloads test-env/.cache/kernel/debs
+
+      - name: Build ${{ matrix.app }}
+        run: |
+          if [ -x "${{ matrix.app }}/scripts/build-deb.sh" ]; then
+            (cd "${{ matrix.app }}" && ./scripts/build-deb.sh)
+          else
+            echo "::warning::${{ matrix.app }} has no scripts/build-deb.sh; testing a committed dist/*.deb if any"
+          fi
+
+      - name: Lint + smoke test
+        run: |
+          if ! ls ${{ matrix.app }}/dist/*.deb ${{ matrix.app }}/build/*.deb >/dev/null 2>&1; then
+            echo "::warning::no .deb for ${{ matrix.app }}, skipping"; exit 0
+          fi
+          test-env/test-app.sh "${{ matrix.app }}"
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: results-${{ matrix.app }}-${{ env.IMAGE }}
+          path: |
+            test-env/results/${{ matrix.app }}
+            test-env/.cache/run/serial.log
+          if-no-files-found: ignore

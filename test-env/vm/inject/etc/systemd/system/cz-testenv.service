@@ -1,0 +1,14 @@
+[Unit]
+Description=Cardputer Zero test environment setup (QEMU only)
+DefaultDependencies=no
+
+Before=multi-user.target
+After=local-fs.target systemd-udev-settle.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/cz-testenv-boot
+
+[Install]
+WantedBy=multi-user.target
