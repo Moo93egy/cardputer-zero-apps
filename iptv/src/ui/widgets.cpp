@@ -17,7 +17,8 @@ std::string find_font(const char* file) {
   std::vector<std::string> roots;
   if (const char* e = std::getenv("SMARTZEROS_ASSETS"); e && *e) roots.emplace_back(e);
   roots.emplace_back(SMARTZEROS_ASSETS_SOURCE_DIR);
-  roots.emplace_back("/usr/share/smartzeros");
+  roots.emplace_back("/usr/share/iptv-smartzeros");
+  roots.emplace_back("/usr/share/smartzeros");  // 0.2.0 and older
   for (const auto& r : roots) {
     const std::string p = r + "/fonts/" + file;
     std::error_code ec;

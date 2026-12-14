@@ -18,9 +18,9 @@ AB="${CZDEV_HOME:-$HOME/.cache/cz-appbuilder}"
 APPS=(
   "podshelf:podshelf_0.4.0_arm64.deb"
   "keepass:KeeZero_0.1.0_rev1_arm64.deb"
-  "jellyfin:finch-jellyfin_0.3.0_arm64.deb"
+  "jellyfin:finch-jellyfin_0.3.1_arm64.deb"
   "homelab-dashboard:labdash_0.2.0_arm64.deb"
-  "iptv:iptv-smartzeros_0.2.0_arm64.deb"
+  "iptv:iptv-smartzeros_0.2.1_arm64.deb"
 )
 [ -f "$ROOT/proxmox/app-builder.json" ] && for f in "$ROOT"/dist/*.deb; do
   pkg=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["package_name"])' "$ROOT/proxmox/app-builder.json")
