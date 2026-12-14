@@ -3,7 +3,7 @@
 #   /usr/share/APPLaunch/bin/finch
 #   /usr/share/APPLaunch/applications/finch-jellyfin.desktop
 #   /usr/share/APPLaunch/share/images/finch.png
-#   /usr/share/finch/fonts/
+#   /usr/share/finch-jellyfin/fonts/
 # Build: cmake --build build-arm64 && (cd build-arm64 && cpack -G DEB)
 
 set(FINCH_MAINTAINER "Moo93egy <218486756+Moo93egy@users.noreply.github.com>"
@@ -12,7 +12,7 @@ set(FINCH_MAINTAINER "Moo93egy <218486756+Moo93egy@users.noreply.github.com>"
 install(TARGETS finch RUNTIME DESTINATION share/APPLaunch/bin COMPONENT finch)
 install(FILES "${PROJECT_SOURCE_DIR}/packaging/finch-jellyfin.desktop" DESTINATION share/APPLaunch/applications COMPONENT finch)
 install(FILES "${PROJECT_SOURCE_DIR}/assets/images/finch.png" DESTINATION share/APPLaunch/share/images COMPONENT finch)
-install(DIRECTORY "${PROJECT_SOURCE_DIR}/assets/fonts/" DESTINATION share/finch/fonts COMPONENT finch)
+install(DIRECTORY "${PROJECT_SOURCE_DIR}/assets/fonts/" DESTINATION share/finch-jellyfin/fonts COMPONENT finch)
 install(FILES "${PROJECT_SOURCE_DIR}/LICENSE" DESTINATION share/doc/finch-jellyfin RENAME copyright COMPONENT finch)
 install(FILES "${PROJECT_SOURCE_DIR}/THIRD_PARTY_NOTICES.md" DESTINATION share/doc/finch-jellyfin COMPONENT finch)
 

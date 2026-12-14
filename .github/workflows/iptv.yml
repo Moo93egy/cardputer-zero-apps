@@ -1,0 +1,24 @@
+name: iptv (SmartZeros)
+
+on:
+  push:
+    paths: ["iptv/**", ".github/workflows/iptv.yml"]
+  pull_request:
+    paths: ["iptv/**", ".github/workflows/iptv.yml"]
+
+jobs:
+  deb:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: iptv
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install
+        run: sudo apt-get update && sudo apt-get install -y ninja-build cmake
+      - name: Build the arm64 .deb
+        run: tools/build-deb.sh "$HOME/sysroot-arm64"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iptv-smartzeros-deb
+          path: iptv/dist/*.deb
