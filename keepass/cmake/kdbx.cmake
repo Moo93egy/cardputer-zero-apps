@@ -48,7 +48,7 @@ add_library(kdbx_pugixml STATIC ${pugixml_SOURCE_DIR}/src/pugixml.cpp)
 target_include_directories(kdbx_pugixml PUBLIC ${pugixml_SOURCE_DIR}/src)
 
 if(NOT TARGET OpenSSL::Crypto)
-    find_package(OpenSSL REQUIRED COMPONENTS Crypto)
+    find_package(OpenSSL REQUIRED COMPONENTS Crypto SSL)
 endif()
 if(NOT TARGET ZLIB::ZLIB)
     find_package(ZLIB REQUIRED)
@@ -57,6 +57,8 @@ endif()
 add_library(kdbx STATIC
     ${CMAKE_CURRENT_LIST_DIR}/../src/kdbx/crypto.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/kdbx/kdbx.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/kdbx/edit.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/kdbx/generator.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/kdbx/totp.cpp
 )
 target_include_directories(kdbx PUBLIC ${CMAKE_CURRENT_LIST_DIR}/../src/kdbx)

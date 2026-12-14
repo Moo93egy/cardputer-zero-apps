@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Read-only parser for KeePass KDBX 3.1 and KDBX 4.x databases.
+// Reader and writer for KeePass KDBX 3.1 and KDBX 4.x databases. Editing is in edit.h.
 #pragma once
 
 #include "secure.h"
@@ -53,6 +53,8 @@ struct Group {
     std::vector<std::unique_ptr<Entry>> entries;
 };
 
+struct SaveState;  // state.h: what is needed to write the file back
+
 struct Database {
     std::string name;
     std::string generator;
@@ -61,11 +63,12 @@ struct Database {
     std::string cipher;  // "AES-256", "ChaCha20"
     std::string kdf;     // "AES-KDF", "Argon2d", "Argon2id"
     std::unique_ptr<Group> root;
+    std::unique_ptr<SaveState> state;  // set by open(); needed for editing and saving
 
-    Database() = default;
+    Database();
     Database(const Database&) = delete;
     Database& operator=(const Database&) = delete;
-    ~Database() { wipe(); }
+    ~Database();
 
     // Overwrites every string in the tree and frees it.
     void wipe();
@@ -127,5 +130,36 @@ Result key_file_component(const SecureBytes& contents, SecureBytes& out);
 Result open(const Bytes& file, const Credentials& credentials, Database& db);
 
 const char* describe(Status status);
+
+// ---- writing -----------------------------------------------------------------------------
+
+// Encrypts the open database into `out`, in the format it was read in (KDBX 3.1 or 4.x), with a
+// fresh master seed, IV and protected-value key. The cached KDF result is reused, so this is fast.
+// Before returning Ok it decrypts `out` again and checks that it gives back exactly the same
+// document, so a bug can never produce a file that does not open.
+Result save(const Database& db, Bytes& out);
+
+// A master key being prepared: the key derivation settings and, after derive_key(), its result.
+struct NewKey {
+    uint32_t major = 4;
+    Bytes kdf_params;          // KDBX 4 variant dictionary (with a fresh salt)
+    Bytes transform_seed;      // KDBX 3 AES-KDF seed
+    uint64_t transform_rounds = 0;
+    SecureBytes transformed;   // 32 bytes once derived
+};
+
+// Same key derivation settings as `db`, with a new random salt.
+Result key_template(const Database& db, NewKey& out);
+// Settings for a new KDBX 4 database: Argon2id with the given cost.
+Result default_key_template(NewKey& out, uint64_t memory_kib, uint32_t parallelism, uint64_t iterations);
+// Runs the key derivation (slow: Argon2 or AES-KDF). Uses nothing but its arguments, so it can run
+// on a worker thread while the database stays in use.
+Result derive_key(NewKey& key, const Credentials& credentials);
+// Installs a derived key: the next save() is encrypted with it.
+Result apply_key(Database& db, NewKey& key);
+// Makes a new, empty KDBX 4.0 database (AES-256, gzip) protected by `key`.
+Result create(Database& db, const std::string& name, NewKey& key);
+// Argon2 iterations that take about `target_ms` on this machine (at least 2).
+uint64_t argon2_iterations_for(uint64_t memory_kib, uint32_t parallelism, unsigned target_ms);
 
 }  // namespace kdbx

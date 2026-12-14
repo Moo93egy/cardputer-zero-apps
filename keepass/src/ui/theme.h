@@ -53,6 +53,9 @@ Frame make_frame(const std::string& title, const std::string& hints);
 void update_clock(lv_obj_t* label);
 lv_obj_t* make_label(lv_obj_t* parent, const lv_font_t* font, lv_color_t color, const std::string& text = {});
 
+// A small label at the top right of every screen (e.g. "WEB" while the web console runs). "" hides it.
+void set_badge(const std::string& text, lv_color_t color);
+
 // Shows a short message above everything for `ms` milliseconds.
 void toast(const std::string& text, lv_color_t color, uint32_t ms = 2200);
 

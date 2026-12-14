@@ -7,6 +7,7 @@
 #include "platform.h"
 #include "theme.h"
 #include "vault.h"
+#include "web.h"
 
 #include <functional>
 #include <memory>
@@ -32,6 +33,10 @@ public:
     virtual bool takes_text() const { return false; }
     // True for screens that show database contents (they are closed when locking).
     virtual bool shows_secrets() const { return false; }
+    // Called after the database changed (here or from the web console). Entry and Group pointers
+    // from before are invalid: look them up again by UUID. Return false to close the screen
+    // (e.g. its entry was deleted).
+    virtual bool refresh() { return true; }
 
 protected:
     App& app_;
@@ -50,6 +55,11 @@ public:
     void quit() { running_ = false; }
 
     void lock_now(const std::string& reason = {});
+    // Applies a change to the database and saves it. Shows errors (and `done` on success) as a
+    // toast. Returns true when the change was applied. Screens are refreshed before the next key,
+    // so after calling this a screen must not use Entry/Group pointers it took earlier.
+    bool edit(const std::function<kdbx::Result(kdbx::Database&)>& change, const std::string& done = {});
+    WebConsole& web() { return *web_; }
     void open_database_screen(const std::string& path, const std::string& key_file);
     void open_picker();
 
@@ -60,9 +70,12 @@ public:
 private:
     void apply_pending();
     void show_top();
+    void refresh_screens();
 
     std::unique_ptr<platform::Platform> platform_;
     Vault vault_;
+    std::unique_ptr<WebConsole> web_;
+    uint64_t seen_generation_ = 0;
     Config config_;
     std::vector<std::unique_ptr<Screen>> stack_;
     std::vector<std::function<void()>> pending_;
@@ -76,5 +89,22 @@ std::unique_ptr<Screen> make_unlock(App& app, const std::string& db_path, const 
 std::unique_ptr<Screen> make_group(App& app, const kdbx::Group* group);
 std::unique_ptr<Screen> make_search(App& app);
 std::unique_ptr<Screen> make_entry(App& app, const kdbx::Entry* entry);
+
+// Editing screens (screens_edit.cpp).
+// Text field editor. `on_done` gets the new text when the user presses Enter.
+std::unique_ptr<Screen> make_text_input(App& app, const std::string& title, const std::string& value, bool secret,
+                                        bool multiline, std::function<void(std::string&)> on_done);
+std::unique_ptr<Screen> make_confirm(App& app, const std::string& title, const std::string& message,
+                                     const std::string& yes, std::function<void()> on_yes);
+// New entry in `group_uuid` (entry_uuid empty) or edit an existing entry.
+std::unique_ptr<Screen> make_entry_editor(App& app, const std::string& group_uuid, const std::string& entry_uuid);
+// Password generator. With `on_use`, Enter hands the password back.
+std::unique_ptr<Screen> make_generator(App& app, std::function<void(std::string&)> on_use = {});
+std::unique_ptr<Screen> make_group_picker(App& app, const std::string& title, std::function<void(const std::string&)> on_pick);
+std::unique_ptr<Screen> make_menu(App& app);
+std::unique_ptr<Screen> make_web_screen(App& app);
+std::unique_ptr<Screen> make_export(App& app);
+// New database (picker) or new master password (menu).
+std::unique_ptr<Screen> make_new_password(App& app, bool new_database);
 
 }  // namespace app

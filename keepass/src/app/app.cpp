@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "app.h"
 
+#include <cctype>
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
@@ -82,10 +83,51 @@ void App::apply_pending() {
 
 void App::lock_now(const std::string& reason) {
     if (vault_.state() != Vault::State::Unlocked) return;
+    if (web_->running()) web_->stop("vault locked");
     const std::string path = vault_.path();
-    vault_.lock();
+    const std::string note = vault_.lock();
     reset(make_unlock(*this, path, config_.last_key_file));
-    if (!reason.empty()) ui::toast(reason, ui::color::warn());
+    if (!note.empty()) ui::toast(note, ui::color::warn(), 6000);
+    else if (!reason.empty()) ui::toast(reason, ui::color::warn());
+}
+
+bool App::edit(const std::function<kdbx::Result(kdbx::Database&)>& change, const std::string& done) {
+    const uint64_t before = vault_.generation();
+    std::string note;
+    kdbx::Result r = vault_.change(change, &note);
+    const bool applied = vault_.generation() != before && (r.ok() || vault_.dirty());
+    if (!r.ok()) {
+        std::string msg = r.message;
+        if (!msg.empty()) msg[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(msg[0])));
+        ui::toast(msg, ui::color::danger(), 5000);
+    } else if (!note.empty()) {
+        ui::toast(note, ui::color::warn(), 7000);
+    } else if (!done.empty()) {
+        ui::toast(done, ui::color::accent(), 1500);
+    }
+    return applied;
+}
+
+void App::refresh_screens() {
+    seen_generation_ = vault_.generation();
+    if (vault_.state() != Vault::State::Unlocked) return;
+    std::vector<std::unique_ptr<Screen>> keep;
+    Screen* old_top = stack_.empty() ? nullptr : stack_.back().get();
+    std::vector<std::unique_ptr<Screen>> dead;
+    for (auto& s : stack_) {
+        if (s->refresh()) keep.push_back(std::move(s));
+        else dead.push_back(std::move(s));
+    }
+    if (keep.empty()) {  // nothing left to show: back to the top group
+        stack_.clear();
+        if (const kdbx::Database* db = vault_.db()) stack_.push_back(make_group(*this, db->root.get()));
+    } else {
+        stack_ = std::move(keep);
+    }
+    if (!stack_.empty() && stack_.back().get() != old_top) {
+        show_top();
+        stack_.back()->on_show();
+    }
 }
 
 void App::open_database_screen(const std::string& path, const std::string& key_file) {
@@ -110,6 +152,7 @@ int App::run() {
     }
     ui::init(platform_->display());
     config_ = Config::load();
+    web_ = std::make_unique<WebConsole>();
 
     std::error_code ec;
     const char* start_db = std::getenv("KEEZERO_DB");
@@ -138,9 +181,24 @@ int App::run() {
                 top->on_key(key);
             }
             apply_pending();
+            if (vault_.generation() != seen_generation_) refresh_screens();
         }
+        if (web_->process(*this)) {
+            last_input_ = lv_tick_get();  // using the web console counts as activity
+            apply_pending();
+        }
+        if (vault_.generation() != seen_generation_) refresh_screens();
         if (lv_tick_elaps(last_tick) >= 250) {
             last_tick = lv_tick_get();
+            if (web_->running()) {
+                const std::string ev = web_->take_event();
+                if (!ev.empty()) ui::toast(ev, ui::color::warn(), 3000);
+                ui::set_badge(web_->sessions() > 0 ? "WEB " + std::to_string(web_->sessions()) : std::string("WEB"), ui::color::warn());
+            } else {
+                const std::string why = web_->take_stop_reason();
+                if (!why.empty()) ui::toast("Web console stopped: " + why, ui::color::warn(), 4000);
+                ui::set_badge("", ui::color::warn());
+            }
             if (!stack_.empty()) stack_.back()->tick();
             apply_pending();
             if (config_.lock_after_seconds > 0 && vault_.state() == Vault::State::Unlocked &&
@@ -152,6 +210,7 @@ int App::run() {
         const uint32_t wait = lv_timer_handler();
         std::this_thread::sleep_for(std::chrono::milliseconds(wait < 10 ? wait : 10));
     }
+    web_->stop();
     lv_screen_load(lv_obj_create(nullptr));
     stack_.clear();
     vault_.lock();

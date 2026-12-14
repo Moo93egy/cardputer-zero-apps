@@ -3,6 +3,7 @@
 | Component | Use | License |
 | --- | --- | --- |
 | [LVGL](https://github.com/lvgl/lvgl) v9.5.0 | UI toolkit (compiled in) | MIT |
+| [QR Code generator](https://github.com/nayuki/QR-Code-generator) (bundled in LVGL) | QR code on the web console screen | MIT, © Project Nayuki |
 | [CardputerZero/Template](https://github.com/CardputerZero/Template) | Build scripts, cross toolchain file, LVGL config | MIT, © 2026 M5Stack Technology CO LTD |
 | [ZeroFin](https://github.com/serginator/ZeroFin) | Cardputer Zero keyboard map (`src/platform/keys.cpp`) and evdev approach | MIT, © 2026 ZeroFin contributors |
 | [phc-winner-argon2](https://github.com/P-H-C/phc-winner-argon2) 20190702 | Argon2d/Argon2id key derivation (compiled in) | CC0 1.0 or Apache-2.0 |

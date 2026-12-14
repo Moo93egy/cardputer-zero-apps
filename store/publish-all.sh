@@ -17,7 +17,7 @@ AB="${CZDEV_HOME:-$HOME/.cache/cz-appbuilder}"
 # folder:deb file in dist/
 APPS=(
   "podshelf:podshelf_0.4.0_arm64.deb"
-  "keepass:KeeZero_0.1.0_rev1_arm64.deb"
+  "keepass:KeeZero_0.2.0_rev1_arm64.deb"
   "jellyfin:finch-jellyfin_0.3.1_arm64.deb"
   "homelab-dashboard:labdash_0.2.0_arm64.deb"
   "iptv:iptv-smartzeros_0.2.1_arm64.deb"

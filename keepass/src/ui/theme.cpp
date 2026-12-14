@@ -120,6 +120,27 @@ void update_clock(lv_obj_t* label) {
     if (std::string(lv_label_get_text(label)) != buf) lv_label_set_text(label, buf);
 }
 
+void set_badge(const std::string& text, lv_color_t c) {
+    static lv_obj_t* badge = nullptr;
+    if (!badge) {
+        badge = lv_label_create(lv_layer_top());
+        lv_obj_set_style_text_font(badge, g_fonts.small, 0);
+        lv_obj_set_style_bg_opa(badge, LV_OPA_COVER, 0);
+        lv_obj_set_style_pad_hor(badge, 4, 0);
+        lv_obj_set_style_pad_ver(badge, 1, 0);
+        lv_obj_set_style_radius(badge, 3, 0);
+        lv_obj_set_style_text_color(badge, color::bg(), 0);
+    }
+    if (text.empty()) {
+        lv_obj_add_flag(badge, LV_OBJ_FLAG_HIDDEN);
+        return;
+    }
+    lv_obj_set_style_bg_color(badge, c, 0);
+    lv_label_set_text(badge, text.c_str());
+    lv_obj_align(badge, LV_ALIGN_TOP_RIGHT, -44, 3);
+    lv_obj_remove_flag(badge, LV_OBJ_FLAG_HIDDEN);
+}
+
 void toast(const std::string& text, lv_color_t c, uint32_t ms) {
     if (!g_toast) {
         g_toast = lv_label_create(lv_layer_top());

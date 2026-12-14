@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "config.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -32,7 +33,12 @@ Config Config::load() {
         if (key == "last_database") c.last_database = value;
         else if (key == "last_key_file") c.last_key_file = value;
         else if (key == "lock_after_seconds") c.lock_after_seconds = std::max(0, std::atoi(value.c_str()));
-        else if (key == "extra_dirs") {
+        else if (key == "gen_length") c.gen_length = std::clamp(std::atoi(value.c_str()), 4, 128);
+        else if (key == "gen_classes") c.gen_classes = value;
+        else if (key == "web_port") {
+            const int port = std::atoi(value.c_str());
+            if (port > 0 && port < 65536) c.web_port = port;
+        } else if (key == "extra_dirs") {
             std::stringstream ss(value);
             std::string dir;
             while (std::getline(ss, dir, ':'))
@@ -54,6 +60,9 @@ bool Config::save() const {
     std::string dirs;
     for (const auto& d : extra_dirs) dirs += (dirs.empty() ? "" : ":") + d;
     out << "extra_dirs=" << dirs << "\n";
+    out << "gen_length=" << gen_length << "\n";
+    out << "gen_classes=" << gen_classes << "\n";
+    out << "web_port=" << web_port << "\n";
     return static_cast<bool>(out);
 }
 

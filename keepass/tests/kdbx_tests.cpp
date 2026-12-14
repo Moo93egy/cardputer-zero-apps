@@ -3,9 +3,12 @@
 // were made with KeePassXC 2.7 (keepassxc-cli import) from data/sample.xml; demo4.kdbx
 // (KDBX 4, Argon2d) is a copy written by pykeepass. Password: "cardputer". Set KDBX_EXTRA_DIR to a folder of
 // more databases (e.g. pykeepass's tests/) to run the extra format checks.
+#include "edit.h"
+#include "generator.h"
 #include "kdbx.h"
 #include "totp.h"
 
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -240,10 +243,216 @@ static void test_extra(const std::string& dir) {
     }
 }
 
+static void write_out(const std::string& name, const kdbx::Bytes& data) {
+    const char* dir = std::getenv("KDBX_OUT_DIR");
+    if (!dir) return;
+    std::ofstream f(std::string(dir) + "/" + name, std::ios::binary);
+    f.write(reinterpret_cast<const char*>(data.data()), static_cast<std::streamsize>(data.size()));
+}
+
+// Save -> reopen with the original credentials -> same content, for every sample format.
+static void test_save_roundtrip() {
+    const std::string dir = TEST_DATA_DIR;
+    struct Case { const char* file; const char* pw; const char* key; bool kdbx4; };
+    const Case cases[] = {
+        {"demo.kdbx", "cardputer", nullptr, false},
+        {"demo4.kdbx", "cardputer", nullptr, true},
+        {"keyfile.kdbx", "cardputer", "demo.keyx", false},
+        {"keyonly.kdbx", "", "demo.keyx", false},
+    };
+    for (const Case& c : cases) {
+        const std::string key = c.key ? dir + "/" + c.key : "";
+        kdbx::Database db;
+        CHECK(open_db(dir + "/" + c.file, c.pw, key, db).ok());
+        kdbx::Bytes out;
+        kdbx::Result r = kdbx::save(db, out);
+        if (!r.ok()) std::fprintf(stderr, "save %s: %s\n", c.file, r.message.c_str());
+        CHECK(r.ok());
+        write_out(std::string("roundtrip-") + c.file, out);
+        kdbx::Credentials cr;
+        cr.password = c.pw;
+        if (c.key) cr.key_file = read_secure(key);
+        kdbx::Database again;
+        r = kdbx::open(out, cr, again);
+        if (!r.ok()) std::fprintf(stderr, "reopen %s: %s\n", c.file, r.message.c_str());
+        CHECK(r.ok());
+        if (r.ok() && std::string(c.file).find("demo") == 0) check_sample(again, c.kdbx4);
+        CHECK(again.entry_count() == db.entry_count());
+        // A second save of the same data differs (fresh seed and IV) but opens the same way.
+        kdbx::Bytes out2;
+        CHECK(kdbx::save(again, out2).ok() && out2 != out);
+    }
+}
+
+static const kdbx::Group* group_named(const kdbx::Group& g, const std::string& name) {
+    if (g.name == name) return &g;
+    for (const auto& sub : g.groups)
+        if (const kdbx::Group* f = group_named(*sub, name)) return f;
+    return nullptr;
+}
+
+static void test_edit(const char* file, bool kdbx4) {
+    const std::string dir = TEST_DATA_DIR;
+    kdbx::Database db;
+    CHECK(open_db(dir + "/" + file, "cardputer", "", db).ok());
+    const std::size_t before = db.entry_count();
+    const std::string home = group_named(*db.root, "Home")->uuid;
+
+    // Add an entry with a protected custom field, a 2FA secret and a whitespace-only password.
+    kdbx::EntryFields f;
+    f.title = "Printer <&> \"office\"";
+    f.username = "admin";
+    f.password = " ";
+    f.url = "http://printer.local";
+    f.notes = "line 1\nline 2";
+    f.tags = "home, office";
+    f.custom.push_back({"PIN", "1234", true});
+    f.custom.push_back({"otp", kdbx::otp_uri("jbsw y3dp ehpk 3pxp", "Printer", "admin"), true});
+    std::string id;
+    CHECK(kdbx::add_entry(db, home, f, &id).ok());
+    CHECK(id.size() == 32);
+    CHECK(db.entry_count() == before + 1);
+    const kdbx::Entry* e = db.find_entry(id);
+    CHECK(e && e->password == " " && e->parent && e->parent->name == "Home");
+    CHECK(e && e->tags.size() == 2);
+    kdbx::totp::Settings ts;
+    CHECK(e && kdbx::totp::from_entry(*e, ts) && kdbx::totp::code(ts, 1700000000) == "324550");
+
+    // Edit it: history keeps the old version.
+    kdbx::EntryFields g = kdbx::fields_of(*e);
+    g.password = "n3w-Pass";
+    g.custom.erase(g.custom.begin());  // drop PIN
+    CHECK(kdbx::update_entry(db, id, g).ok());
+    e = db.find_entry(id);
+    CHECK(e && e->password == "n3w-Pass" && e->find("PIN") == nullptr && e->find("otp") != nullptr);
+
+    // Groups.
+    std::string gid;
+    CHECK(kdbx::add_group(db, db.root->uuid, "Work", &gid).ok());
+    CHECK(kdbx::move_entry(db, id, gid).ok());
+    e = db.find_entry(id);
+    CHECK(e && e->parent && e->parent->name == "Work");
+    CHECK(kdbx::rename_group(db, gid, "Job").ok());
+    CHECK(kdbx::find_group(db, gid) && kdbx::find_group(db, gid)->name == "Job");
+
+    // Delete: first to the recycle bin, then for good.
+    bool permanent = true;
+    CHECK(kdbx::delete_entry(db, id, &permanent).ok() && !permanent);
+    e = db.find_entry(id);
+    CHECK(e && kdbx::in_recycle_bin(e->parent));
+    CHECK(kdbx::delete_entry(db, id, &permanent).ok() && permanent);
+    CHECK(db.find_entry(id) == nullptr);
+    CHECK(kdbx::delete_group(db, gid, &permanent).ok() && !permanent);
+    CHECK(kdbx::delete_group(db, db.root->uuid).status != kdbx::Status::Ok);
+
+    // Put a fresh entry back so the saved file has something to check, then save and reopen.
+    std::string id2;
+    CHECK(kdbx::add_entry(db, home, f, &id2).ok());
+    CHECK(kdbx::update_entry(db, id2, f).ok());
+    kdbx::Bytes out;
+    kdbx::Result r = kdbx::save(db, out);
+    if (!r.ok()) std::fprintf(stderr, "save edited %s: %s\n", file, r.message.c_str());
+    CHECK(r.ok());
+    write_out(std::string("edited-") + file, out);
+    kdbx::Credentials c;
+    c.password = "cardputer";
+    kdbx::Database again;
+    r = kdbx::open(out, c, again);
+    CHECK(r.ok());
+    const kdbx::Entry* back = again.find_entry(id2);
+    CHECK(back && back->password == " " && back->title == f.title && back->notes == f.notes);
+    CHECK(back && back->find("PIN") && back->find("PIN")->is_protected && back->find("PIN")->value == "1234");
+    CHECK(again.version_major == (kdbx4 ? 4u : 3u));
+    CHECK(kdbx::empty_recycle_bin(again).ok());
+    // demo.kdbx's bin holds "Deleted thing"; demo4's bin UUID dangles, so a new, emptied bin was made.
+    CHECK(again.entry_count() == db.entry_count() - (kdbx4 ? 0 : 1));
+}
+
+static void test_create_and_rekey() {
+    kdbx::NewKey key;
+    CHECK(kdbx::default_key_template(key, 1024, 1, 2).ok());
+    kdbx::Credentials c;
+    c.password = "first";
+    CHECK(kdbx::derive_key(key, c).ok());
+    kdbx::Database db;
+    CHECK(kdbx::create(db, "My Vault", key).ok());
+    CHECK(db.root && db.root->name == "My Vault" && db.name == "My Vault");
+    kdbx::EntryFields f;
+    f.title = "Mail";
+    f.password = "m41l";
+    CHECK(kdbx::add_entry(db, db.root->uuid, f).ok());
+    kdbx::Bytes out;
+    kdbx::Result sr = kdbx::save(db, out);
+    if (!sr.ok()) std::fprintf(stderr, "save created: %s\n", sr.message.c_str());
+    CHECK(sr.ok());
+    write_out("created.kdbx", out);
+    kdbx::Database again;
+    CHECK(kdbx::open(out, c, again).ok() && again.entry_count() == 1 && again.kdf == "Argon2id");
+
+    // Change the master password.
+    kdbx::NewKey nk;
+    CHECK(kdbx::key_template(again, nk).ok());
+    kdbx::Credentials c2;
+    c2.password = "second";
+    CHECK(kdbx::derive_key(nk, c2).ok());
+    CHECK(kdbx::apply_key(again, nk).ok());
+    CHECK(kdbx::save(again, out).ok());
+    write_out("rekeyed.kdbx", out);
+    kdbx::Database third;
+    CHECK(kdbx::open(out, c, third).status == kdbx::Status::WrongKey);
+    CHECK(kdbx::open(out, c2, third).ok() && third.entry_count() == 1);
+
+    // KDBX 3.1 re-key keeps AES-KDF.
+    kdbx::Database d3;
+    CHECK(open_db(std::string(TEST_DATA_DIR) + "/demo.kdbx", "cardputer", "", d3).ok());
+    kdbx::NewKey k3;
+    CHECK(kdbx::key_template(d3, k3).ok() && k3.major == 3);
+    CHECK(kdbx::derive_key(k3, c2).ok() && kdbx::apply_key(d3, k3).ok());
+    CHECK(kdbx::save(d3, out).ok());
+    kdbx::Database d3b;
+    CHECK(kdbx::open(out, c2, d3b).ok() && d3b.entry_count() == 10);
+}
+
+static void test_generator() {
+    kdbx::gen::Options o;
+    o.length = 32;
+    std::string p = kdbx::gen::password(o);
+    CHECK(p.size() == 32);
+    bool lower = false, upper = false, digit = false, sym = false;
+    for (char c : p) {
+        lower |= c >= 'a' && c <= 'z';
+        upper |= c >= 'A' && c <= 'Z';
+        digit |= c >= '0' && c <= '9';
+        sym |= !std::isalnum(static_cast<unsigned char>(c));
+    }
+    CHECK(lower && upper && digit && sym);
+    CHECK(kdbx::gen::password(o) != p);
+    o.symbols = false;
+    o.upper = false;
+    o.lower = false;
+    o.length = 6;
+    p = kdbx::gen::password(o);
+    CHECK(p.size() == 6 && p.find_first_not_of("0123456789") == std::string::npos);
+    o.digits = false;
+    CHECK(kdbx::gen::password(o).empty());
+    kdbx::gen::Options a;
+    a.length = 20;
+    a.avoid_lookalikes = true;
+    p = kdbx::gen::password(a);
+    CHECK(p.find_first_of("Il1O0|") == std::string::npos);
+    CHECK(kdbx::gen::entropy_bits(kdbx::gen::Options{}) > 100);
+    CHECK(kdbx::otp_uri("not base32!", "x", "y").empty());
+}
+
 int main() {
     test_totp_rfc6238();
     test_key_files();
     test_sample_databases();
+    test_save_roundtrip();
+    test_edit("demo.kdbx", false);
+    test_edit("demo4.kdbx", true);
+    test_create_and_rekey();
+    test_generator();
     if (const char* extra = std::getenv("KDBX_EXTRA_DIR")) test_extra(extra);
     std::printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
