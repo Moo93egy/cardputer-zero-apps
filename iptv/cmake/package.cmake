@@ -3,7 +3,7 @@
 #   /usr/share/APPLaunch/bin/smartzeros
 #   /usr/share/APPLaunch/applications/iptv-smartzeros.desktop
 #   /usr/share/APPLaunch/share/images/smartzeros.png
-#   /usr/share/smartzeros/fonts/
+#   /usr/share/iptv-smartzeros/fonts/
 # Build: cmake --build build-arm64 && (cd build-arm64 && cpack -G DEB)
 
 set(SMARTZEROS_MAINTAINER "Moo93egy <218486756+Moo93egy@users.noreply.github.com>"
@@ -12,7 +12,7 @@ set(SMARTZEROS_MAINTAINER "Moo93egy <218486756+Moo93egy@users.noreply.github.com
 install(TARGETS smartzeros RUNTIME DESTINATION share/APPLaunch/bin COMPONENT smartzeros)
 install(FILES "${PROJECT_SOURCE_DIR}/packaging/iptv-smartzeros.desktop" DESTINATION share/APPLaunch/applications COMPONENT smartzeros)
 install(FILES "${PROJECT_SOURCE_DIR}/assets/images/smartzeros.png" DESTINATION share/APPLaunch/share/images COMPONENT smartzeros)
-install(DIRECTORY "${PROJECT_SOURCE_DIR}/assets/fonts/" DESTINATION share/smartzeros/fonts COMPONENT smartzeros)
+install(DIRECTORY "${PROJECT_SOURCE_DIR}/assets/fonts/" DESTINATION share/iptv-smartzeros/fonts COMPONENT smartzeros)
 install(FILES "${PROJECT_SOURCE_DIR}/LICENSE" DESTINATION share/doc/iptv-smartzeros RENAME copyright COMPONENT smartzeros)
 install(FILES "${PROJECT_SOURCE_DIR}/THIRD_PARTY_NOTICES.md" DESTINATION share/doc/iptv-smartzeros COMPONENT smartzeros)
 
