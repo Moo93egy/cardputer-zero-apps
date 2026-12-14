@@ -11,7 +11,7 @@ runs). What is left needs Osama's GitHub account and his device.
 | Finch | `jellyfin/` | finch-jellyfin | 0.3.0 | FNCH | passes |
 | LabDash | `homelab-dashboard/` | labdash | 0.2.0 | LDSH | passes |
 | IPTV SmartZeros | `iptv/` | iptv-smartzeros | 0.2.0 | SMZR | passes |
-| Proxmox app | `proxmox/` | (added when it lands) | | | |
+| ProxZero | `proxmox/` | proxzero | 0.1.0 | PRXZ | passes |
 
 Titles, package names and share codes were checked against all 364 apps in
 CardputerZero/packages on 2026-12-13: none is taken. Every listing has
@@ -27,6 +27,7 @@ posted as a comment on the store PR. 30 to 60 seconds each is plenty:
 - **KeeZero**: unlock a test vault (not your real one), open a group, show an entry, show a TOTP code counting down, search.
 - **Finch**: sign in or start demo mode (`FINCH_DEMO=1`), browse Home and a library, open a film, play a few seconds.
 - **LabDash**: demo mode (press D), page through the tiles, open a detail view.
+- **ProxZero**: press T for the demo cluster, open a node, a VM and a container, show the status and actions.
 - **IPTV SmartZeros**: demo provider (`SMARTZEROS_DEMO=1`), open live TV, change channels, open the guide, open Movies.
 
 Use demo data or a test account so no real passwords, servers or IPTV
