@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // All screens: database picker, unlock, group browser, search, entry and field views.
 #include "app.h"
+#include "edit.h"
 #include "files.h"
 #include "list_view.h"
 #include "totp.h"
@@ -75,7 +76,7 @@ public:
         : Screen(app), key_files_(key_files), on_pick_(std::move(on_pick)) {
         frame_ = ui::make_frame(key_files ? "Choose key file" : "Open database",
                                 key_files ? "Enter choose   R rescan   Esc back"
-                                          : "Enter open   R rescan   Esc exit");
+                                          : "Enter open   N new database   R rescan   Esc exit");
         list_ = std::make_unique<ui::ListView>(frame_.body, ui::kBodyH);
         scan();
     }
@@ -85,6 +86,8 @@ public:
             list_->move(step);
         } else if (is_open(k)) {
             choose();
+        } else if (!key_files_ && is_char(k, 'n')) {
+            app_.push(make_new_password(app_, true));
         } else if (is_char(k, 'r')) {
             scan();
             ui::toast("Found " + std::to_string(files_.size()) + (key_files_ ? " key files" : " databases"),
@@ -129,8 +132,8 @@ private:
             note_ = lv_obj_create(frame_.body);
             lv_obj_remove_style_all(note_);
             lv_obj_set_size(note_, 320, ui::kBodyH);
-            empty_note(note_, "No .kdbx database found.\nCopy one to ~/keepass, a USB stick or the SD card's "
-                              "boot partition, then press R.");
+            empty_note(note_, "No .kdbx database found.\nPress N to create a new one, or copy yours to "
+                              "~/keepass, a USB stick or the SD card's boot partition and press R.");
         }
     }
 
@@ -199,7 +202,7 @@ public:
         lv_obj_set_pos(status_, 10, 108);
 
         if (key_file_.empty()) guess_key_file();
-        refresh();
+        redraw();
     }
 
     ~UnlockScreen() override { kdbx::wipe_string(password_); }
@@ -235,13 +238,13 @@ public:
                 app_.push(make_picker(app_, true, [this](const std::string& p) {
                     key_file_ = p;
                     focus_ = 0;
-                    refresh();
+                    redraw();
                 }));
             } else if (k.key == Key::Backspace || k.key == Key::Delete) {
                 key_file_.clear();
             }
         }
-        refresh();
+        redraw();
     }
 
     void tick() override {
@@ -264,7 +267,7 @@ public:
                 lv_obj_set_style_text_color(status_, color::danger(), 0);
                 lv_label_set_text(status_, msg.c_str());
                 focus_ = 0;
-                refresh();
+                redraw();
             }
             return;
         }
@@ -340,7 +343,7 @@ private:
         show_ = false;
     }
 
-    void refresh() {
+    void redraw() {
         // Only bullets reach LVGL unless the user asks to see the password.
         std::string shown;
         if (show_) shown = password_;
@@ -374,29 +377,138 @@ private:
 // ---------------------------------------------------------------------------------------
 class GroupScreen : public Screen {
 public:
-    GroupScreen(App& app, const kdbx::Group* group) : Screen(app), group_(group) {
-        const bool root = group->parent == nullptr;
-        const kdbx::Database* db = app.vault().db();
-        frame_ = ui::make_frame(root && db && !db->name.empty() ? db->name : group->name,
-                                std::string("Enter open   S search   ") + (root ? "Esc lock" : "Esc back") + "   L lock");
+    GroupScreen(App& app, const kdbx::Group* group) : Screen(app), uuid_(group->uuid), is_root_(group->parent == nullptr) {
+        frame_ = ui::make_frame("", "");
         list_ = std::make_unique<ui::ListView>(frame_.body, ui::kBodyH);
+        build(group, 0);
+    }
+
+    bool shows_secrets() const override { return true; }
+
+    bool refresh() override {
+        const kdbx::Database* db = app_.vault().db();
+        const kdbx::Group* g = db ? kdbx::find_group(*db, uuid_) : nullptr;
+        if (!g) return false;
+        build(g, list_->selected());
+        return true;
+    }
+
+    void on_key(const KeyEvent& k) override {
+        const kdbx::Database* db = app_.vault().db();
+        const kdbx::Group* group = db ? kdbx::find_group(*db, uuid_) : nullptr;
+        if (!group) return;
+        const int i = list_->selected();
+        const bool on_group = i >= 0 && i < static_cast<int>(groups_.size());
+        const bool on_entry = i >= static_cast<int>(groups_.size()) && i < list_->size();
+        if (const int step = list_step(k)) {
+            list_->move(step);
+        } else if (is_open(k)) {
+            if (on_group) {
+                if (const kdbx::Group* g = kdbx::find_group(*db, groups_[static_cast<std::size_t>(i)])) app_.push(make_group(app_, g));
+            } else if (on_entry) {
+                if (const kdbx::Entry* e = db->find_entry(entries_[static_cast<std::size_t>(i) - groups_.size()]))
+                    app_.push(make_entry(app_, e));
+            }
+        } else if (is_back(k)) {
+            if (!is_root_) app_.pop();
+            else app_.lock_now("Locked");
+        } else if (is_char(k, 's') || (k.key == Key::Char && (k.ch == '/' || k.ch == ' '))) {
+            app_.push(make_search(app_));
+        } else if (is_char(k, 'n')) {
+            if (in_bin_) ui::toast("Entries can't be added to the recycle bin", color::warn());
+            else app_.push(make_entry_editor(app_, uuid_, ""));
+        } else if (is_char(k, 'g')) {
+            if (in_bin_) {
+                ui::toast("Groups can't be added to the recycle bin", color::warn());
+                return;
+            }
+            const std::string parent = uuid_;
+            std::string empty;
+            app_.push(make_text_input(app_, "New group in " + group->name, empty, false, false, [this, parent](std::string& name) {
+                if (name.empty()) return;
+                app_.edit([&](kdbx::Database& d) { return kdbx::add_group(d, parent, name); }, "Group added");
+            }));
+        } else if (is_char(k, 'e')) {
+            if (on_entry) {
+                app_.push(make_entry_editor(app_, uuid_, entries_[static_cast<std::size_t>(i) - groups_.size()]));
+            } else {
+                const std::string target = on_group ? groups_[static_cast<std::size_t>(i)] : uuid_;
+                const kdbx::Group* g = kdbx::find_group(*db, target);
+                if (!g) return;
+                std::string name = g->name;
+                app_.push(make_text_input(app_, "Rename group", name, false, false, [this, target](std::string& n) {
+                    if (n.empty()) return;
+                    app_.edit([&](kdbx::Database& d) { return kdbx::rename_group(d, target, n); }, "Renamed");
+                }));
+            }
+        } else if ((is_char(k, 'd') || k.key == Key::Delete) && (on_group || on_entry)) {
+            ask_delete(*db, on_group, on_group ? groups_[static_cast<std::size_t>(i)]
+                                               : entries_[static_cast<std::size_t>(i) - groups_.size()]);
+        } else if (is_char(k, 'm')) {
+            app_.push(make_menu(app_));
+        }
+    }
+
+private:
+    void ask_delete(const kdbx::Database& db, bool is_group, const std::string& id) {
+        std::string name;
+        bool forever = in_bin_;
+        if (is_group) {
+            const kdbx::Group* g = kdbx::find_group(db, id);
+            if (!g) return;
+            name = g->name;
+            forever = forever || g->is_recycle_bin;
+            if (forever) {
+                std::size_t n = 0;
+                std::function<void(const kdbx::Group&)> count = [&](const kdbx::Group& x) {
+                    n += x.entries.size();
+                    for (const auto& sub : x.groups) count(*sub);
+                };
+                count(*g);
+                name += " and its " + std::to_string(n) + " entries";
+            }
+        } else {
+            const kdbx::Entry* e = db.find_entry(id);
+            if (!e) return;
+            name = e->title.empty() ? "(no title)" : e->title;
+        }
+        const std::string msg = forever ? "Delete " + name + " for good? This cannot be undone."
+                                        : "Move " + name + " to the recycle bin?";
+        app_.push(make_confirm(app_, forever ? "Delete for good" : "Delete", msg, forever ? "Delete" : "Move to bin",
+                               [this, is_group, id] {
+                                   app_.edit([&](kdbx::Database& d) {
+                                       return is_group ? kdbx::delete_group(d, id) : kdbx::delete_entry(d, id);
+                                   }, "Deleted");
+                               }));
+    }
+
+    void build(const kdbx::Group* group, int selected) {
+        const kdbx::Database* db = app_.vault().db();
+        in_bin_ = kdbx::in_recycle_bin(group);
+        lv_label_set_text(frame_.title, (is_root_ && db && !db->name.empty() ? db->name : group->name).c_str());
+        lv_label_set_text(frame_.footer, in_bin_ ? "Enter open   D delete for good   E edit   Esc back"
+                                                 : "N new  G group  E edit  D del  S find  M menu");
+        groups_.clear();
+        entries_.clear();
         std::vector<ui::Row> rows;
         const kdbx::Group* bin = nullptr;
+        std::vector<const kdbx::Group*> gs;
         for (const auto& g : group->groups) {
             if (g->is_recycle_bin) {
                 bin = g.get();
                 continue;
             }
-            groups_.push_back(g.get());
+            gs.push_back(g.get());
         }
-        if (bin) groups_.push_back(bin);
-        for (const kdbx::Group* g : groups_) {
+        if (bin) gs.push_back(bin);
+        for (const kdbx::Group* g : gs) {
             ui::Row r;
             r.icon = g->is_recycle_bin ? LV_SYMBOL_TRASH : LV_SYMBOL_DIRECTORY;
             r.icon_color = g->is_recycle_bin ? color::dim() : color::warn();
             r.text = g->name;
             r.detail = std::to_string(g->entries.size() + g->groups.size());
             rows.push_back(r);
+            groups_.push_back(g->uuid);
         }
         const std::time_t now = std::time(nullptr);
         for (const auto& e : group->entries) {
@@ -409,35 +521,28 @@ public:
                 r.icon_color = color::danger();
             }
             rows.push_back(r);
-            entries_.push_back(e.get());
+            entries_.push_back(e->uuid);
         }
-        list_->set_rows(rows);
-        if (rows.empty()) empty_note(frame_.body, "This group is empty.");
-    }
-
-    bool shows_secrets() const override { return true; }
-
-    void on_key(const KeyEvent& k) override {
-        if (const int step = list_step(k)) {
-            list_->move(step);
-        } else if (is_open(k)) {
-            const int i = list_->selected();
-            if (i < 0) return;
-            if (i < static_cast<int>(groups_.size())) app_.push(make_group(app_, groups_[static_cast<std::size_t>(i)]));
-            else app_.push(make_entry(app_, entries_[static_cast<std::size_t>(i) - groups_.size()]));
-        } else if (is_back(k)) {
-            if (group_->parent) app_.pop();
-            else app_.lock_now("Locked");
-        } else if (is_char(k, 's') || (k.key == Key::Char && (k.ch == '/' || k.ch == ' '))) {
-            app_.push(make_search(app_));
+        list_->set_rows(rows, selected);
+        if (note_) {
+            lv_obj_delete(note_);
+            note_ = nullptr;
+        }
+        if (rows.empty()) {
+            note_ = lv_obj_create(frame_.body);
+            lv_obj_remove_style_all(note_);
+            lv_obj_set_size(note_, 320, ui::kBodyH);
+            empty_note(note_, in_bin_ ? "The recycle bin is empty." : "This group is empty.\nPress N to add an entry, G for a group.");
         }
     }
 
-private:
-    const kdbx::Group* group_;
+    std::string uuid_;
+    bool is_root_;
+    bool in_bin_ = false;
     std::unique_ptr<ui::ListView> list_;
-    std::vector<const kdbx::Group*> groups_;
-    std::vector<const kdbx::Entry*> entries_;
+    std::vector<std::string> groups_;
+    std::vector<std::string> entries_;
+    lv_obj_t* note_ = nullptr;
 };
 
 // ---------------------------------------------------------------------------------------
@@ -470,6 +575,12 @@ public:
     ~SearchScreen() override { kdbx::wipe_string(query_); }
     bool takes_text() const override { return true; }
     bool shows_secrets() const override { return true; }
+    bool refresh() override {
+        const int sel = list_->selected();
+        update();
+        list_->select(sel);
+        return true;
+    }
 
     void on_key(const KeyEvent& k) override {
         if (k.key == Key::Char) {
@@ -537,14 +648,14 @@ struct Field {
 class FieldScreen : public Screen {
 public:
     FieldScreen(App& app, const kdbx::Entry* entry, Field field)
-        : Screen(app), entry_(entry), field_(std::move(field)) {
+        : Screen(app), uuid_(entry->uuid), field_(std::move(field)) {
         const ui::Fonts& f = ui::fonts();
         std::string hints = "\xE2\x86\x91\xE2\x86\x93 scroll   Esc back";
         if (field_.kind == Field::Kind::Secret)
             hints = std::to_string(field_.value.size()) + " characters   " + hints;
         frame_ = ui::make_frame(entry->title + " \xC2\xB7 " + field_.label, hints);
         if (field_.kind == Field::Kind::Totp) {
-            kdbx::totp::from_entry(*entry_, totp_);
+            kdbx::totp::from_entry(*entry, totp_);
             code_ = ui::make_label(frame_.body, f.huge, color::text());
             lv_obj_align(code_, LV_ALIGN_CENTER, 0, -18);
             bar_ = lv_bar_create(frame_.body);
@@ -596,6 +707,10 @@ public:
         kdbx::wipe_vector(totp_.secret);
     }
     bool shows_secrets() const override { return true; }
+    bool refresh() override {
+        const kdbx::Database* db = app_.vault().db();
+        return db && db->find_entry(uuid_);  // the shown value may be old; close only if the entry is gone
+    }
 
     void on_key(const KeyEvent& k) override {
         if (is_back(k)) {
@@ -630,7 +745,7 @@ private:
         lv_label_set_text_fmt(secs_, "%us left", left);
     }
 
-    const kdbx::Entry* entry_;
+    std::string uuid_;
     Field field_;
     kdbx::totp::Settings totp_;
     lv_obj_t* scroll_ = nullptr;
@@ -641,10 +756,35 @@ private:
 
 class EntryScreen : public Screen {
 public:
-    EntryScreen(App& app, const kdbx::Entry* e) : Screen(app), entry_(e) {
-        frame_ = ui::make_frame(e->title.empty() ? "(no title)" : e->title,
-                                "Enter show   Space reveal   P password   T code   Esc back");
-        const kdbx::Database* db = app.vault().db();
+    EntryScreen(App& app, const kdbx::Entry* e) : Screen(app), uuid_(e->uuid) {
+        frame_ = ui::make_frame("", "Enter show  Space reveal  E edit  M move  D del");
+        list_ = std::make_unique<ui::ListView>(frame_.body, ui::kBodyH);
+        load(e);
+        build();
+    }
+
+    bool refresh() override {
+        const kdbx::Database* db = app_.vault().db();
+        const kdbx::Entry* e = db ? db->find_entry(uuid_) : nullptr;
+        if (!e) return false;
+        const int sel = list_->selected();
+        load(e);
+        build();
+        list_->select(sel);
+        return true;
+    }
+
+private:
+    void load(const kdbx::Entry* e) {
+        for (auto& f : fields_) kdbx::wipe_string(f.value);
+        fields_.clear();
+        kdbx::wipe_vector(totp_.secret);
+        totp_ = {};
+        totp_row_ = -1;
+        lv_label_set_text(frame_.title, (e->title.empty() ? "(no title)" : e->title).c_str());
+        expired_ = e->expired(std::time(nullptr));
+        in_bin_ = kdbx::in_recycle_bin(e->parent);
+        const kdbx::Database* db = app_.vault().db();
         auto res = [&](const std::string& v) { return db ? db->resolve(v) : v; };
         add(Field::Kind::Text, "User", res(e->username));
         add(Field::Kind::Secret, "Password", res(e->password));
@@ -668,11 +808,9 @@ public:
         }
         if (e->expires) add(Field::Kind::Text, "Expires", format_date(e->expiry));
         add(Field::Kind::Text, "Modified", format_date(e->modified));
-
-        list_ = std::make_unique<ui::ListView>(frame_.body, ui::kBodyH);
-        build();
     }
 
+public:
     ~EntryScreen() override {
         for (auto& f : fields_) kdbx::wipe_string(f.value);
         kdbx::wipe_vector(totp_.secret);
@@ -697,6 +835,24 @@ public:
             open(0);
         } else if (is_char(k, 't') && totp_row_ >= 0) {
             open(totp_row_);
+        } else if (is_char(k, 'e')) {
+            const kdbx::Database* db = app_.vault().db();
+            const kdbx::Entry* e = db ? db->find_entry(uuid_) : nullptr;
+            if (e && e->parent) app_.push(make_entry_editor(app_, e->parent->uuid, uuid_));
+        } else if (is_char(k, 'm')) {
+            const std::string id = uuid_;
+            app_.push(make_group_picker(app_, "Move to group", [this, id](const std::string& group) {
+                app_.edit([&](kdbx::Database& d) { return kdbx::move_entry(d, id, group); }, "Moved");
+            }));
+        } else if (is_char(k, 'd') || k.key == Key::Delete) {
+            const std::string id = uuid_;
+            const std::string title = lv_label_get_text(frame_.title);
+            app_.push(make_confirm(app_, in_bin_ ? "Delete for good" : "Delete",
+                                   in_bin_ ? "Delete " + title + " for good? This cannot be undone."
+                                           : "Move " + title + " to the recycle bin?",
+                                   in_bin_ ? "Delete" : "Move to bin", [this, id] {
+                                       app_.edit([&](kdbx::Database& d) { return kdbx::delete_entry(d, id); }, "Deleted");
+                                   }));
         }
     }
 
@@ -712,7 +868,6 @@ private:
 
     void build() {
         std::vector<ui::Row> rows;
-        const std::time_t now = std::time(nullptr);
         for (const auto& f : fields_) {
             ui::Row r;
             r.label_icon = true;
@@ -727,7 +882,7 @@ private:
                 r.text_font = ui::fonts().mono;
             } else {
                 r.text = first_line(f.value);
-                if (f.label == "Expires" && entry_->expired(now)) {
+                if (f.label == "Expires" && expired_) {
                     r.text += "  (expired)";
                     r.text_color = color::danger();
                 }
@@ -753,10 +908,14 @@ private:
 
     void open(int index) {
         if (index < 0 || index >= static_cast<int>(fields_.size())) return;
-        app_.push(std::make_unique<FieldScreen>(app_, entry_, fields_[static_cast<std::size_t>(index)]));
+        const kdbx::Database* db = app_.vault().db();
+        const kdbx::Entry* e = db ? db->find_entry(uuid_) : nullptr;
+        if (e) app_.push(std::make_unique<FieldScreen>(app_, e, fields_[static_cast<std::size_t>(index)]));
     }
 
-    const kdbx::Entry* entry_;
+    std::string uuid_;
+    bool expired_ = false;
+    bool in_bin_ = false;
     std::vector<Field> fields_;
     kdbx::totp::Settings totp_;
     int totp_row_ = -1;

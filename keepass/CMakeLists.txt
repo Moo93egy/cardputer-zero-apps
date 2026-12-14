@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: MIT
-# KeeZero: read-only KeePass viewer for the M5Stack Cardputer Zero.
+# KeeZero: KeePass password manager for the M5Stack Cardputer Zero.
 # Based on the CardputerZero/Template build (MIT, M5Stack Technology CO LTD).
 cmake_minimum_required(VERSION 3.25)
 
-project(keezero VERSION 0.1.0 LANGUAGES C CXX)
+project(keezero VERSION 0.2.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -65,8 +65,10 @@ else()
     cm0_lib(PNG png16 "${SR}/usr/include/libpng16")
     cm0_lib(Z z "${SR}/usr/include")
     cm0_lib(Crypto crypto "${SR}/usr/include;${SR}/usr/include/${CM0_MULTIARCH}")
+    cm0_lib(SSL ssl "${SR}/usr/include;${SR}/usr/include/${CM0_MULTIARCH}")
     add_library(ZLIB::ZLIB ALIAS CM0::Z)
     add_library(OpenSSL::Crypto ALIAS CM0::Crypto)
+    add_library(OpenSSL::SSL ALIAS CM0::SSL)
     target_link_libraries(lvgl PUBLIC CM0::Freetype CM0::PNG CM0::Z)
     target_compile_definitions(lvgl PUBLIC USE_DESKTOP=0)
     if(CMAKE_C_COMPILER_ID STREQUAL "GNU" AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 15.0)
@@ -74,6 +76,8 @@ else()
     endif()
     set(PLATFORM_LIBS)
 endif()
+
+find_package(Threads REQUIRED)
 
 # ---- database reader ------------------------------------------------------------------------
 include(cmake/kdbx.cmake)
@@ -85,7 +89,12 @@ add_executable(keezero
     src/app/config.cpp
     src/app/files.cpp
     src/app/screens.cpp
+    src/app/screens_edit.cpp
+    src/app/storage.cpp
     src/app/vault.cpp
+    src/app/web.cpp
+    src/app/web_api.cpp
+    src/app/web_assets.cpp
     src/platform/keys.cpp
     src/platform/platform.cpp
     src/platform/platform_desktop.cpp
@@ -95,7 +104,7 @@ add_executable(keezero
 )
 target_include_directories(keezero PRIVATE src/app src/platform src/ui ${LVGL_INCLUDE_PARENT} ${lvgl_SOURCE_DIR})
 target_compile_definitions(keezero PRIVATE APP_SOURCE_ASSETS_ROOT="$<$<BOOL:${USE_DESKTOP}>:${CMAKE_CURRENT_SOURCE_DIR}/assets>")
-target_link_libraries(keezero PRIVATE lvgl kdbx ${PLATFORM_LIBS})
+target_link_libraries(keezero PRIVATE lvgl kdbx OpenSSL::SSL OpenSSL::Crypto Threads::Threads ${PLATFORM_LIBS})
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(keezero PRIVATE -Wall -Wextra)
 endif()

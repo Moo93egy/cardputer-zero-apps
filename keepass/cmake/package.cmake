@@ -5,7 +5,7 @@ include(GNUInstallDirs)
 set(APP_DISPLAY_NAME "KeeZero" CACHE STRING "Name shown in the launcher and used in the package file name")
 set(APP_DEBIAN_REVISION "rev1" CACHE STRING "Debian package revision suffix")
 set(APP_MAINTAINER "Osama (Moo93egy) <Moo93egy@users.noreply.github.com>" CACHE STRING "Debian maintainer")
-set(APP_PACKAGE_DESCRIPTION "Read-only KeePass (KDBX) password viewer with TOTP codes" CACHE STRING "Package summary")
+set(APP_PACKAGE_DESCRIPTION "KeePass (KDBX) password manager with TOTP codes and a web console" CACHE STRING "Package summary")
 
 set(GEN "${CMAKE_CURRENT_BINARY_DIR}/generated")
 configure_file("${CMAKE_CURRENT_LIST_DIR}/templates/app.desktop.in" "${GEN}/keezero.desktop" @ONLY)

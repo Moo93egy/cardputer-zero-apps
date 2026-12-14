@@ -2,20 +2,21 @@
   "app_name": "KeeZero",
   "package_name": "keezero",
   "bin_name": "keezero",
-  "version": "0.1.0",
-  "description": "Read-only KeePass (KDBX) password viewer with TOTP codes",
+  "version": "0.2.0",
+  "description": "KeePass (KDBX) password manager with TOTP codes and a web console",
   "store": {
-    "summary": "Read-only KeePass vault viewer with 2FA (TOTP) codes",
-    "description": "KeeZero opens your KeePass database (.kdbx) on the Cardputer Zero so you can look up user names, passwords and two-factor codes without your phone or PC.\n\nSupports KDBX 3.1 and KDBX 4 files from KeePass, KeePassXC, KeePassDX and Strongbox: AES-256 and ChaCha20 encryption, Argon2d, Argon2id and AES-KDF key derivation, passwords, key files (.key/.keyx) or both. Shows live TOTP codes (otpauth URIs, KeePassXC and KeePass 2 formats, Steam), resolves field references, and searches titles, user names, URLs, notes and tags.\n\nThe database is opened read-only and never modified. Nothing is sent over the network. The vault locks itself after 2 minutes idle (or press L), and secrets are wiped from memory on lock.\n\nCopy your .kdbx to ~/keepass, a USB stick or the SD card's boot partition (or sync it with Syncthing), then pick it from the list.",
+    "summary": "KeePass password manager: edit entries, 2FA codes, web console, USB copy",
+    "description": "KeeZero is a KeePass password manager for the Cardputer Zero. It opens and edits your KeePass database (.kdbx), so the same vault works on the device, your phone and your PC.\n\nOn the device: add, edit, move and delete entries and groups, generate strong passwords, add 2FA keys and see live TOTP codes, search everything, empty the recycle bin, change the master password, or create a new database.\n\nWeb console (off until you turn it on): open the vault in a browser on your phone or PC on the same Wi-Fi, over HTTPS with a one-time access code shown on the device screen. Browse, copy, add and edit entries with a full keyboard and download the .kdbx file. It stops when the vault locks, after 10 minutes without use, or after 5 wrong codes.\n\nCopy to phone or PC: copy the vault to a USB stick or SD card from the menu, download it from the web console, or keep it in sync with Syncthing. Open it with KeePassXC, KeePassDX or Strongbox.\n\nSafe saving: every change is saved at once, checked by decrypting it again before the old file is replaced, and the previous file is kept as a backup (last 10). If the file was changed elsewhere meanwhile (Syncthing, a PC), KeeZero writes a separate conflict copy instead of overwriting it.\n\nSupports KDBX 3.1 and KDBX 4 from KeePass, KeePassXC, KeePassDX and Strongbox: AES-256 and ChaCha20, Argon2d, Argon2id and AES-KDF, passwords, key files (.key/.keyx) or both. New databases use KDBX 4 with Argon2id. The vault locks itself after 2 minutes idle (or press L), and secrets are wiped from memory on lock.",
     "categories": [
       "Security"
     ],
     "screenshots": [
-      "screenshots/unlock.png",
       "screenshots/groups.png",
       "screenshots/entry.png",
-      "screenshots/totp.png",
-      "screenshots/search.png"
+      "screenshots/editor.png",
+      "screenshots/generator.png",
+      "screenshots/web.png",
+      "screenshots/unlock.png"
     ],
     "icon": "assets/images/keezero_256.png",
     "license": "MIT",
@@ -29,7 +30,7 @@
       "camera": false,
       "microphone": false,
       "imu": false,
-      "network": false,
+      "network": true,
       "additional_hardware": false,
       "background_service": false,
       "external_display": false
@@ -37,11 +38,11 @@
     "locales": {
       "zh-CN": {
         "title": "KeeZero",
-        "summary": "只读 KeePass 密码库查看器，支持两步验证 (TOTP) 动态码"
+        "summary": "KeePass 密码管理器：编辑条目、两步验证码、网页控制台、复制到 U 盘"
       },
       "ar": {
         "title": "KeeZero",
-        "summary": "عارض خزنة KeePass للقراءة فقط مع رموز التحقق بخطوتين (TOTP)"
+        "summary": "مدير كلمات مرور KeePass: تعديل الإدخالات ورموز التحقق وواجهة ويب ونسخ إلى USB"
       }
     }
   }

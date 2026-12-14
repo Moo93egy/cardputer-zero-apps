@@ -5,6 +5,7 @@
 #include <openssl/crypto.h>
 #include <openssl/evp.h>
 #include <openssl/hmac.h>
+#include <openssl/rand.h>
 
 #include <cstring>
 #include <thread>
@@ -283,6 +284,37 @@ bool aes256_cbc_decrypt(const uint8_t key[32], const uint8_t iv[16], const uint8
     return true;
 }
 
+bool aes256_cbc_encrypt(const uint8_t key[32], const uint8_t iv[16], const uint8_t* in, std::size_t size,
+                        SecureBytes& out) {
+    CipherCtx c;
+    if (!c.ctx || EVP_EncryptInit_ex(c.ctx, EVP_aes_256_cbc(), nullptr, key, iv) != 1) return false;
+    out.assign(size + 32, 0);
+    std::size_t written = 0;
+    std::size_t consumed = 0;
+    while (consumed < size) {
+        const int chunk = static_cast<int>(size - consumed > (1u << 20) ? (1u << 20) : size - consumed);
+        int outl = 0;
+        if (EVP_EncryptUpdate(c.ctx, out.data() + written, &outl, in + consumed, chunk) != 1) return false;
+        written += static_cast<std::size_t>(outl);
+        consumed += static_cast<std::size_t>(chunk);
+    }
+    int finl = 0;
+    if (EVP_EncryptFinal_ex(c.ctx, out.data() + written, &finl) != 1) return false;
+    written += static_cast<std::size_t>(finl);
+    out.resize(written);
+    return true;
+}
+
+bool random_bytes(uint8_t* out, std::size_t size) {
+    while (size > 0) {
+        const int chunk = static_cast<int>(size > (1u << 20) ? (1u << 20) : size);
+        if (RAND_bytes(out, chunk) != 1) return false;
+        out += chunk;
+        size -= static_cast<std::size_t>(chunk);
+    }
+    return true;
+}
+
 std::unique_ptr<KeyStream> make_chacha20(const uint8_t key[32], const uint8_t nonce[12]) {
     return std::make_unique<EvpStream>(key, nonce);
 }
@@ -315,6 +347,61 @@ bool base64_decode(std::string_view in, SecureBytes& out) {
     }
     acc = 0;
     return true;
+}
+
+std::string base64_encode(const uint8_t* data, std::size_t size) {
+    static const char* t = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::string out;
+    out.reserve((size + 2) / 3 * 4);
+    std::size_t i = 0;
+    for (; i + 2 < size; i += 3) {
+        const uint32_t v = uint32_t(data[i]) << 16 | uint32_t(data[i + 1]) << 8 | data[i + 2];
+        out += t[v >> 18];
+        out += t[(v >> 12) & 63];
+        out += t[(v >> 6) & 63];
+        out += t[v & 63];
+    }
+    if (i + 1 == size) {
+        const uint32_t v = uint32_t(data[i]) << 16;
+        out += t[v >> 18];
+        out += t[(v >> 12) & 63];
+        out += "==";
+    } else if (i + 2 == size) {
+        const uint32_t v = uint32_t(data[i]) << 16 | uint32_t(data[i + 1]) << 8;
+        out += t[v >> 18];
+        out += t[(v >> 12) & 63];
+        out += t[(v >> 6) & 63];
+        out += '=';
+    }
+    return out;
+}
+
+std::string hex_encode(const uint8_t* data, std::size_t size) {
+    static const char* hex = "0123456789abcdef";
+    std::string s;
+    s.reserve(size * 2);
+    for (std::size_t i = 0; i < size; ++i) {
+        s.push_back(hex[data[i] >> 4]);
+        s.push_back(hex[data[i] & 15]);
+    }
+    return s;
+}
+
+std::string base32_encode(const uint8_t* data, std::size_t size) {
+    static const char* t = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+    std::string out;
+    uint32_t acc = 0;
+    int bits = 0;
+    for (std::size_t i = 0; i < size; ++i) {
+        acc = (acc << 8) | data[i];
+        bits += 8;
+        while (bits >= 5) {
+            bits -= 5;
+            out.push_back(t[(acc >> bits) & 31]);
+        }
+    }
+    if (bits > 0) out.push_back(t[(acc << (5 - bits)) & 31]);
+    return out;
 }
 
 bool hex_decode(std::string_view in, SecureBytes& out) {

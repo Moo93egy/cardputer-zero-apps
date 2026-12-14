@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: MIT
-// KDBX 3.1 / 4.x reader. Format reference: KeePass 2 source (KdbxFile*.cs) and
-// KeePassXC (Kdbx3Reader, Kdbx4Reader, KeePass2.h). The file is never written.
+// KDBX 3.1 / 4.x reader and writer. Format reference: KeePass 2 source (KdbxFile*.cs) and
+// KeePassXC (Kdbx3Reader/Writer, Kdbx4Reader/Writer, KeePass2.h).
 #include "kdbx.h"
 
 #include "crypto.h"
+#include "state.h"
 
 #include <pugixml.hpp>
 #include <zlib.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cctype>
 #include <cstdlib>
 #include <cstring>
@@ -22,6 +24,30 @@
 #endif
 
 namespace kdbx {
+
+namespace {
+void* pugi_alloc(std::size_t size) { return std::malloc(size); }
+void pugi_free(void* p) {
+    if (!p) return;
+#if defined(__GLIBC__)
+    secure_wipe(p, malloc_usable_size(p));
+#elif defined(__APPLE__)
+    secure_wipe(p, malloc_size(p));
+#endif
+    std::free(p);
+}
+}  // namespace
+
+void install_wiping_xml_allocator() {
+    static std::once_flag once;
+    std::call_once(once, [] { pugi::set_memory_management_functions(pugi_alloc, pugi_free); });
+}
+
+SaveState::~SaveState() {
+    wipe_vector(transformed_key);
+    for (auto& b : binaries) wipe_vector(b.data);
+}
+
 namespace {
 
 using crypto::Hash256;
@@ -73,6 +99,9 @@ struct Header {
     uint32_t inner_stream_id = 0;
     // KDBX 4
     std::map<std::string, Variant> kdf_params;
+    Bytes kdf_raw;     // field 11 as stored
+    Bytes custom_raw;  // field 12 (public custom data)
+    Bytes cipher_uuid;
     std::size_t end = 0;  // offset of the first byte after the header
     ~Header() { wipe_vector(protected_stream_key); }
 };
@@ -211,6 +240,7 @@ Result parse_header(const Bytes& file, Header& h) {
             case 2:
                 if (size != 16) return fail(Status::Corrupt, "bad cipher id");
                 h.cipher = cipher_of(d);
+                h.cipher_uuid.assign(d, d + 16);
                 break;
             case 3:
                 if (size != 4) return fail(Status::Corrupt, "bad compression flag");
@@ -232,8 +262,10 @@ Result parse_header(const Bytes& file, Header& h) {
             case 11:
                 if (!parse_variant_dictionary(d, size, h.kdf_params))
                     return fail(Status::Corrupt, "bad key derivation parameters");
+                h.kdf_raw.assign(d, d + size);
                 break;
-            default: break;  // comment, public custom data: ignored
+            case 12: h.custom_raw.assign(d, d + size); break;
+            default: break;  // comment: ignored
         }
     }
 done:
@@ -370,22 +402,6 @@ std::unique_ptr<crypto::KeyStream> inner_stream(uint32_t id, const SecureBytes& 
 
 // ---- XML -------------------------------------------------------------------------------
 
-void* pugi_alloc(std::size_t size) { return std::malloc(size); }
-void pugi_free(void* p) {
-    if (!p) return;
-#if defined(__GLIBC__)
-    secure_wipe(p, malloc_usable_size(p));
-#elif defined(__APPLE__)
-    secure_wipe(p, malloc_size(p));
-#endif
-    std::free(p);
-}
-
-void install_wiping_xml_allocator() {
-    static std::once_flag once;
-    std::call_once(once, [] { pugi::set_memory_management_functions(pugi_alloc, pugi_free); });
-}
-
 bool is_true(const char* s) { return s && (std::strcmp(s, "True") == 0 || std::strcmp(s, "true") == 0 || std::strcmp(s, "1") == 0); }
 
 // Decrypts every Protected="True" value in document order, replacing it with its plain text.
@@ -397,7 +413,7 @@ bool unprotect(pugi::xml_node node, crypto::KeyStream* stream) {
             if (!crypto::base64_decode(child.child_value(), raw)) return false;
             if (stream && !raw.empty() && !stream->apply(raw.data(), raw.size())) return false;
             std::string plain(raw.begin(), raw.end());
-            child.text().set(plain.c_str());
+            set_text(child, plain);
             wipe_string(plain);
             child.remove_attribute("Protected");
             child.append_attribute("WasProtected") = "True";
@@ -493,18 +509,18 @@ void read_group(pugi::xml_node node, Group& g, const std::string& recycle_uuid) 
     }
 }
 
-Result parse_xml(SecureBytes& xml, crypto::KeyStream* stream, const Hash256* header_hash, Database& db) {
+// Whitespace-only values (a password of " ") must survive a load and save.
+constexpr unsigned kParseFlags = pugi::parse_default | pugi::parse_ws_pcdata_single;
+
+Result load_xml(const SecureBytes& xml, crypto::KeyStream* stream, const Hash256* header_hash, pugi::xml_document& doc) {
     install_wiping_xml_allocator();
-    pugi::xml_document doc;
-    pugi::xml_parse_result pr = doc.load_buffer_inplace(xml.data(), xml.size(), pugi::parse_default, pugi::encoding_utf8);
+    pugi::xml_parse_result pr = doc.load_buffer(xml.data(), xml.size(), kParseFlags, pugi::encoding_utf8);
     if (!pr) return fail(Status::Corrupt, std::string("XML error: ") + pr.description());
     pugi::xml_node file = doc.child("KeePassFile");
     if (!file) return fail(Status::Corrupt, "not a KeePass XML document");
     if (!unprotect(file, stream)) return fail(Status::Corrupt, "bad protected value");
-
-    pugi::xml_node meta = file.child("Meta");
     if (header_hash) {
-        const char* stored = meta.child_value("HeaderHash");
+        const char* stored = file.child("Meta").child_value("HeaderHash");
         if (*stored) {
             SecureBytes raw;
             if (!crypto::base64_decode(stored, raw) || raw.size() != 32 ||
@@ -512,6 +528,12 @@ Result parse_xml(SecureBytes& xml, crypto::KeyStream* stream, const Hash256* hea
                 return fail(Status::Corrupt, "header hash mismatch (file was modified)");
         }
     }
+    return {};
+}
+
+Result build_tree(const pugi::xml_document& doc, Database& db) {
+    pugi::xml_node file = doc.child("KeePassFile");
+    pugi::xml_node meta = file.child("Meta");
     db.name = meta.child_value("DatabaseName");
     db.generator = meta.child_value("Generator");
     std::string recycle;
@@ -525,8 +547,10 @@ Result parse_xml(SecureBytes& xml, crypto::KeyStream* stream, const Hash256* hea
     return {};
 }
 
+void wipe_group(Group& g);
+
 Result read_kdbx4(const Bytes& file, const Header& h, const Hash256& transformed, SecureBytes& xml,
-                  std::unique_ptr<crypto::KeyStream>& stream) {
+                  std::unique_ptr<crypto::KeyStream>& stream, std::vector<SaveState::Binary>& binaries) {
     Reader r(file.data(), file.size(), h.end);
     const uint8_t *stored_hash, *stored_hmac;
     if (!r.bytes(32, stored_hash) || !r.bytes(32, stored_hmac)) return fail(Status::Corrupt, "file is truncated");
@@ -602,7 +626,12 @@ Result read_kdbx4(const Bytes& file, const Header& h, const Hash256& transformed
         if (id == 0) break;
         if (id == 1 && size == 4) stream_id = uint32_t(d[0]) | uint32_t(d[1]) << 8 | uint32_t(d[2]) << 16 | uint32_t(d[3]) << 24;
         if (id == 2) stream_key.assign(d, d + size);
-        // id 3: attachment data, not kept.
+        if (id == 3 && size >= 1) {
+            SaveState::Binary b;
+            b.flags = d[0];
+            b.data.assign(d + 1, d + size);
+            binaries.push_back(std::move(b));
+        }
     }
     Result sr;
     stream = inner_stream(stream_id, stream_key, sr);
@@ -612,7 +641,7 @@ Result read_kdbx4(const Bytes& file, const Header& h, const Hash256& transformed
 }
 
 Result read_kdbx3(const Bytes& file, const Header& h, const Hash256& transformed, SecureBytes& xml,
-                  std::unique_ptr<crypto::KeyStream>& stream) {
+                  std::unique_ptr<crypto::KeyStream>& stream, std::vector<SaveState::Binary>&) {
     Hash256 key = crypto::sha256({{h.master_seed.data(), 32}, {transformed.data(), 32}});
     SecureBytes plain;
     Result res = decrypt_payload(h, key, file.data() + h.end, file.size() - h.end, plain);
@@ -647,6 +676,8 @@ Result read_kdbx3(const Bytes& file, const Header& h, const Hash256& transformed
     return sr;
 }
 
+Result open_transformed(const Bytes& file, const Header& h, const Hash256& transformed, Database& db);
+
 Result open_with(const Bytes& file, const Header& h, const Credentials& c, bool with_password, Database& db) {
     Hash256 composite{}, transformed{};
     Result r = composite_key(c, with_password, composite);
@@ -655,20 +686,37 @@ Result open_with(const Bytes& file, const Header& h, const Credentials& c, bool 
     secure_wipe(composite.data(), composite.size());
     if (!r.ok()) return r;
 
+    r = open_transformed(file, h, transformed, db);
+    secure_wipe(transformed.data(), transformed.size());
+    return r;
+}
+
+Result open_transformed(const Bytes& file, const Header& h, const Hash256& transformed, Database& db) {
+    auto st = std::make_unique<SaveState>();
     SecureBytes xml;
     std::unique_ptr<crypto::KeyStream> stream;
-    r = h.major >= 4 ? read_kdbx4(file, h, transformed, xml, stream) : read_kdbx3(file, h, transformed, xml, stream);
-    secure_wipe(transformed.data(), transformed.size());
+    Result r = h.major >= 4 ? read_kdbx4(file, h, transformed, xml, stream, st->binaries)
+                            : read_kdbx3(file, h, transformed, xml, stream, st->binaries);
     if (!r.ok()) return r;
 
     Hash256 header_hash = crypto::sha256(file.data(), h.end);
-    xml.push_back(0);
-    r = parse_xml(xml, stream.get(), h.major < 4 ? &header_hash : nullptr, db);
+    r = load_xml(xml, stream.get(), h.major < 4 ? &header_hash : nullptr, st->doc);
     wipe_vector(xml);
+    if (r.ok()) r = build_tree(st->doc, db);
     if (!r.ok()) {
         db.wipe();
         return r;
     }
+    st->major = h.major;
+    st->minor = h.minor;
+    std::memcpy(st->cipher_uuid, h.cipher_uuid.data(), 16);
+    st->compression = h.compression;
+    st->kdf_params = h.kdf_raw;
+    st->public_custom_data = h.custom_raw;
+    st->transform_seed = h.transform_seed;
+    st->transform_rounds = h.transform_rounds;
+    st->transformed_key.assign(transformed.begin(), transformed.end());
+    db.state = std::move(st);
     db.version_major = h.major;
     db.version_minor = h.minor;
     db.cipher = cipher_name(h.cipher);
@@ -709,6 +757,377 @@ const Entry* find_in(const Group& g, const std::string& uuid) {
     return nullptr;
 }
 
+
+// ---- writing ---------------------------------------------------------------------------
+
+constexpr std::size_t kBlockSize = 1u << 20;
+
+template <typename V>
+void append_le(V& out, uint64_t v, int bytes) {
+    for (int i = 0; i < bytes; ++i) out.push_back(static_cast<uint8_t>(v >> (8 * i)));
+}
+
+template <typename V>
+void append(V& out, const uint8_t* d, std::size_t n) {
+    out.insert(out.end(), d, d + n);
+}
+
+bool serialize_variant_dictionary(const std::map<std::string, Variant>& vars, Bytes& out) {
+    out.clear();
+    append_le(out, 0x0100, 2);
+    for (const auto& kv : vars) {
+        out.push_back(kv.second.type);
+        append_le(out, kv.first.size(), 4);
+        append(out, reinterpret_cast<const uint8_t*>(kv.first.data()), kv.first.size());
+        append_le(out, kv.second.data.size(), 4);
+        append(out, kv.second.data.data(), kv.second.data.size());
+    }
+    out.push_back(0);
+    return true;
+}
+
+Result gzip(const SecureBytes& in, SecureBytes& out) {
+    z_stream zs{};
+    if (deflateInit2(&zs, 6, Z_DEFLATED, 16 + MAX_WBITS, 8, Z_DEFAULT_STRATEGY) != Z_OK)
+        return fail(Status::Io, "zlib init failed");
+    out.clear();
+    out.reserve(in.size() / 2 + 1024);
+    zs.next_in = const_cast<Bytef*>(in.data());
+    zs.avail_in = static_cast<uInt>(in.size());
+    uint8_t chunk[16384];
+    int rc = Z_OK;
+    while (rc == Z_OK) {
+        zs.next_out = chunk;
+        zs.avail_out = sizeof(chunk);
+        rc = deflate(&zs, Z_FINISH);
+        out.insert(out.end(), chunk, chunk + (sizeof(chunk) - zs.avail_out));
+    }
+    deflateEnd(&zs);
+    secure_wipe(chunk, sizeof(chunk));
+    if (rc != Z_STREAM_END) return fail(Status::Io, "could not compress the database");
+    return {};
+}
+
+Result encrypt_payload(Cipher cipher, const Hash256& key, const Bytes& iv, const SecureBytes& plain, SecureBytes& out) {
+    if (cipher == Cipher::Aes256) {
+        if (!crypto::aes256_cbc_encrypt(key.data(), iv.data(), plain.data(), plain.size(), out))
+            return fail(Status::Io, "AES encryption failed");
+        return {};
+    }
+    out.assign(plain.begin(), plain.end());
+    auto stream = crypto::make_chacha20(key.data(), iv.data());
+    if (!stream->apply(out.data(), out.size())) return fail(Status::Io, "ChaCha20 failed");
+    return {};
+}
+
+// Encrypts every WasProtected="True" value in document order (the reverse of unprotect()).
+bool protect(pugi::xml_node node, crypto::KeyStream* stream) {
+    for (pugi::xml_node child = node.first_child(); child; child = child.next_sibling()) {
+        if (child.type() != pugi::node_element) continue;
+        if (pugi::xml_attribute a = child.attribute("WasProtected")) {
+            const bool was = is_true(a.value());
+            child.remove_attribute(a);
+            if (was) {
+                const char* text = child.child_value();
+                SecureBytes raw(reinterpret_cast<const uint8_t*>(text),
+                                reinterpret_cast<const uint8_t*>(text) + std::strlen(text));
+                if (stream && !raw.empty() && !stream->apply(raw.data(), raw.size())) return false;
+                std::string b64 = crypto::base64_encode(raw.data(), raw.size());
+                set_text(child, b64);
+                child.append_attribute("Protected") = "True";
+            }
+        }
+        if (!protect(child, stream)) return false;
+    }
+    return true;
+}
+
+struct SecureWriter : pugi::xml_writer {
+    SecureBytes& out;
+    explicit SecureWriter(SecureBytes& o) : out(o) {}
+    void write(const void* data, std::size_t size) override {
+        append(out, static_cast<const uint8_t*>(data), size);
+    }
+};
+
+void write_xml(const pugi::xml_document& doc, SecureBytes& out) {
+    static const char decl[] = "<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?>\n";
+    out.clear();
+    append(out, reinterpret_cast<const uint8_t*>(decl), sizeof(decl) - 1);
+    SecureWriter w(out);
+    doc.save(w, "", pugi::format_raw | pugi::format_no_declaration, pugi::encoding_utf8);
+}
+
+// The document as it will be written: protected values encrypted with `stream`, header hash set
+// (KDBX 3) or removed (KDBX 4), generator updated.
+Result render_xml(const SaveState& st, crypto::KeyStream* stream, const Hash256* header_hash, SecureBytes& out) {
+    pugi::xml_document copy;
+    copy.reset(st.doc);
+    pugi::xml_node file = copy.child("KeePassFile");
+    pugi::xml_node meta = file.child("Meta");
+    if (!file || !meta) return fail(Status::Corrupt, "document has no Meta element");
+    if (pugi::xml_node gen = meta.child("Generator")) gen.text().set("KeeZero");
+    if (header_hash) {
+        pugi::xml_node hh = meta.child("HeaderHash");
+        if (!hh) hh = meta.insert_child_after("HeaderHash", meta.child("Generator"));
+        std::string b64 = crypto::base64_encode(header_hash->data(), header_hash->size());
+        hh.text().set(b64.c_str());
+    } else {
+        meta.remove_child("HeaderHash");
+    }
+    if (!protect(file, stream)) return fail(Status::Io, "could not encrypt protected values");
+    write_xml(copy, out);
+    return {};
+}
+
+// The plain document (protected values readable) for comparing before and after a save.
+void canonical_xml(const pugi::xml_document& doc, SecureBytes& out) {
+    pugi::xml_document copy;
+    copy.reset(doc);
+    pugi::xml_node meta = copy.child("KeePassFile").child("Meta");
+    meta.remove_child("HeaderHash");
+    if (pugi::xml_node gen = meta.child("Generator")) gen.text().set("KeeZero");
+    write_xml(copy, out);
+}
+
+void header_field4(Bytes& out, uint8_t id, const uint8_t* d, std::size_t n) {
+    out.push_back(id);
+    append_le(out, n, 4);
+    append(out, d, n);
+}
+void header_field3(Bytes& out, uint8_t id, const uint8_t* d, std::size_t n) {
+    out.push_back(id);
+    append_le(out, n, 2);
+    append(out, d, n);
+}
+
+Result write_kdbx4(const SaveState& st, Bytes& out) {
+    const Cipher cipher = cipher_of(st.cipher_uuid);
+    Bytes seed(32), iv(cipher == Cipher::ChaCha20 ? 12 : 16);
+    SecureBytes stream_key(64);
+    if (!crypto::random_bytes(seed.data(), seed.size()) || !crypto::random_bytes(iv.data(), iv.size()) ||
+        !crypto::random_bytes(stream_key.data(), stream_key.size()))
+        return fail(Status::Io, "random number generator failed");
+    if (st.transformed_key.size() != 32) return fail(Status::Io, "no master key");
+
+    out.clear();
+    append_le(out, kSig1, 4);
+    append_le(out, kSig2Kdbx, 4);
+    append_le(out, (st.major << 16) | st.minor, 4);
+    uint8_t buf[8];
+    header_field4(out, 2, st.cipher_uuid, 16);
+    put_u32(buf, st.compression);
+    header_field4(out, 3, buf, 4);
+    header_field4(out, 4, seed.data(), seed.size());
+    header_field4(out, 7, iv.data(), iv.size());
+    header_field4(out, 11, st.kdf_params.data(), st.kdf_params.size());
+    if (!st.public_custom_data.empty())
+        header_field4(out, 12, st.public_custom_data.data(), st.public_custom_data.size());
+    const uint8_t end[4] = {'\r', '\n', '\r', '\n'};
+    header_field4(out, 0, end, 4);
+    const std::size_t header_end = out.size();
+
+    Hash256 transformed{};
+    std::memcpy(transformed.data(), st.transformed_key.data(), 32);
+    const uint8_t one = 1;
+    crypto::Hash512 hmac_base = crypto::sha512({{seed.data(), 32}, {transformed.data(), 32}, {&one, 1}});
+    auto block_key = [&](uint64_t index) {
+        uint8_t idx[8];
+        put_u64(idx, index);
+        return crypto::sha512({{idx, 8}, {hmac_base.data(), 64}});
+    };
+    Hash256 hh = crypto::sha256(out.data(), header_end);
+    append(out, hh.data(), 32);
+    crypto::Hash512 hk = block_key(UINT64_MAX);
+    Hash256 header_mac = crypto::hmac_sha256(hk.data(), hk.size(), {{out.data(), header_end}});
+    secure_wipe(hk.data(), hk.size());
+    append(out, header_mac.data(), 32);
+
+    // Inner header + XML.
+    SecureBytes plain;
+    auto inner_field = [&](uint8_t id, const uint8_t* d, std::size_t n, const uint8_t* prefix = nullptr) {
+        plain.push_back(id);
+        append_le(plain, n + (prefix ? 1 : 0), 4);
+        if (prefix) plain.push_back(*prefix);
+        append(plain, d, n);
+    };
+    put_u32(buf, 3);  // ChaCha20
+    inner_field(1, buf, 4);
+    inner_field(2, stream_key.data(), stream_key.size());
+    for (const auto& b : st.binaries) inner_field(3, b.data.data(), b.data.size(), &b.flags);
+    inner_field(0, nullptr, 0);
+    Result r;
+    auto stream = inner_stream(3, stream_key, r);
+    if (!r.ok()) return r;
+    SecureBytes xml;
+    r = render_xml(st, stream.get(), nullptr, xml);
+    if (!r.ok()) return r;
+    plain.insert(plain.end(), xml.begin(), xml.end());
+    wipe_vector(xml);
+    if (st.compression == 1) {
+        SecureBytes z;
+        r = gzip(plain, z);
+        if (!r.ok()) return r;
+        plain.swap(z);
+    }
+    Hash256 cipher_key = crypto::sha256({{seed.data(), 32}, {transformed.data(), 32}});
+    SecureBytes encrypted;
+    r = encrypt_payload(cipher, cipher_key, iv, plain, encrypted);
+    secure_wipe(cipher_key.data(), cipher_key.size());
+    secure_wipe(transformed.data(), transformed.size());
+    wipe_vector(plain);
+    if (!r.ok()) {
+        secure_wipe(hmac_base.data(), hmac_base.size());
+        return r;
+    }
+
+    std::size_t pos = 0;
+    for (uint64_t index = 0;; ++index) {
+        const std::size_t n = std::min(kBlockSize, encrypted.size() - pos);
+        uint8_t idx[8], sz[4];
+        put_u64(idx, index);
+        put_u32(sz, static_cast<uint32_t>(n));
+        crypto::Hash512 key = block_key(index);
+        Hash256 m = crypto::hmac_sha256(key.data(), key.size(), {{idx, 8}, {sz, 4}, {encrypted.data() + pos, n}});
+        secure_wipe(key.data(), key.size());
+        append(out, m.data(), 32);
+        append(out, sz, 4);
+        append(out, encrypted.data() + pos, n);
+        pos += n;
+        if (n == 0) break;
+    }
+    secure_wipe(hmac_base.data(), hmac_base.size());
+    return {};
+}
+
+Result write_kdbx3(const SaveState& st, Bytes& out) {
+    const Cipher cipher = cipher_of(st.cipher_uuid);
+    Bytes seed(32), iv(cipher == Cipher::ChaCha20 ? 12 : 16), start(32);
+    SecureBytes stream_key(32);
+    if (!crypto::random_bytes(seed.data(), seed.size()) || !crypto::random_bytes(iv.data(), iv.size()) ||
+        !crypto::random_bytes(start.data(), start.size()) ||
+        !crypto::random_bytes(stream_key.data(), stream_key.size()))
+        return fail(Status::Io, "random number generator failed");
+    if (st.transformed_key.size() != 32 || st.transform_seed.size() != 32) return fail(Status::Io, "no master key");
+
+    out.clear();
+    append_le(out, kSig1, 4);
+    append_le(out, kSig2Kdbx, 4);
+    append_le(out, (st.major << 16) | st.minor, 4);
+    uint8_t buf[8];
+    header_field3(out, 2, st.cipher_uuid, 16);
+    put_u32(buf, st.compression);
+    header_field3(out, 3, buf, 4);
+    header_field3(out, 4, seed.data(), seed.size());
+    header_field3(out, 5, st.transform_seed.data(), 32);
+    put_u64(buf, st.transform_rounds);
+    header_field3(out, 6, buf, 8);
+    header_field3(out, 7, iv.data(), iv.size());
+    header_field3(out, 8, stream_key.data(), stream_key.size());
+    header_field3(out, 9, start.data(), start.size());
+    put_u32(buf, 2);  // Salsa20
+    header_field3(out, 10, buf, 4);
+    const uint8_t end[4] = {'\r', '\n', '\r', '\n'};
+    header_field3(out, 0, end, 4);
+    const Hash256 header_hash = crypto::sha256(out.data(), out.size());
+
+    Result r;
+    auto stream = inner_stream(2, stream_key, r);
+    if (!r.ok()) return r;
+    SecureBytes data;
+    r = render_xml(st, stream.get(), &header_hash, data);
+    if (!r.ok()) return r;
+    if (st.compression == 1) {
+        SecureBytes z;
+        r = gzip(data, z);
+        if (!r.ok()) return r;
+        data.swap(z);
+    }
+    SecureBytes plain;
+    append(plain, start.data(), start.size());
+    std::size_t pos = 0;
+    for (uint32_t index = 0;; ++index) {
+        const std::size_t n = std::min(kBlockSize, data.size() - pos);
+        append_le(plain, index, 4);
+        if (n == 0) {
+            const uint8_t zero[32] = {};
+            append(plain, zero, 32);
+        } else {
+            Hash256 h = crypto::sha256(data.data() + pos, n);
+            append(plain, h.data(), 32);
+        }
+        append_le(plain, n, 4);
+        append(plain, data.data() + pos, n);
+        pos += n;
+        if (n == 0) break;
+    }
+    wipe_vector(data);
+    Hash256 key = crypto::sha256({{seed.data(), 32}, {st.transformed_key.data(), 32}});
+    SecureBytes encrypted;
+    r = encrypt_payload(cipher, key, iv, plain, encrypted);
+    secure_wipe(key.data(), key.size());
+    wipe_vector(plain);
+    if (!r.ok()) return r;
+    append(out, encrypted.data(), encrypted.size());
+    return {};
+}
+
+bool same_binaries(const std::vector<SaveState::Binary>& a, const std::vector<SaveState::Binary>& b) {
+    if (a.size() != b.size()) return false;
+    for (std::size_t i = 0; i < a.size(); ++i)
+        if (a[i].flags != b[i].flags || a[i].data != b[i].data) return false;
+    return true;
+}
+
+// Parses a KDBX 4 variant dictionary into the header's map (for derive_key()).
+Result header_for_key(const NewKey& key, Header& h) {
+    h.major = key.major;
+    if (key.major >= 4) {
+        if (!parse_variant_dictionary(key.kdf_params.data(), key.kdf_params.size(), h.kdf_params))
+            return fail(Status::Corrupt, "bad key derivation parameters");
+        if (kdf_of(h) == Kdf::Unknown) return fail(Status::UnsupportedKdf);
+    } else {
+        h.transform_seed = key.transform_seed;
+        h.transform_rounds = key.transform_rounds;
+    }
+    return {};
+}
+
+Variant make_variant(uint8_t type, const uint8_t* d, std::size_t n) {
+    Variant v;
+    v.type = type;
+    v.data.assign(d, d + n);
+    return v;
+}
+Variant u64_variant(uint64_t v) {
+    uint8_t b[8];
+    put_u64(b, v);
+    return make_variant(0x05, b, 8);
+}
+Variant u32_variant(uint32_t v) {
+    uint8_t b[4];
+    put_u32(b, v);
+    return make_variant(0x04, b, 4);
+}
+
+const char* kNewDatabaseXml =
+    "<KeePassFile><Meta><Generator>KeeZero</Generator><DatabaseName/><DatabaseNameChanged/>"
+    "<DatabaseDescription/><DatabaseDescriptionChanged/><DefaultUserName/><DefaultUserNameChanged/>"
+    "<MaintenanceHistoryDays>365</MaintenanceHistoryDays><Color/><MasterKeyChanged/>"
+    "<MasterKeyChangeRec>-1</MasterKeyChangeRec><MasterKeyChangeForce>-1</MasterKeyChangeForce>"
+    "<MemoryProtection><ProtectTitle>False</ProtectTitle><ProtectUserName>False</ProtectUserName>"
+    "<ProtectPassword>True</ProtectPassword><ProtectURL>False</ProtectURL><ProtectNotes>False</ProtectNotes>"
+    "</MemoryProtection><CustomIcons/><RecycleBinEnabled>True</RecycleBinEnabled>"
+    "<RecycleBinUUID>AAAAAAAAAAAAAAAAAAAAAA==</RecycleBinUUID><RecycleBinChanged/>"
+    "<EntryTemplatesGroup>AAAAAAAAAAAAAAAAAAAAAA==</EntryTemplatesGroup><EntryTemplatesGroupChanged/>"
+    "<LastSelectedGroup>AAAAAAAAAAAAAAAAAAAAAA==</LastSelectedGroup>"
+    "<LastTopVisibleGroup>AAAAAAAAAAAAAAAAAAAAAA==</LastTopVisibleGroup>"
+    "<HistoryMaxItems>10</HistoryMaxItems><HistoryMaxSize>6291456</HistoryMaxSize><SettingsChanged/>"
+    "<CustomData/></Meta><Root><Group><UUID/><Name/><Notes/><IconID>48</IconID><Times/>"
+    "<IsExpanded>True</IsExpanded><DefaultAutoTypeSequence/><EnableAutoType>null</EnableAutoType>"
+    "<EnableSearching>null</EnableSearching><LastTopVisibleEntry>AAAAAAAAAAAAAAAAAAAAAA==</LastTopVisibleEntry>"
+    "</Group><DeletedObjects/></Root></KeePassFile>";
+
 }  // namespace
 
 const Field* Entry::find(const std::string& key) const {
@@ -717,10 +1136,24 @@ const Field* Entry::find(const std::string& key) const {
     return nullptr;
 }
 
+Database::Database() = default;
+Database::~Database() { wipe(); }
+
 void Database::wipe() {
     if (root) wipe_group(*root);
     root.reset();
     wipe_string(name);
+    state.reset();
+}
+
+std::string uuid_hex_of(const char* b64) { return uuid_hex(b64); }
+
+Result rebuild_tree(Database& db) {
+    if (!db.state) return fail(Status::Corrupt, "database is not open");
+    if (db.root) wipe_group(*db.root);
+    db.root.reset();
+    wipe_string(db.name);
+    return build_tree(db.state->doc, db);
 }
 
 std::size_t Database::entry_count() const { return root ? count_entries(*root) : 0; }
@@ -870,6 +1303,210 @@ const char* describe(Status s) {
         case Status::KdfFailed: return "key derivation failed";
     }
     return "error";
+}
+
+}  // namespace kdbx
+
+namespace kdbx {
+
+std::string time_text(uint32_t major, std::time_t t) {
+    if (major >= 4) {
+        const int64_t secs = static_cast<int64_t>(t) + 62135596800LL;
+        uint8_t b[8];
+        put_u64(b, static_cast<uint64_t>(secs));
+        return crypto::base64_encode(b, 8);
+    }
+    std::tm tm{};
+    gmtime_r(&t, &tm);
+    char buf[32];
+    std::strftime(buf, sizeof(buf), "%Y-%m-%dT%H:%M:%SZ", &tm);
+    return buf;
+}
+
+std::string uuid_b64(const std::string& hex) {
+    SecureBytes raw;
+    if (!crypto::hex_decode(hex, raw) || raw.size() != 16) return {};
+    return crypto::base64_encode(raw.data(), raw.size());
+}
+
+std::string new_uuid_b64() {
+    uint8_t raw[16];
+    crypto::random_bytes(raw, 16);
+    raw[6] = static_cast<uint8_t>((raw[6] & 0x0F) | 0x40);  // RFC 4122 version 4, as KeePass does
+    raw[8] = static_cast<uint8_t>((raw[8] & 0x3F) | 0x80);
+    return crypto::base64_encode(raw, 16);
+}
+
+void set_text(pugi::xml_node node, const std::string& text) {
+    for (pugi::xml_node c = node.first_child(); c;) {
+        pugi::xml_node next = c.next_sibling();
+        if (c.type() == pugi::node_pcdata || c.type() == pugi::node_cdata) node.remove_child(c);
+        c = next;
+    }
+    if (!text.empty()) node.append_child(pugi::node_pcdata).set_value(text.c_str());
+}
+
+pugi::xml_node set_child(pugi::xml_node parent, const char* name, const std::string& text) {
+    pugi::xml_node n = parent.child(name);
+    if (!n) n = parent.append_child(name);
+    set_text(n, text);
+    return n;
+}
+
+void set_times(pugi::xml_node times, uint32_t major, std::time_t now) {
+    const std::string t = time_text(major, now);
+    set_child(times, "CreationTime", t);
+    set_child(times, "LastModificationTime", t);
+    set_child(times, "LastAccessTime", t);
+    set_child(times, "ExpiryTime", t);
+    set_child(times, "Expires", "False");
+    set_child(times, "UsageCount", "0");
+    set_child(times, "LocationChanged", t);
+}
+
+Result save(const Database& db, Bytes& out) {
+    if (!db.state) return fail(Status::Io, "the database is not open");
+    const SaveState& st = *db.state;
+    Result r = st.major >= 4 ? write_kdbx4(st, out) : write_kdbx3(st, out);
+    if (!r.ok()) return r;
+
+    // Read the result back with the same key and compare.
+    auto bad = [&](const std::string& why) {
+        wipe_vector(out);
+        return fail(Status::Io, "save check failed (" + why + "); the file was not written");
+    };
+    Header h;
+    r = parse_header(out, h);
+    if (!r.ok()) return bad(r.message);
+    Hash256 t{};
+    std::memcpy(t.data(), st.transformed_key.data(), 32);
+    Database check;
+    r = open_transformed(out, h, t, check);
+    secure_wipe(t.data(), t.size());
+    if (!r.ok()) return bad(r.message);
+    SecureBytes a, b;
+    canonical_xml(st.doc, a);
+    canonical_xml(check.state->doc, b);
+    if (a != b) {
+        return bad("content differs");
+    }
+    if (!same_binaries(st.binaries, check.state->binaries)) return bad("attachments differ");
+    return {};
+}
+
+Result key_template(const Database& db, NewKey& out) {
+    if (!db.state) return fail(Status::Io, "the database is not open");
+    const SaveState& st = *db.state;
+    out = NewKey{};
+    out.major = st.major;
+    if (st.major >= 4) {
+        std::map<std::string, Variant> vars;
+        if (!parse_variant_dictionary(st.kdf_params.data(), st.kdf_params.size(), vars))
+            return fail(Status::Corrupt, "bad key derivation parameters");
+        auto it = vars.find("S");
+        const std::size_t n = it != vars.end() && !it->second.data.empty() ? it->second.data.size() : 32;
+        Bytes salt(n);
+        if (!crypto::random_bytes(salt.data(), n)) return fail(Status::Io, "random number generator failed");
+        vars["S"] = make_variant(0x42, salt.data(), n);
+        serialize_variant_dictionary(vars, out.kdf_params);
+    } else {
+        out.transform_seed.resize(32);
+        if (!crypto::random_bytes(out.transform_seed.data(), 32)) return fail(Status::Io, "random number generator failed");
+        out.transform_rounds = st.transform_rounds;
+    }
+    return {};
+}
+
+Result default_key_template(NewKey& out, uint64_t memory_kib, uint32_t parallelism, uint64_t iterations) {
+    out = NewKey{};
+    out.major = 4;
+    std::map<std::string, Variant> vars;
+    vars["$UUID"] = make_variant(0x42, kKdfArgon2id, 16);
+    Bytes salt(32);
+    if (!crypto::random_bytes(salt.data(), 32)) return fail(Status::Io, "random number generator failed");
+    vars["S"] = make_variant(0x42, salt.data(), 32);
+    vars["P"] = u32_variant(parallelism);
+    vars["M"] = u64_variant(memory_kib * 1024);
+    vars["I"] = u64_variant(iterations);
+    vars["V"] = u32_variant(0x13);
+    serialize_variant_dictionary(vars, out.kdf_params);
+    return {};
+}
+
+Result derive_key(NewKey& key, const Credentials& c) {
+    Header h;
+    Result r = header_for_key(key, h);
+    if (!r.ok()) return r;
+    Hash256 composite{}, transformed{};
+    r = composite_key(c, c.use_password || c.key_file.empty(), composite);
+    if (!r.ok()) return r;
+    r = transform_key(h, composite, transformed);
+    secure_wipe(composite.data(), composite.size());
+    if (!r.ok()) return r;
+    key.transformed.assign(transformed.begin(), transformed.end());
+    secure_wipe(transformed.data(), transformed.size());
+    return {};
+}
+
+Result apply_key(Database& db, NewKey& key) {
+    if (!db.state) return fail(Status::Io, "the database is not open");
+    SaveState& st = *db.state;
+    if (key.transformed.size() != 32) return fail(Status::Io, "the new key has not been derived");
+    if (key.major != st.major) return fail(Status::UnsupportedVersion, "key format does not match the database");
+    if (st.major >= 4) st.kdf_params = key.kdf_params;
+    else st.transform_seed = key.transform_seed;
+    st.transformed_key.assign(key.transformed.begin(), key.transformed.end());
+    wipe_vector(key.transformed);
+    pugi::xml_node meta = st.doc.child("KeePassFile").child("Meta");
+    set_child(meta, "MasterKeyChanged", time_text(st.major, std::time(nullptr)));
+    return {};
+}
+
+Result create(Database& db, const std::string& name, NewKey& key) {
+    if (key.major < 4 || key.transformed.size() != 32) return fail(Status::Io, "the new key has not been derived");
+    install_wiping_xml_allocator();
+    db.wipe();
+    auto st = std::make_unique<SaveState>();
+    if (!st->doc.load_string(kNewDatabaseXml, kParseFlags)) return fail(Status::Corrupt, "template error");
+    const std::time_t now = std::time(nullptr);
+    const std::string t = time_text(4, now);
+    pugi::xml_node meta = st->doc.child("KeePassFile").child("Meta");
+    set_text(meta.child("DatabaseName"), name);
+    for (const char* n : {"DatabaseNameChanged", "DatabaseDescriptionChanged", "DefaultUserNameChanged",
+                          "MasterKeyChanged", "RecycleBinChanged", "EntryTemplatesGroupChanged", "SettingsChanged"})
+        meta.child(n).text().set(t.c_str());
+    pugi::xml_node root = st->doc.child("KeePassFile").child("Root").child("Group");
+    const std::string id = new_uuid_b64();
+    root.child("UUID").text().set(id.c_str());
+    set_text(root.child("Name"), name);
+    set_times(root.child("Times"), 4, now);
+    st->major = 4;
+    st->minor = 0;
+    std::memcpy(st->cipher_uuid, kCipherAes256, 16);
+    st->compression = 1;
+    st->kdf_params = key.kdf_params;
+    st->transformed_key.assign(key.transformed.begin(), key.transformed.end());
+    wipe_vector(key.transformed);
+    db.state = std::move(st);
+    Result r = rebuild_tree(db);
+    if (!r.ok()) return r;
+    db.version_major = 4;
+    db.version_minor = 0;
+    db.cipher = "AES-256";
+    db.kdf = "Argon2id";
+    db.generator = "KeeZero";
+    return {};
+}
+
+uint64_t argon2_iterations_for(uint64_t memory_kib, uint32_t parallelism, unsigned target_ms) {
+    Hash256 pw{}, out{};
+    Bytes salt(32, 7);
+    const auto start = std::chrono::steady_clock::now();
+    const std::string err = crypto::argon2(crypto::Argon2Type::ID, 0x13, pw, salt, parallelism, memory_kib, 1, {}, {}, out);
+    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count();
+    if (!err.empty() || ms <= 0) return 2;
+    const uint64_t it = static_cast<uint64_t>(target_ms) / static_cast<uint64_t>(ms);
+    return std::clamp<uint64_t>(it, 2, 1000);
 }
 
 }  // namespace kdbx

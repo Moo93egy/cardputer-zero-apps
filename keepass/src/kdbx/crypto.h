@@ -57,7 +57,18 @@ std::unique_ptr<KeyStream> make_chacha20(const uint8_t key[32], const uint8_t no
 // Salsa20/20 with an 8-byte nonce.
 std::unique_ptr<KeyStream> make_salsa20(const uint8_t key[32], const uint8_t nonce[8]);
 
+// AES-256-CBC with PKCS#7 padding.
+bool aes256_cbc_encrypt(const uint8_t key[32], const uint8_t iv[16], const uint8_t* in, std::size_t size,
+                        SecureBytes& out);
+
+// Cryptographically secure random bytes (OpenSSL RAND_bytes). Returns false if the RNG fails.
+bool random_bytes(uint8_t* out, std::size_t size);
+
 bool base64_decode(std::string_view in, SecureBytes& out);
+std::string base64_encode(const uint8_t* data, std::size_t size);
+std::string hex_encode(const uint8_t* data, std::size_t size);
+// RFC 4648 base32 without padding (for TOTP secrets).
+std::string base32_encode(const uint8_t* data, std::size_t size);
 bool hex_decode(std::string_view in, SecureBytes& out);
 // RFC 4648 base32 (case-insensitive, padding and spaces ignored).
 bool base32_decode(std::string_view in, SecureBytes& out);
