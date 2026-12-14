@@ -7,7 +7,7 @@ runs). What is left needs Osama's GitHub account and his device.
 | App | Folder | Package | Version | Share code | Store lint |
 |---|---|---|---|---|---|
 | PodShelf | `podshelf/` | podshelf | 0.4.0 | PDSH | passes |
-| KeeZero | `keepass/` | keezero | 0.1.0-rev1 | KEEZ | passes |
+| KeeZero | `keepass/` | keezero | 0.2.0-rev1 | KEEZ | passes |
 | Finch | `jellyfin/` | finch-jellyfin | 0.3.0 | FNCH | passes |
 | LabDash | `homelab-dashboard/` | labdash | 0.2.0 | LDSH | passes |
 | IPTV SmartZeros | `iptv/` | iptv-smartzeros | 0.2.0 | SMZR | passes |
