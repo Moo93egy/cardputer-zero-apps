@@ -1,0 +1,82 @@
+# Screenshot tour with the demo cluster (PROXZERO_DEMO=1). Run with tools/screenshots.sh.
+wait 600
+shot 01-servers
+key enter
+wait 800
+idle
+wait 1500
+idle
+shot 02-summary
+key right
+wait 600
+idle
+shot 03-guests
+key enter
+wait 800
+idle
+wait 1500
+idle
+shot 04-guest
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key enter
+wait 1200
+idle
+key right
+wait 500
+shot 05-graph
+key esc
+wait 300
+key down
+key enter
+wait 1000
+idle
+shot 06-snapshots
+key esc
+wait 300
+key down
+key enter
+wait 1000
+idle
+shot 07-backups
+key esc
+wait 300
+key esc
+wait 300
+key right
+wait 600
+idle
+shot 08-nodes
+key enter
+wait 1000
+idle
+wait 600
+shot 09-node
+key enter
+wait 2500
+type pveversion
+key enter
+wait 500
+type qm list
+key enter
+wait 1000
+shot 10-shell
+key pp
+wait 300
+key esc
+wait 300
+key right
+wait 600
+idle
+shot 11-storage
+key right
+wait 600
+idle
+shot 12-tasks
+quit

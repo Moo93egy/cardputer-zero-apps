@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=ProxZero
+Comment=Manage Proxmox VE servers, VMs and containers
+Exec=/usr/share/APPLaunch/bin/proxzero
+Terminal=false
+Icon=share/images/proxzero.png
+Type=Application
+Categories=System;
