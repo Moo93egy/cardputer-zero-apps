@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=PacketZero
+Comment=Capture and inspect network packets, save .pcap files
+Exec=/usr/share/APPLaunch/bin/packetzero
+Terminal=false
+Icon=share/images/packetzero.png
+Type=Application
+Categories=Network;
