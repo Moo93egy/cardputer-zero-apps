@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=ZeroShark
+Comment=Capture and inspect network packets, save .pcap files
+Exec=/usr/share/APPLaunch/bin/zeroshark
+Terminal=false
+Icon=share/images/zeroshark.png
+Type=Application
+Categories=Network;
