@@ -49,8 +49,10 @@ case "$IMAGE" in
     for k in archive-key-12 archive-key-13 release-13; do
       [ -s "$KEYS/$k.gpg" ] || curl -fsSL "https://ftp-master.debian.org/keys/$k.asc" | gpg --dearmor > "$KEYS/$k.gpg"
     done
+    # The VM has no package lists, so app Depends must be in the image: libpcap0.8t64 and
+    # libcap2-bin are for PacketZero (packet-capture/).
     sudo mmdebstrap --arch=arm64 --variant=minbase --keyring="$KEYS" \
-      --include=systemd-sysv,udev,openssh-server,apt,kmod,iproute2,ca-certificates,evtest,fbset,libfreetype6,libpng16-16t64,libjpeg62-turbo,zlib1g,libstdc++6,libasound2t64,libcurl4t64 \
+      --include=systemd-sysv,udev,openssh-server,apt,kmod,iproute2,ca-certificates,evtest,fbset,libfreetype6,libpng16-16t64,libjpeg62-turbo,zlib1g,libstdc++6,libasound2t64,libcurl4t64,libpcap0.8t64,libcap2-bin \
       trixie "$CACHE/rootfs" "${DEBIAN_MIRROR:-https://deb.debian.org/debian}"
     sudo bash "$HERE/vm/make_standin_image.sh" "$CACHE/rootfs" "$CACHE/image.qcow2" 4096
     sudo rm -rf "$CACHE/rootfs"
