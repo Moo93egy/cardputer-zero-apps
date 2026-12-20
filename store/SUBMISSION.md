@@ -12,7 +12,7 @@ runs). What is left needs Osama's GitHub account and his device.
 | LabDash | `homelab-dashboard/` | labdash | 0.2.0 | LDSH | passes |
 | IPTV SmartZeros | `iptv/` | iptv-smartzeros | 0.2.0 | SMZR | passes |
 | Proxmox app | `proxmox/` | (added when it lands) | | | |
-| PacketZero | `packet-capture/` | packetzero | 0.1.0 | PKTZ | passes |
+| ZeroShark | `zeroshark/` | zeroshark | 0.1.0 | ZSHK | passes |
 
 Titles, package names and share codes were checked against all 364 apps in
 CardputerZero/packages on 2026-12-13: none is taken. Every listing has
