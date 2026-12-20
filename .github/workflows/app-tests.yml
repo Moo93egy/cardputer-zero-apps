@@ -89,7 +89,8 @@ jobs:
 
       - name: Lint + smoke test
         run: |
-          if ! ls ${{ matrix.app }}/dist/*.deb ${{ matrix.app }}/build/*.deb >/dev/null 2>&1; then
+          # ls fails when either glob matches nothing, so test each one.
+          if ! compgen -G "${{ matrix.app }}/dist/*.deb" >/dev/null && ! compgen -G "${{ matrix.app }}/build/*.deb" >/dev/null; then
             echo "::warning::no .deb for ${{ matrix.app }}, skipping"; exit 0
           fi
           test-env/test-app.sh "${{ matrix.app }}"

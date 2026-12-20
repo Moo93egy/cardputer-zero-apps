@@ -1,0 +1,13 @@
+#!/bin/sh
+# Lets PacketZero capture packets without running as root: raw sockets (cap_net_raw) and
+# promiscuous mode (cap_net_admin) on its own binary only.
+set -e
+BIN=/usr/share/APPLaunch/bin/packetzero
+if [ "$1" = "configure" ] && [ -x "$BIN" ]; then
+  if command -v setcap >/dev/null 2>&1; then
+    setcap cap_net_raw,cap_net_admin=eip "$BIN" || echo "packetzero: setcap failed; capture will need root" >&2
+  else
+    echo "packetzero: setcap not found (install libcap2-bin); capture will need root" >&2
+  fi
+fi
+exit 0
