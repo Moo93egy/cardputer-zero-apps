@@ -62,7 +62,7 @@ func Start(id string, handle func(secure.Conn)) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Server{bus: bus, name: name, handle: handle, power: make(chan struct{}, 1)}
+	s := &Server{bus: bus, name: name, handle: handle, power: make(chan struct{}, 1), lastErr: "Bluetooth is starting"}
 	objects := map[dbus.ObjectPath]map[string]props{
 		svcPath: {svcIf: {"UUID": v(ServiceUUID), "Primary": v(true)}},
 		rxPath:  {chrIf: {"UUID": v(rxUUID), "Service": v(svcPath), "Flags": v([]string{"write"})}},
@@ -141,7 +141,7 @@ func (s *Server) loop(sig chan *dbus.Signal) {
 		a, ok := s.adapter()
 		if !ok {
 			registered = false
-			s.setState(false, "no Bluetooth adapter")
+			s.setState(false, "No Bluetooth adapter")
 			return
 		}
 		o := s.bus.Object(bluez, a)
