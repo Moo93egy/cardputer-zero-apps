@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -34,7 +33,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -95,7 +93,7 @@ fun AppsTab() {
         )
     }
     Box(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = pagePadding(170.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = pagePadding(110.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
                 BigTitle(s(R.string.all_apps), if (apps.isEmpty()) null else "${apps.size}") {
                     Pill(s(R.string.makers), icon = R.drawable.ic_trophy) { nav.open(Screen.Makers) }
@@ -123,6 +121,7 @@ fun AppsTab() {
                 item {
                     Panel(Modifier.fillMaxWidth(), pad = 0.dp) {
                         Line(R.drawable.ic_code, c.purple, s(R.string.github), s(R.string.github_sub), first = true) { nav.open(Screen.Repos) }
+                        Line(R.drawable.ic_hammer, c.green, s(R.string.build_app), s(R.string.build_app_sub)) { openWeb(context, "https://cardputer.cc/#/documents") }
                     }
                 }
             }
@@ -155,10 +154,6 @@ fun AppsTab() {
                 items(shown, { it.pkg }) { AppCard(it) }
             }
         }
-        Pill(
-            s(R.string.build_app), Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 16.dp, bottom = 92.dp).shadow(10.dp, CircleShape),
-            R.drawable.ic_hammer, PillStyle.Solid,
-        ) { openWeb(context, "https://cardputer.cc/#/documents") }
     }
 }
 

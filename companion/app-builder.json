@@ -5,7 +5,7 @@
   "bin_name": "zerolink",
   "description": "Links the Cardputer Zero to the ZeroLink Android app: Wi-Fi setup over Bluetooth, app store, file sharing, info screen and photo album.",
   "store": {
-    "summary": "Pair your Android phone: Wi-Fi setup, app installs, files, device info and photos.",
+    "summary": "Pair your Android phone: Wi-Fi setup, app installs, files, info and photos.",
     "locales": {
       "ar": {
         "title": "ZeroLink",

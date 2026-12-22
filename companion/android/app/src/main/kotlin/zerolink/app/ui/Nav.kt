@@ -68,6 +68,7 @@ class Nav : ViewModel() {
     fun run(context: Context, key: String, done: String? = null, block: suspend () -> Unit) {
         if (busy != null) return
         busy = key
+        notice = null
         viewModelScope.launch {
             try {
                 block()

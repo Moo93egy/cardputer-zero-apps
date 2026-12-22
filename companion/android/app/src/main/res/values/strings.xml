@@ -275,4 +275,5 @@
     <string name="model">Model</string>
     <string name="os">System version</string>
     <string name="kernel">Kernel</string>
+    <string name="build_app_sub">How to make one for the store</string>
 </resources>
