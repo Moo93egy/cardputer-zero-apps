@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=CardPing
+Comment=Two-player ping pong over Wi-Fi
+Exec=/usr/share/APPLaunch/bin/cardping
+Terminal=false
+Icon=share/images/cardping.png
+Type=Application
+Categories=Game;
