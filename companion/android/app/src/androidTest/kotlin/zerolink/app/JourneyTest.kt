@@ -63,8 +63,13 @@ class JourneyTest {
         file.outputStream().use { instrumentation.uiAutomation.takeScreenshot().compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    private fun wait(text: String, seconds: Long = 30) =
+    private fun wait(text: String, seconds: Long = 30) = try {
         ui.waitUntil("\"$text\" is shown", seconds * 1000) { ui.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+    } catch (e: Throwable) {
+        shot("failed") // what was there instead
+        android.util.Log.e("JourneyTest", "store: ${context.app.store.apps.value.size} apps", context.app.store.error.value)
+        throw e
+    }
 
     private fun tap(text: String) = ui.onAllNodesWithText(text).onFirst().performClick()
     private fun scrollTo(text: String) = ui.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText(text))

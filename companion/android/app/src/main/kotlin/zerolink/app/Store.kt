@@ -5,6 +5,8 @@ import androidx.core.content.edit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -36,16 +38,25 @@ class Store(private val context: Context, private val scope: CoroutineScope) {
     private var job: Job? = null
 
     fun refresh(force: Boolean = false) {
-        if (job?.isActive == true || (!force && System.currentTimeMillis() - fetched < 15 * 60_000)) return
+        if ((job?.isActive == true && !force) || (!force && System.currentTimeMillis() - fetched < 15 * 60_000)) return
+        val old = job
         job = scope.launch {
+            old?.cancelAndJoin()
             loading.value = true
             try {
                 if (apps.value.isEmpty()) apps.value = cached(context)
-                apps.value = fetch(context)
-                fetched = System.currentTimeMillis()
-                error.value = null
-            } catch (e: IOException) {
-                error.value = e
+                // The phone may just be getting online, so a failure is not the end.
+                for (pause in listOf(3_000L, 8_000L, 20_000L, 0L)) {
+                    try {
+                        apps.value = fetch(context)
+                        fetched = System.currentTimeMillis()
+                        error.value = null
+                        break
+                    } catch (e: IOException) {
+                        error.value = e
+                        if (pause > 0) delay(pause)
+                    }
+                }
             } finally {
                 loading.value = false
             }
