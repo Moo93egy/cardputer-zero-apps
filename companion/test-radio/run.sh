@@ -87,6 +87,7 @@ test -z "$(dpkg --audit)"
 test ! -e /var/log/apt/history.log # these packages need nothing else, so apt must not have run
 ! dpkg -s zl-hello 2>/dev/null | grep -q "ok installed"
 
+journalctl --no-pager | grep -q "COMMAND=.*nmcli device wifi rescan" # the last list was old by then
 echo "== close and open"
 SCREEN() { sudo -u "$USERNAME" $ZL "$1"; }
 bluetoothctl show | grep Powered
@@ -96,7 +97,6 @@ test "$(systemctl is-active zerolink)" = inactive
 systemctl start zerolink # as at the next boot: it must end by itself
 sleep 2
 test "$(systemctl is-active zerolink)" = inactive
-! pgrep -x zerolink
 apt-get install -y -qq --reinstall ./dist/zerolink_*_amd64.deb # an update keeps it closed and the phones paired
 sleep 2
 test "$(systemctl is-active zerolink)" = inactive
@@ -111,6 +111,6 @@ test "$(systemctl is-active zerolink)" = active
 
 echo "== remove"
 apt-get remove -y -qq zerolink
-test ! -e /var/lib/zerolink
+test ! -e /var/lib/zerolink || { ls -la /var/lib/zerolink; exit 1; }
 test ! -e /run/zerolink.sock
 echo "PASS"

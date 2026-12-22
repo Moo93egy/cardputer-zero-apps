@@ -6,6 +6,7 @@ Description=Starts ZeroLink when its app is opened
 ListenStream=/run/zerolink.sock
 SocketUser=1000
 SocketMode=0600
+RemoveOnStop=yes
 
 [Install]
 WantedBy=sockets.target

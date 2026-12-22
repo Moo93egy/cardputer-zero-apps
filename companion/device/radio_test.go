@@ -133,4 +133,12 @@ func TestRadio(t *testing.T) {
 	}
 	p.ok("apps.remove", map[string]any{"pkg": "zl-hello"}) // the password is still remembered
 	finish()
+	found = false
+	for _, n := range p.ok("wifi.scan", nil)["networks"].([]any) {
+		m := n.(map[string]any)
+		found = found || m["ssid"] == "Radio test" && m["active"] == true && m["saved"] == true
+	}
+	if !found {
+		t.Fatal("the network in use is not listed")
+	}
 }
