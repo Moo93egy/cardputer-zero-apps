@@ -53,6 +53,7 @@ echo "== service"
 mkdir -p /etc/systemd/system/zerolink.service.d
 printf '[Service]\nEnvironment=ZEROLINK_INSTALL_LIMIT=20s\n' > /etc/systemd/system/zerolink.service.d/test.conf
 apt-get install -y -qq ./dist/zerolink_*_amd64.deb
+rm -f /var/log/apt/history.log
 ZL=/usr/share/APPLaunch/bin/zerolink
 sleep 2
 systemctl is-active zerolink
@@ -83,5 +84,6 @@ echo "== phone"
 ZEROLINK_RADIO="$LINK" ./dist/radio.test -test.run TestRadio -test.v
 ! dpkg -s zl-hang 2>/dev/null | grep -q "^Status"
 test -z "$(dpkg --audit)"
+test ! -e /var/log/apt/history.log # these packages need nothing else, so apt must not have run
 ! dpkg -s zl-hello 2>/dev/null | grep -q "ok installed"
 echo "PASS"

@@ -130,6 +130,12 @@ class JourneyTest {
             wait("Installed", 60)
             assertEquals(1, context.app.link.installed.value.orEmpty().count { it.pkg == "0freedoom" })
             shot("app-installed")
+
+            // Remove asks first; no is no
+            tap("Remove")
+            wait("Remove Freedoom Zero?")
+            tap("Cancel")
+            assertEquals(0, context.app.link.tasks.value.count { it.kind == "remove" })
             back()
             tap("Me")
             shot("me-connected")

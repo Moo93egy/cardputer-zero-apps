@@ -273,3 +273,24 @@ func TestFragments(t *testing.T) {
 		}
 	}
 }
+
+// An install that is asked for while the same app is being removed must run after it.
+func TestInstallDuringRemoval(t *testing.T) {
+	s, addr := start(t)
+	p := pairPhone(t, s, addr)
+	ask := func(m string) job {
+		t.Helper()
+		b, _ := json.Marshal(p.ok(m, map[string]any{"pkg": "cardterm", "sudo": "zero"})["job"])
+		var j job
+		json.Unmarshal(b, &j)
+		return j
+	}
+	remove := ask("apps.remove")
+	install := ask("apps.install")
+	if install.Kind != "install" || install.ID == remove.ID {
+		t.Fatalf("the phone waits for %+v", install)
+	}
+	if again := ask("apps.install"); again.ID != install.ID {
+		t.Fatal("the same install is queued twice")
+	}
+}

@@ -302,6 +302,19 @@ fun InstallPill(a: StoreApp, modifier: Modifier = Modifier, big: Boolean = false
     }
 }
 
+/** Asks before it removes an app. */
+@Composable
+private fun RemovePill(pkg: String, title: String, modifier: Modifier = Modifier, icon: Int? = null) {
+    val env = LocalEnv.current
+    val tasks by env.link.tasks.collectAsStateWithLifecycle()
+    var ask by remember { mutableStateOf(false) }
+    val free = tasks.none { it.pkg == pkg && !it.done }
+    Pill(s(R.string.remove), modifier, icon, PillStyle.Grey, enabled = free) { ask = true }
+    if (ask) Dialog(s(R.string.remove_title, title), s(R.string.remove), free, { ask = false }, { ask = false; env.link.remove(pkg, title) }) {
+        T(s(R.string.remove_text), size = 14.sp, color = c.dim)
+    }
+}
+
 @Composable
 fun DetailScreen(pkg: String) {
     val env = LocalEnv.current
@@ -341,7 +354,7 @@ fun DetailScreen(pkg: String) {
         val have = installed?.find { it.pkg == pkg }
         if (have?.removable == true) {
             item {
-                Pill(s(R.string.remove), Modifier.fillMaxWidth(), R.drawable.ic_trash_2, PillStyle.Grey) { env.link.remove(pkg, a.title) }
+                RemovePill(pkg, a.title, Modifier.fillMaxWidth(), R.drawable.ic_trash_2)
             }
         }
         if (a.screenshots.isNotEmpty()) {
@@ -456,7 +469,7 @@ fun ShelfScreen(kind: ShelfKind) {
                     others.forEachIndexed { i, o ->
                         Line(
                             R.drawable.ic_package, c.blue, o.title.ifBlank { o.pkg }, "${o.pkg} ${o.version}", first = i == 0,
-                            end = { if (o.removable) Pill(s(R.string.remove), style = PillStyle.Grey) { env.link.remove(o.pkg, o.title.ifBlank { o.pkg }) } },
+                            end = { if (o.removable) RemovePill(o.pkg, o.title.ifBlank { o.pkg }) },
                         )
                     }
                 }

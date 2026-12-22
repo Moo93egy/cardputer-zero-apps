@@ -17,6 +17,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -25,6 +26,9 @@ type Real struct {
 	ID, Name, Version string
 	Port              int
 	sudo              sudoer
+
+	launcherMu sync.Mutex
+	launchers  map[string]string // the launcher file of "package version", empty if it has none
 }
 
 func readFile(p string) string {
@@ -156,26 +160,46 @@ func (r *Real) Apps() ([]App, error) {
 		if len(f) != 3 || f[2] != "installed" {
 			continue
 		}
-		list, err := os.Open("/var/lib/dpkg/info/" + f[0] + ".list")
-		if err != nil {
-			if list, err = os.Open("/var/lib/dpkg/info/" + f[0] + ":arm64.list"); err != nil {
-				continue
-			}
+		p := r.launcher(f[0], f[1])
+		if p == "" {
+			continue
 		}
-		sc := bufio.NewScanner(list)
-		for sc.Scan() {
-			if p := sc.Text(); strings.HasPrefix(p, launcherDir) && strings.HasSuffix(p, ".desktop") {
-				title := field(readFile(p), "Name=")
-				if title == "" {
-					title = f[0]
-				}
-				apps = append(apps, App{Pkg: f[0], Version: f[1], Title: title})
-				break
-			}
+		title := field(readFile(p), "Name=")
+		if title == "" {
+			title = f[0]
 		}
-		list.Close()
+		apps = append(apps, App{Pkg: f[0], Version: f[1], Title: title})
 	}
 	return apps, nil
+}
+
+// launcher finds the launcher file of a package. The answer is remembered, because the file lists of
+// all packages are megabytes that the device would read from its card after every install.
+func (r *Real) launcher(pkg, version string) string {
+	r.launcherMu.Lock()
+	defer r.launcherMu.Unlock()
+	key := pkg + " " + version
+	if p, ok := r.launchers[key]; ok {
+		return p
+	}
+	list, err := os.Open("/var/lib/dpkg/info/" + pkg + ".list")
+	if err != nil {
+		if list, err = os.Open("/var/lib/dpkg/info/" + pkg + ":arm64.list"); err != nil {
+			return ""
+		}
+	}
+	defer list.Close()
+	found := ""
+	for sc := bufio.NewScanner(list); found == "" && sc.Scan(); {
+		if p := sc.Text(); strings.HasPrefix(p, launcherDir) && strings.HasSuffix(p, ".desktop") {
+			found = p
+		}
+	}
+	if r.launchers == nil {
+		r.launchers = map[string]string{}
+	}
+	r.launchers[key] = found
+	return found
 }
 
 func (r *Real) CheckRoot(ctx context.Context, sudo string) error { return r.sudo.check(ctx, sudo) }
@@ -198,6 +222,7 @@ var errHung = errors.New("the installer hung")
 func (r *Real) unit(limit time.Duration, args ...string) ([]byte, error) {
 	cmd := append([]string{"systemd-run", "--quiet", "--wait", "--pipe", "--collect",
 		"--property=RuntimeMaxSec=" + strconv.Itoa(int(limit.Seconds())), "--property=TimeoutStopSec=10",
+		"--property=Nice=10", "--property=IOSchedulingPriority=7", // the device stays usable
 		"--setenv=DEBIAN_FRONTEND=noninteractive"}, args...)
 	start := time.Now()
 	out, err := r.sudo.run(context.Background(), nil, cmd...)
@@ -233,16 +258,34 @@ func tail(out string, err error) string {
 	return err.Error()
 }
 
-func (r *Real) InstallDeb(ctx context.Context, path string) error {
-	err := r.apt("--no-install-recommends", "--allow-downgrades", "install", path)
-	if err != errHung {
-		return err
+// install uses dpkg alone when nothing else has to be installed: apt needs about 150 MB of memory,
+// which is nearly half of what the device has.
+func (r *Real) install(path string) error {
+	if dependenciesMet(path) {
+		out, err := r.unit(InstallLimit(), "dpkg", "--force-confdef", "--force-confold", "-i", path)
+		if err == nil || err == errHung {
+			return err
+		}
+		text := string(out)
+		if !strings.Contains(text, "lock") && !strings.Contains(text, "dependency problems") && !strings.Contains(text, "conflicting packages") {
+			return Errf("failed", "%s", tail(text, err))
+		}
 	}
-	// apt would start the same installer again with every later app, so a half installed one has to go.
-	pkg, _, err := DebInfo(path)
+	return r.apt("--no-install-recommends", "--allow-downgrades", "install", path)
+}
+
+func (r *Real) InstallDeb(ctx context.Context, path string) error {
+	pkg, version, err := DebInfo(path)
 	if err != nil {
 		return err
 	}
+	r.launcherMu.Lock()
+	delete(r.launchers, pkg+" "+version)
+	r.launcherMu.Unlock()
+	if err := r.install(path); err != errHung {
+		return err
+	}
+	// apt would start the same installer again with every later app, so a half installed one has to go.
 	state, _ := exec.Command("dpkg-query", "-W", "-f=${db:Status-Status}", pkg).Output()
 	if string(state) == "installed" {
 		return Errf("failed", "The installer did not finish in time and was stopped.")
@@ -254,7 +297,13 @@ func (r *Real) InstallDeb(ctx context.Context, path string) error {
 }
 
 func (r *Real) RemovePkg(ctx context.Context, pkg string) error {
-	err := r.apt("remove", pkg)
+	out, err := r.unit(InstallLimit(), "dpkg", "--remove", pkg) // see install
+	if err != nil && err != errHung {
+		if text := string(out); !strings.Contains(text, "lock") && !strings.Contains(text, "dependency problems") {
+			return Errf("failed", "%s", tail(text, err))
+		}
+		err = r.apt("remove", pkg)
+	}
 	if err == errHung {
 		return Errf("failed", "Removing did not finish in time and was stopped.")
 	}

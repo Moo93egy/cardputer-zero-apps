@@ -428,11 +428,16 @@ func (s *server) publish(j *job, change func()) {
 
 func (s *server) add(j *job) (any, error) {
 	s.mu.Lock()
+	var last *job // of this app, and not finished
 	for _, o := range s.jobs {
 		if o.Pkg == j.Pkg && o.State != "done" && o.State != "failed" {
-			s.mu.Unlock()
-			return map[string]any{"job": *o}, nil
+			last = o
 		}
+	}
+	if last != nil && last.Kind == j.Kind {
+		copy := *last
+		s.mu.Unlock()
+		return map[string]any{"job": copy}, nil
 	}
 	s.nextJob++
 	j.ID, j.State = s.nextJob, "queued"
