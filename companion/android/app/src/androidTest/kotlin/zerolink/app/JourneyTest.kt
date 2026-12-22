@@ -44,7 +44,7 @@ class JourneyTest {
     private fun shot(name: String) {
         ui.waitForIdle()
         Thread.sleep(700) // pictures and the system's own animations
-        val file = File(context.getExternalFilesDir("shots"), "%02d-%s.png".format(++shots, name))
+        val file = File(context.getExternalFilesDir("shots"), "%02d-%s.png".format(java.util.Locale.ROOT, ++shots, name))
         file.outputStream().use { instrumentation.uiAutomation.takeScreenshot().compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 

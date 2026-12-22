@@ -50,6 +50,7 @@ import zerolink.app.taskText
 import zerolink.core.Status
 import zerolink.core.Transport
 import zerolink.core.UnknownKeyException
+import java.util.Locale
 
 @Composable
 fun DeviceTab() {
@@ -155,12 +156,12 @@ private fun DeviceCard(name: String, conn: Conn, st: Status?) {
             }
         }
         if (st != null) {
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp), Arrangement.spacedBy(8.dp)) {
-                Meter(R.drawable.ic_hard_drive, s(R.string.disk), size(st.diskFree), st.diskFree, st.diskTotal, Modifier.weight(1f))
-                Meter(R.drawable.ic_memory_stick, s(R.string.memory), size(st.memFree), st.memFree, st.memTotal, Modifier.weight(1f))
-                Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(c.raised).padding(10.dp)) {
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp).height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
+                Meter(R.drawable.ic_hard_drive, s(R.string.disk), size(st.diskFree), st.diskFree, st.diskTotal, Modifier.weight(1f).fillMaxHeight())
+                Meter(R.drawable.ic_memory_stick, s(R.string.memory), size(st.memFree), st.memFree, st.memTotal, Modifier.weight(1f).fillMaxHeight())
+                Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(10.dp)).background(c.raised).padding(10.dp)) {
                     Label(R.drawable.ic_thermometer, s(R.string.temperature))
-                    T(if (st.temp > 0) "%.0f °C".format(st.temp) else "–", size = 14.sp, weight = FontWeight.SemiBold, lines = 1)
+                    T(if (st.temp > 0) "%.0f °C".format(Locale.ROOT, st.temp) else "–", size = 14.sp, weight = FontWeight.SemiBold, lines = 1)
                 }
             }
             T(
@@ -294,8 +295,8 @@ private fun Step(number: String, icon: Int, color: Color, title: String, sub: St
 
 /** Sizes the way people read them. */
 fun size(b: Long): String = when {
-    b >= 1L shl 30 -> "%.1f GB".format(b / (1 shl 30).toDouble())
-    b >= 1L shl 20 -> "%.1f MB".format(b / (1 shl 20).toDouble())
-    b >= 1L shl 10 -> "%.0f KB".format(b / 1024.0)
+    b >= 1L shl 30 -> "%.1f GB".format(Locale.ROOT, b / (1 shl 30).toDouble())
+    b >= 1L shl 20 -> "%.1f MB".format(Locale.ROOT, b / (1 shl 20).toDouble())
+    b >= 1L shl 10 -> "%.0f KB".format(Locale.ROOT, b / 1024.0)
     else -> "$b B"
 }

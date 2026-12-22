@@ -137,12 +137,13 @@ fun BigTitle(text: String, badge: String? = null, action: @Composable RowScope.(
     Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    T(text, Modifier.weight(1f, fill = false).semantics { heading() }, size = 28.sp, weight = FontWeight.Bold, lines = 1)
-    if (badge != null) {
-        Spacer(Modifier.width(9.dp))
-        T(badge, Modifier.border(1.dp, c.tintLine, CircleShape).padding(horizontal = 8.dp, vertical = 1.dp), 12.sp, c.green, FontWeight.SemiBold)
+    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+        T(text, Modifier.weight(1f, fill = false).semantics { heading() }, size = 28.sp, weight = FontWeight.Bold, lines = 1)
+        if (badge != null) {
+            Spacer(Modifier.width(9.dp))
+            T(badge, Modifier.border(1.dp, c.tintLine, CircleShape).padding(horizontal = 8.dp, vertical = 1.dp), 12.sp, c.green, FontWeight.SemiBold)
+        }
     }
-    Spacer(Modifier.weight(0.01f))
     action()
 }
 
