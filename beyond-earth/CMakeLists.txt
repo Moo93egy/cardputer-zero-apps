@@ -24,9 +24,11 @@ endif()
 find_package(Threads REQUIRED)
 
 # The game itself: pure C without LVGL, so the tests build fast and run anywhere.
-add_library(beyond_game STATIC src/game/be_sim.c src/game/be_era.c src/game/be_view.c src/game/be_art.c)
+add_library(beyond_game STATIC src/game/be_sim.c src/game/be_era.c src/game/be_view.c src/game/be_art.c
+  src/game/be_paint.c src/game/be_scene.c src/game/be_world.c src/game/be_town.c src/game/be_title.c src/game/be_colony.c)
 target_include_directories(beyond_game PUBLIC src src/game)
-target_compile_options(beyond_game PRIVATE -Wall -Wno-format-truncation)
+target_compile_options(beyond_game PRIVATE -Wall -Wno-format-truncation -O2)
+target_link_libraries(beyond_game PUBLIC m)
 
 add_library(beyond_core STATIC src/core/log.cpp src/core/crash.cpp src/core/storage.cpp src/platform/keys.cpp)
 target_link_libraries(beyond_core PUBLIC beyond_game Threads::Threads)

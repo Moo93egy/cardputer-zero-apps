@@ -122,7 +122,8 @@ int main(void)
     bev_build(&nav, &g, &v); seen[v.screen]++; CHECK(v.screen == BEV_SETTLERS && v.n_rows == 2);
     // list screens reached directly
     {
-        static const int direct[] = { BEV_ACHIEVEMENTS, BEV_HEROES, BEV_CHRONICLE, BEV_SETTINGS, BEV_RIVAL };
+        static const int direct[] = { BEV_ACHIEVEMENTS, BEV_HEROES, BEV_CHRONICLE, BEV_SETTINGS, BEV_RIVAL,
+                                      BEV_RESEARCH, BEV_LAWS, BEV_WORKS, BEV_CHART, BEV_FAMILIES };
         for (unsigned k = 0; k < sizeof(direct) / sizeof(direct[0]); k++) {
             nav.depth = 1; nav.scr[1] = (bev_screen_t)direct[k]; nav.arg[1] = direct[k] == BEV_RIVAL ? 1 : 0; nav.sel[1] = 0;
             bev_build(&nav, &g, &v); seen[v.screen]++; CHECK(v.screen == direct[k] && v.n_rows > 0);

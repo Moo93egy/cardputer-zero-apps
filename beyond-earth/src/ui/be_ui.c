@@ -1,6 +1,7 @@
 // Beyond Earth - LVGL renderer for the Cardputer Zero (320x170). Original code, MIT licence.
-// Map and town: the pixel scene (120x76 at 2x) on the left with a news line under it, facts on the right.
-// Town menus slide over the right half while the scene follows the person. Lists use the full width.
+// Map and town: the scene (240x152, one art pixel per screen pixel, 25 frames a second) on the left with a
+// news line under it, facts on the right. A camera glides through the town and follows the chosen person.
+// Town menus cover the right half. Lists and charts use the full width.
 #include "be_ui.h"
 #include "be_art.h"
 
@@ -10,8 +11,8 @@
 
 #define W 320
 #define H 170
-#define SCENE_W (ART_W * 2)             // 240
-#define SCENE_H (ART_H * 2)             // 152
+#define SCENE_W ART_W                   // 240
+#define SCENE_H ART_H                   // 152
 #define PANEL_W (W - SCENE_W)           // 80
 #define MENU_W 164
 #define HEAD_H 19
@@ -19,6 +20,8 @@
 #define LIST_END (H - HINT_H - 1)
 #define ROW_H 17
 #define VIS 7
+#define CHART_W 308
+#define CHART_H 100
 
 static const uint32_t k_col[] = {
     0xe8e6df, 0x6fd08c, 0xff6b5e, 0xf2c14e, 0x7d8597, 0x7cc7ff,
@@ -51,11 +54,14 @@ static uint32_t s_toast_until;
 
 static uint16_t s_art[ART_W * ART_H];
 #define ICON_W 7
+static uint16_t s_title_buf[TITLE_W * TITLE_H];
+static lv_obj_t *s_title_pic;
+static uint16_t s_chart_buf[CHART_W * CHART_H];
+static lv_obj_t *s_chart, *s_chart_top, *s_chart_from, *s_chart_to, *s_chart_name[BE_NATIONS];
 static uint16_t s_stat_buf[STAT_W * STAT_H], s_icon_buf[3][ICON_W * STAT_H];
-#define FACE_W 22
-static uint16_t s_face_buf[FACE_W * FACE_W];
+static uint16_t s_face_buf[ART_FACE * ART_FACE];
 
-// where the followed person stands in the scene (art pixels), filled in by art_town
+// where the followed person stands in the scene (town pixels), filled in by art_town
 static int s_focus = -1, s_focus_x;
 static void on_person(int citizen, int x, int y)
 {
@@ -93,14 +99,16 @@ static lv_obj_t *frame_box(lv_obj_t *parent, int x, int y, int w, int h, uint32_
     lv_obj_set_style_border_color(o, lv_color_hex(edge), 0);
     return o;
 }
-static lv_obj_t *pixels(lv_obj_t *parent, uint16_t *buf, int w, int h, int x, int y)
+static lv_obj_t *pixels(lv_obj_t *parent, uint16_t *buf, int w, int h, int x, int y, int zoom)
 {
     lv_obj_t *c = lv_canvas_create(parent);
     lv_canvas_set_buffer(c, buf, w, h, LV_COLOR_FORMAT_RGB565);
     lv_obj_set_pos(c, x, y);
-    lv_obj_set_size(c, w * 2, h * 2);
-    lv_image_set_inner_align(c, LV_IMAGE_ALIGN_STRETCH);
-    lv_image_set_antialias(c, false);
+    if (zoom > 1) {
+        lv_obj_set_size(c, w * zoom, h * zoom);
+        lv_image_set_inner_align(c, LV_IMAGE_ALIGN_STRETCH);
+        lv_image_set_antialias(c, false);
+    }
     return c;
 }
 static void show(lv_obj_t *o, bool on)
@@ -126,6 +134,7 @@ void be_ui_create(void)
 {
     lv_obj_t *scr = lv_screen_active();
     lv_obj_clean(scr);
+    s_title_pic = NULL;
     lv_obj_set_style_bg_color(scr, lv_color_hex(BG), 0);
     lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
     lv_obj_remove_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
@@ -133,7 +142,7 @@ void be_ui_create(void)
 
     // the scene and its news line
     s_scene = box(scr, 0, 0, W, H, BG, 0);
-    s_canvas = pixels(s_scene, s_art, ART_W, ART_H, 0, 0);
+    s_canvas = pixels(s_scene, s_art, ART_W, ART_H, 0, 0, 1);
     s_strip = box(s_scene, 0, SCENE_H, SCENE_W, H - SCENE_H, BG, 0);
     s_war = box(s_strip, 2, 2, 34, 14, 0xc23a30, 4);
     lv_obj_t *wl = label(s_war, F10, 0xffffff, 0, 0, 0);
@@ -151,7 +160,7 @@ void be_ui_create(void)
     s_day = label(s_side, F10, DIM, 4, 16, 0);
     static const int icon_y = 17;
     for (int k = 0; k < 3; k++) {
-        s_stat_icon[k] = pixels(s_side, s_icon_buf[k], ICON_W, STAT_H, 4, icon_y + k * 15 - 2);
+        s_stat_icon[k] = pixels(s_side, s_icon_buf[k], ICON_W, STAT_H, 4, icon_y + k * 15 - 2, 2);
         s_stat_val[k] = label(s_side, F12, k_col[0], 20, icon_y + k * 15, 0);
         s_stat_rank[k] = label(s_side, F10, DIM, 0, icon_y + k * 15 + 1, 0);
     }
@@ -185,7 +194,13 @@ void be_ui_create(void)
     lv_label_set_long_mode(s_mtitle, LV_LABEL_LONG_DOT);
     s_mhint = label(s_menu, F12, k_col[5], 8, 100, MENU_W - 16);
     lv_label_set_long_mode(s_mhint, LV_LABEL_LONG_WRAP);
-    s_face = pixels(scr, s_face_buf, FACE_W, FACE_W, 4, 4);
+    s_face = pixels(scr, s_face_buf, ART_FACE, ART_FACE, 4, 4, 1);
+
+    s_chart = pixels(scr, s_chart_buf, CHART_W, CHART_H, 6, HEAD_H + 2, 1);
+    s_chart_top = label(s_chart, F10, DIM, 3, 1, 0);
+    s_chart_from = label(s_chart, F10, DIM, 3, CHART_H - 14, 0);
+    s_chart_to = label(s_chart, F10, DIM, 0, 0, 0);
+    for (int n = 0; n < BE_NATIONS; n++) s_chart_name[n] = label(scr, F10, art_nation_color[n], 0, 0, 0);
 
     for (int i = 0; i < VIS; i++) {
         s_row_bg[i] = box(scr, 4, 0, W - 8, ROW_H, BG, 4);
@@ -231,24 +246,24 @@ void be_ui_create(void)
     show(s_blank, false);
 }
 
+void be_ui_splash_frame(uint32_t ms)
+{
+    art_title(s_title_buf, ms);
+    if (s_title_pic) lv_obj_invalidate(s_title_pic);
+}
+
 void be_ui_splash(void)
 {
     lv_obj_t *scr = lv_screen_active();
     lv_obj_set_style_bg_color(scr, lv_color_hex(BG), 0);
     lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
     lv_obj_remove_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
-    static const uint16_t stars[][2] = { { 14, 22 }, { 46, 140 }, { 130, 14 }, { 150, 152 }, { 190, 30 }, { 236, 18 },
-                                         { 262, 146 }, { 300, 40 }, { 306, 118 }, { 176, 136 }, { 24, 84 }, { 220, 158 } };
-    for (unsigned i = 0; i < sizeof(stars) / sizeof(stars[0]); i++)
-        box(scr, stars[i][0], stars[i][1], 1 + (int)(i % 2), 1 + (int)(i % 2), i % 3 ? 0x7d8597 : 0xffffff, 0);
-    lv_obj_t *earth = box(scr, 34, 36, 100, 100, 0x1f5f8b, 50);
-    box(earth, 18, 22, 40, 28, 0x6a994e, 14);
-    box(earth, 52, 58, 30, 22, 0x6a994e, 11);
-    box(scr, 140, 30, 18, 18, 0xd0583c, 9);
+    be_ui_splash_frame(0);
+    s_title_pic = pixels(scr, s_title_buf, TITLE_W, TITLE_H, 0, 0, 1);
     lv_obj_t *t = label(scr, &lv_font_montserrat_20, k_col[3], 144, 66, 172);
     lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, 0);
     lv_label_set_text(t, "BEYOND EARTH");
-    lv_obj_t *s = label(scr, F12, DIM, 150, 94, 160);
+    lv_obj_t *s = label(scr, F12, 0xc6cfe0, 150, 94, 160);
     lv_obj_set_style_text_align(s, LV_TEXT_ALIGN_CENTER, 0);
     lv_label_set_text(s, "From one family to a world on Mars");
 }
@@ -331,47 +346,59 @@ static void render_stats(const be_game_t *g)
     }
 }
 
-static void render_scene(const be_game_t *g, const bev_view_t *v, int speed)
+// The camera: glides to the person, or slowly through the whole town.
+static int s_cam_city = -1;
+static float s_cam;
+static uint32_t s_cam_at;
+static int camera(const bev_view_t *v, uint32_t now)
 {
-    uint32_t frame = lv_tick_get() / 150;
+    int free_w = v->scene_menu ? W - MENU_W : SCENE_W, end = ART_TOWN_W - free_w;
+    float to = v->focus >= 0 ? (float)(s_focus_x - free_w / 2)
+             : v->scene_menu ? (float)end / 2
+             : (float)end * (float)LV_ABS((int)(now % 64000) - 32000) / 32000.0f;
+    to = LV_CLAMP(0.0f, to, (float)end);
+    uint32_t dt = now - s_cam_at;
+    s_cam_at = now;
+    if (v->scene_city != s_cam_city || dt > 1000) s_cam = to;      // a new town: be there at once
+    else s_cam += (to - s_cam) * (dt > 350 ? 1.0f : (float)dt / 350.0f);
+    s_cam_city = v->scene_city;
+    return (int)(s_cam + 0.5f);
+}
+
+// One frame of the moving picture; the texts around it change less often.
+void be_ui_animate(const be_game_t *g, const bev_view_t *v)
+{
+    uint32_t now = lv_tick_get();
     if (v->is_map) {
         int sel = -1;
         for (int i = 0; i < BE_CITIES && v->cur_kind == 0; i++)
             if (g->city[i].used && g->city[i].site == BE_SITE_EARTH &&
                 g->city[i].x * BEV_TILE + BEV_TILE / 2 == v->cur_x && g->city[i].y * BEV_TILE + BEV_TILE / 2 == v->cur_y) sel = i;
-        art_world(s_art, g, sel, v->cur_kind, frame);
-        render_stats(g);
-    } else {
-        s_focus = v->focus;
-        s_focus_x = ART_W / 2;
-        art_town(s_art, g, v->scene_city, v->focus, frame);
-    }
-    bool face = v->scene_menu && v->focus >= 0;
+        art_world(s_art, g, sel, v->cur_kind, now);
+        s_cam_city = -1;
+    } else if (v->is_scene) {
+        if (s_focus != v->focus) { s_focus = v->focus; s_focus_x = -1; }
+        if (s_focus >= 0 && s_focus_x < 0) art_town(s_art, g, v->scene_city, s_focus, now, 0);     // find them first
+        art_town(s_art, g, v->scene_city, s_focus, now, camera(v, now));
+    } else return;
+    lv_obj_invalidate(s_canvas);
+}
+
+static void render_scene(const be_game_t *g, const bev_view_t *v, int speed)
+{
+    if (v->is_map) render_stats(g);
+    be_ui_animate(g, v);
+    bool face = v->is_scene && v->focus >= 0;
     show(s_face, face);
     if (face) {
-        // lift the portrait out of the scene's corner, and put back what is behind it
-        static uint16_t plain[ART_W * ART_H];
-        for (int j = 0; j < FACE_W; j++)
-            memcpy(&s_face_buf[j * FACE_W], &s_art[(j + 1) * ART_W + ART_W - 24], FACE_W * 2);
+        art_face(s_face_buf, g, v->focus, lv_tick_get());
+        lv_obj_set_x(s_face, v->scene_menu ? 4 : SCENE_W - ART_FACE - 4);
         lv_obj_invalidate(s_face);
-        art_town(plain, g, v->scene_city, -1, frame);
-        for (int j = 0; j < FACE_W; j++)
-            memcpy(&s_art[(j + 1) * ART_W + ART_W - 24], &plain[(j + 1) * ART_W + ART_W - 24], FACE_W * 2);
     }
-    lv_obj_invalidate(s_canvas);
-
-    // with a menu open the left part of the screen stays free: the scene follows the person
-    int free_w = v->scene_menu ? W - MENU_W : SCENE_W, x = 0;
-    if (v->scene_menu) {
-        x = free_w / 2 - s_focus_x * 2;
-        if (x > 0) x = 0;
-        if (x < free_w - SCENE_W) x = free_w - SCENE_W;
-    }
-    lv_obj_set_x(s_canvas, x);
 
     render_clock(g, speed, s_date, s_speed, 2);
     show(s_day, !v->is_map);
-    set_text(s_day, v->is_map ? "" : art_daytime_name(frame));
+    set_text(s_day, v->is_map ? "" : art_daytime_name(g, v->scene_city, lv_tick_get()));
     for (int k = 0; k < 3; k++) { show(s_stat_icon[k], v->is_map); show(s_stat_val[k], v->is_map); show(s_stat_rank[k], v->is_map); }
     render_facts(v, v->is_map ? 63 : 32, v->is_map && v->cur_kind == 1);
 
@@ -448,6 +475,27 @@ static void render_list(const bev_view_t *v, int x, int y, int w, int list_end, 
     }
 }
 
+static void render_chart(const be_game_t *g, int what)
+{
+    char b[24];
+    int32_t top = art_chart(s_chart_buf, CHART_W, CHART_H, g, what);
+    lv_obj_invalidate(s_chart);
+    art_fmt_num(b, sizeof(b), top);
+    set_text(s_chart_top, b);
+    snprintf(b, sizeof(b), "%d", g->hist_year0);
+    set_text(s_chart_from, b);
+    snprintf(b, sizeof(b), "%d", g->hist_year0 + (g->hist_n ? g->hist_n - 1 : 0) * g->hist_step);
+    set_text(s_chart_to, b);
+    lv_obj_align(s_chart_to, LV_ALIGN_BOTTOM_RIGHT, -3, -2);
+    for (int n = 0; n < BE_NATIONS; n++) {                      // two names on each line, with the latest value
+        char num[12], t[40];
+        art_fmt_num(num, sizeof(num), be_hist(g, n, what, g->hist_n - 1));
+        snprintf(t, sizeof(t), g->nation[n].alive ? "%s  %s" : "%s  fallen", g->nation[n].name, num);
+        set_text(s_chart_name[n], t);
+        lv_obj_set_pos(s_chart_name[n], 10 + (n & 1) * 156, HEAD_H + CHART_H + 5 + (n >> 1) * 13);
+    }
+}
+
 void be_ui_render(const be_game_t *g, const bev_view_t *v, int speed)
 {
     bool scene = v->is_map || v->is_scene, list = !scene;
@@ -457,7 +505,9 @@ void be_ui_render(const be_game_t *g, const bev_view_t *v, int speed)
     show(s_head, list);
     show(s_body, list && v->body[0]);
     show(s_hint, list);
-    if (scene) show(s_scroll, false);
+    show(s_chart, v->chart != 0);
+    for (int n = 0; n < BE_NATIONS; n++) show(s_chart_name[n], v->chart != 0);
+    if (scene || v->chart) show(s_scroll, false);
     if (scene) render_scene(g, v, speed);
     else show(s_face, false);
 
@@ -472,12 +522,19 @@ void be_ui_render(const be_game_t *g, const bev_view_t *v, int speed)
         render_clock(g, speed, s_ldate, s_lspeed, 6);
         set_text(s_title, v->title);
         int y = HEAD_H + 1;
+        lv_obj_set_y(s_hint, v->chart ? H - 17 : H - HINT_H);
+        if (v->chart) {
+            render_chart(g, v->chart - 1);
+            for (int i = 0; i < VIS; i++) show(s_row_bg[i], false);
+            set_text(s_hint, hint);
+        } else {
         if (v->body[0]) {
             set_text(s_body, v->body);
             y += text_h(v->body, F12, W - 16) + 4;
         }
         render_list(v, 4, y, W - 8, LIST_END, BG);
         set_text(s_hint, hint);
+        }
     }
     show(s_help, v->help[0] != 0);
     if (v->help[0]) { set_text(s_help_lbl, v->help); lv_obj_move_foreground(s_help); }

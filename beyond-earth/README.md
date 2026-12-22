@@ -1,15 +1,21 @@
 # Beyond Earth
 
 A living civilization game for the M5Stack Cardputer Zero. Lead a nation from its first towns to a base on
-Mars, and zoom from the world map down to one person. Port of Beyond Earth v0.5.0 for the FoloToy AI Passport.
+Mars, and zoom from the world map down to one person. Based on Beyond Earth v0.5.0 for the FoloToy AI Passport,
+with new full-resolution graphics and deeper rules for the Zero.
 
 ![screens](screenshots/sheet.png)
 
 ## The game
 
-- **World map**: four nations with borders, roads, boats, seasons and wars; the Moon and Mars once you live there.
-- **Towns**: houses, fields, labs, barracks and people who walk between home and work. Meet them, help them,
+- **World map**: four nations with borders, roads, boats, seasons and wars; night crosses the map and the cities
+  light up; the Moon and Mars once you live there.
+- **Towns**: day, night and weather; houses, fields, labs, barracks and people who walk between home and work. Meet them, help them,
   follow them, give them a title or send them to space.
+- **Great works**: eight buildings that can stand only once in the world, each with a lasting effect. Rivals want
+  them too.
+- **Your choices**: aim science at a goal, pass laws, order buildings, sign pacts and alliances, answer events.
+- **Charts and families**: the history of people, army, science and cities for all four nations; who leads each family.
 - **Your realm**: the current goal of five, the space row, treasury, rivals, heroes, achievements, chronicle.
 - **Four eras** with their own words, art, raids and story: Space Age, Age of Dragons, Age of Sail, After the Fall.
   Four kinds of map and four kinds of rivals.
@@ -32,9 +38,15 @@ and a report tells what happened.
 
 ## What changed from the Passport version
 
-The simulation, eras, stories and pixel art are the same code (`src/game/be_sim.c`, `be_era.c`, `be_art.c`).
-New for the Zero: the 320x170 layout (`src/ui/be_ui.c`), keyboard navigation and texts (`be_view.c`), ALSA sound,
-saves in files, and a "Save and leave" row. Brightness shows in Settings only where the app may change it.
+The simulation, eras and stories come from the Passport version (`src/game/be_sim.c`, `be_era.c`). New for the Zero:
+
+- Graphics redrawn at the full screen resolution and 25 pictures a second: map (`be_world.c`), towns (`be_town.c`),
+  Moon, Mars and the other eras' colonies (`be_colony.c`), faces and charts (`be_scene.c`), title (`be_title.c`),
+  with light, glow and dithering from `be_paint.c`.
+- Great works, science goals, build orders, laws and family screens, history charts, six events, three achievements.
+- The 320x170 layout (`src/ui/be_ui.c`), keyboard navigation (`be_view.c`), ALSA sound, saves in files.
+
+Worlds saved by version 0.5.0 do not open in 0.6.0.
 
 Saves: `~/.local/share/beyond-earth/` (`world.sav`, the copy before it `world.bak`, `settings`, a log).
 

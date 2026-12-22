@@ -15,6 +15,7 @@ typedef enum {
     BEV_WORLD = 0, BEV_TOWN, BEV_CITY_MENU, BEV_PERSON_MENU, BEV_REALM, BEV_RIVAL, BEV_CHRONICLE,
     BEV_SETTINGS, BEV_HELP, BEV_CONFIRM_NEW, BEV_DECISION, BEV_GAMEOVER, BEV_ACHIEVEMENTS, BEV_PERSON_DECIDE,
     BEV_COLONY, BEV_SETTLERS, BEV_HEROES,
+    BEV_RESEARCH, BEV_LAWS, BEV_BUILD, BEV_WORKS, BEV_CHART, BEV_FAMILIES,
     BEV_SCREEN_COUNT
 } bev_screen_t;
 
@@ -48,6 +49,7 @@ typedef struct {
     bool scene_menu;     // short menu drawn under the town scene
     bool town_back;      // town: the "back to the map" item is selected
     char help[320];      // help popup text, empty = closed
+    int chart;           // history chart shown: be_hist_t + 1, or 0
     int scene_city;
     int focus;           // citizen shown in the town, -1 = whole town
     int cur_x, cur_y;    // cursor pixel position on the map, -1 hidden
@@ -96,6 +98,7 @@ typedef enum {
 void bev_key(bev_nav_t *nav, be_game_t *g, int key);
 // world map geometry
 #define BEV_TILE 8
+#define BEV_ANY_CITY 255   // great works opened from Your realm: the biggest city that has none
 
 #ifdef __cplusplus
 }

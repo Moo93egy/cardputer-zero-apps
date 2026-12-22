@@ -103,12 +103,14 @@ class Game {
       nav_.scr[1] = BEV_CONFIRM_NEW;
       log::info("new world");
     }
-    const uint32_t splash_end = platform::tick_ms() + (script ? 400 : 1500);
+    const uint32_t splash_end = platform::tick_ms() + (script ? 400 : 2500);
+    const uint32_t splash_start = platform::tick_ms();
     std::vector<ui::KeyEvent> keys;
     while (!g_quit && static_cast<int32_t>(platform::tick_ms() - splash_end) < 0) {
       if (!plat_.poll(keys)) return;
       if (script) script->tick(platform::tick_ms(), keys, plat_, game_, nav_);
       if (!keys.empty()) break;  // a key skips the title
+      be_ui_splash_frame(platform::tick_ms() - splash_start);
       lv_timer_handler();
       usleep(15000);
     }
@@ -229,16 +231,23 @@ class Game {
     }
   }
 
-  // Scenes animate at about 7 frames a second, menus refresh twice a second.
+  // Maps and towns move at 25 frames a second; texts refresh a few times a second.
   void draw() {
-    const uint32_t period = view_.is_map || view_.is_scene ? 150 : 500;
-    if (sleeping_ || (!dirty_ && now_ - last_ui_ < period)) return;
+    if (sleeping_) return;
+    const bool scene = view_.is_map || view_.is_scene;
+    if (!dirty_ && now_ - last_ui_ < (scene ? 200u : 500u)) {
+      if (scene && now_ - last_frame_ >= 40) {
+        last_frame_ = now_;
+        be_ui_animate(&game_, &view_);
+      }
+      return;
+    }
     bev_build(&nav_, &game_, &view_);
     apply_settings();  // a first visit marks its help as seen
     be_ui_render(&game_, &view_, nav_.speed);
     be_ui_tick();
     dirty_ = false;
-    last_ui_ = now_;
+    last_ui_ = last_frame_ = now_;
   }
 
   void go_sleep() {
@@ -280,7 +289,7 @@ class Game {
   be_game_t game_{};
   bev_nav_t nav_{};
   bev_view_t view_{};
-  uint32_t now_ = 0, last_month_ = 0, last_ui_ = 0, last_save_ = 0, last_input_ = 0, esc_at_ = 0;
+  uint32_t now_ = 0, last_month_ = 0, last_ui_ = 0, last_frame_ = 0, last_save_ = 0, last_input_ = 0, esc_at_ = 0;
   uint32_t sleep_months_ = 0;
   int32_t sleep_pop_ = 0;
   uint16_t last_log_ = 0, sleep_log_ = 0;

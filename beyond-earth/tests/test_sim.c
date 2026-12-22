@@ -49,7 +49,7 @@ int main(void)
 {
     static be_game_t g, h;
     printf("sizeof(be_game_t) = %u\n", (unsigned)sizeof(g));
-    CHECK(sizeof(g) < 16000);
+    CHECK(sizeof(g) < 24000);
 
     be_init(&g, 1234);
     int land = 0, placed = 0;
@@ -105,6 +105,42 @@ int main(void)
     buf[100] ^= 1;
     CHECK(!be_load(&h, buf, n));
     CHECK(!be_load(&h, buf, n - 1));
+
+    // great works: start, pay, finish, enjoy; captured with the city
+    be_init(&g, 7);
+    const char *m2;
+    g.techs = 1u << BE_T_IRRIGATION;
+    int home = 0;
+    CHECK(!be_act_wonder(&g, home, BE_W_LIBRARY, &m2));                 // science missing
+    int32_t f0, f1;
+    be_city_flows(&g, home, &f0, NULL, NULL, NULL);
+    CHECK(be_act_wonder(&g, home, BE_W_GARDENS, &m2) && !be_act_wonder(&g, home, BE_W_GARDENS, &m2));
+    g.nation[0].gold = 5000; g.nation[0].metal = 5000;
+    int32_t gold = g.nation[0].gold;
+    for (int i = 0; i < BE_WORK_MONTHS / 5; i++) CHECK(be_act_rush_wonder(&g, &m2));
+    CHECK(!g.work[0] && g.nation[0].gold < gold && be_has_wonder(&g, 0, BE_W_GARDENS) && be_has_ach(&g, 25));
+    be_city_flows(&g, home, &f1, NULL, NULL, NULL);
+    CHECK(f1 > f0);
+    g.city[home].owner = 1;
+    CHECK(be_has_wonder(&g, 1, BE_W_GARDENS) && !be_has_wonder(&g, 0, BE_W_GARDENS));
+    // a research goal is reached through what it needs
+    be_init(&g, 8);
+    CHECK(be_goal_steps(&g, BE_T_ROCKETRY) == 4 && be_act_goal(&g, BE_T_ROCKETRY, &m2));
+    for (int i = 0; i < 60 && !be_has_tech(&g, BE_T_ROCKETRY); i++) {
+        g.decision = 0; g.nation[0].science = 100000;
+        CHECK(g.research < 0 || be_goal_steps(&g, BE_T_ROCKETRY) > 0);
+        be_step(&g);
+    }
+    CHECK(__builtin_popcount(g.techs) == 4 && !g.research_goal);
+    // history keeps the whole story, however long
+    be_init(&g, 9);
+    play(&g, 9, 450, 0);
+    printf("history: %d samples, one every %d years, from %d to %d\n", g.hist_n, g.hist_step, g.hist_year0, g.year);
+    CHECK(g.game_over || (g.hist_n > 49 && g.hist_year0 + (g.hist_n - 1) * g.hist_step <= g.year && g.hist_year0 + g.hist_n * g.hist_step >= g.year));
+    int stand = 0;
+    for (int w = 0; w < BE_W_COUNT; w++) stand += g.wonder_city[w] != 0;
+    printf("rivals alone built %d great works\n", stand);
+    CHECK(stand > 0);
 
     // log newest-first
     const be_log_t *l0 = be_log_get(&g, 0);

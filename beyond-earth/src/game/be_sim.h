@@ -10,7 +10,7 @@
 extern "C" {
 #endif
 
-#define BE_SAVE_VERSION 4
+#define BE_SAVE_VERSION 5
 
 #define BE_NATIONS   4    // nation 0 is the player
 #define BE_CITIES    18   // Earth cities + Moon base + Mars base
@@ -72,8 +72,20 @@ typedef enum {
     BE_D_PRODIGY, BE_D_FEUD, BE_D_VOLUNTEER, BE_D_RACE,
     BE_D_EPIDEMIC, BE_D_COMET, BE_D_SPY, BE_D_FESTIVAL, BE_D_COLLAPSE, BE_D_MARS_BABY,
     BE_D_ERA_RAID, BE_D_PLOT,
+    BE_D_EXPLORERS, BE_D_GOLD_RUSH, BE_D_ARTIST, BE_D_EXCHANGE, BE_D_TAX_REVOLT, BE_D_WORKS,
     BE_D_COUNT
 } be_decision_t;
+
+// Great works: each can stand only once in the world. Whoever holds the city holds its gift.
+typedef enum {
+    BE_W_LIBRARY = 0, BE_W_HARBOUR, BE_W_GARDENS, BE_W_FORTRESS, BE_W_CATHEDRAL, BE_W_SKYPORT, BE_W_ASSEMBLY, BE_W_ARK,
+    BE_W_COUNT
+} be_wonder_t;
+#define BE_WORK_MONTHS 30
+
+// yearly history for the charts; when it is full every second sample goes and the step doubles
+#define BE_HIST 100
+typedef enum { BE_H_PEOPLE = 0, BE_H_ARMY, BE_H_SCIENCE, BE_H_CITIES, BE_H_COUNT } be_hist_t;
 
 // what a player city works on; it builds by itself to match
 typedef enum { BE_F_FOOD = 0, BE_F_INDUSTRY, BE_F_SCIENCE, BE_F_DEFENSE, BE_F_COUNT } be_focus_t;
@@ -206,6 +218,17 @@ typedef struct {
     uint8_t log_head, log_count;
     uint16_t log_total;
     be_log_t log[BE_LOG];
+
+    // Cardputer Zero: deeper play
+    uint8_t wonder_city[BE_W_COUNT];      // city index + 1 where it stands, or 0
+    uint16_t wonder_year[BE_W_COUNT];
+    uint8_t work[BE_NATIONS];             // great work under construction + 1, or 0
+    uint8_t work_city[BE_NATIONS];        // where
+    uint8_t work_done[BE_NATIONS];        // months of work finished, of BE_WORK_MONTHS
+    uint8_t research_goal;                // science the player aims for + 1, or 0 for the road to Mars
+    uint8_t hist_n, hist_step;            // samples kept, years between them
+    uint16_t hist_year0;
+    uint16_t hist[BE_NATIONS][BE_H_COUNT][BE_HIST];
 
     uint32_t checksum;
 } be_game_t;
@@ -343,8 +366,25 @@ int be_person_colony(const be_game_t *g, int cit);                      // colon
 bool be_person_can(const be_game_t *g, int cit, int what, const char **why);
 bool be_act_person(be_game_t *g, int cit, int what, const char **msg);
 
+// ---------- great works, research goals, history ----------
+const char *be_wonder_name(int era, int w);
+const char *be_wonder_desc(int w);
+int be_wonder_tech(int w);                                              // the science it needs
+void be_wonder_cost(const be_game_t *g, int w, int32_t *gold, int32_t *metal);   // the whole work
+bool be_has_wonder(const be_game_t *g, int nation, int w);
+int be_city_wonder(const be_game_t *g, int city);                       // what stands there, or -1
+int be_wonder_owner(const be_game_t *g, int w);                         // nation, or -1
+bool be_wonder_can(const be_game_t *g, int city, int w, const char **why);
+bool be_act_wonder(be_game_t *g, int city, int w, const char **msg);    // start it
+bool be_act_rush_wonder(be_game_t *g, const char **msg);                // gold for 5 months of work
+int32_t be_rush_cost(const be_game_t *g);
+bool be_act_goal(be_game_t *g, int tech, const char **msg);             // study the road to this science
+int be_goal_steps(const be_game_t *g, int tech);                        // sciences still to learn, itself included
+const char *be_building_desc(int b);
+int32_t be_hist(const be_game_t *g, int nation, int what, int i);
+
 // ---------- achievements ----------
-#define BE_ACH_COUNT 25
+#define BE_ACH_COUNT 28
 const char *be_ach_name(int i);
 const char *be_ach_desc(int i);
 static inline bool be_has_ach(const be_game_t *g, int i) { return (g->ach >> i) & 1u; }

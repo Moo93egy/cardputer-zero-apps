@@ -228,3 +228,17 @@ const char *be_leader_title(int era, int trait)
     };
     return t[(era >= 0 && era < BE_ERA_COUNT) ? era : 0][trait % 3];
 }
+
+/* ------------------------------------------------------------------ */
+/* great works                                                         */
+/* ------------------------------------------------------------------ */
+const char *be_wonder_name(int era, int w)
+{
+    static const char *const n[BE_ERA_COUNT][BE_W_COUNT] = {
+        { "World Library", "Trade Tower", "Sky Gardens", "Iron Dome", "Hall of Joy", "Great Spaceport", "House of Nations", "Star Ark" },
+        { "Tower of Lore", "Golden Bazaar", "Elven Gardens", "Dragon Wall", "Moonlight Temple", "Great Aerie", "Round Table", "Cloud Ark" },
+        { "Grand Library", "Great Harbour", "Botanic Gardens", "Sea Fortress", "Cathedral", "Royal Shipyard", "Congress Hall", "Treasure Fleet" },
+        { "Vault of Books", "Free Market", "Green Dome", "Steel Wall", "Hall of Songs", "Launch Tower", "Council Fire", "Seed Vault" },
+    };
+    return w >= 0 && w < BE_W_COUNT ? n[era & 3][w] : "?";
+}
