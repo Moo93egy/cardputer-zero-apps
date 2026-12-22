@@ -23,6 +23,20 @@ constexpr float kSlipFade = 0.05f;     // seconds
 constexpr float kMaxSlip = 30.0f;      // field units; a bigger jump is a new serve, not a correction
 constexpr float kMaxStep = 0.004f;     // seconds; the ball never crosses a paddle in one step
 
+// The computer moves at most as fast as a player. It misjudges every ball by up to `error`; beyond
+// half a paddle (17) that is a miss. It looks at the ball only from `sees` on.
+struct Skill {
+  float speed, error, sees;
+};
+constexpr Skill kSkills[] = {{85, 24, 130}, {125, 19.5f, 100}, {kPaddleSpeed, 17.5f, 40}};
+
+// Where a ball at y with speed vy is after `t` seconds, walls included.
+float bounce_ahead(float y, float vy, float t) {
+  const float span = kH - 2 * kBallR;
+  const float d = std::fabs(std::fmod(y - kBallR + vy * t, 2 * span));
+  return kBallR + (d > span ? 2 * span - d : d);
+}
+
 float clamp_paddle(float y) { return std::clamp(y, kPaddleHalf, kH - kPaddleHalf); }
 
 }  // namespace
@@ -63,6 +77,7 @@ void Game::leave() {
   }
   peer_ = {};
   role_ = Role::None;
+  solo_ = false;
   m_ = {};
   net_.close();
 }
@@ -90,6 +105,14 @@ void Game::start_role(Role role) {
   show(role == Role::Host ? Screen::HostWaiting : Screen::Searching);
 }
 
+void Game::solo_start(Level level) {
+  level_ = level;
+  solo_ = true;
+  role_ = Role::Host;
+  opponent_ = "Computer";
+  host_start();
+}
+
 void Game::key(const ui::KeyEvent& e) {
   using ui::Key;
   const char ch = e.key == Key::Char ? static_cast<char>(std::tolower(static_cast<unsigned char>(e.ch))) : 0;
@@ -115,12 +138,22 @@ void Game::key(const ui::KeyEvent& e) {
     case Screen::Menu:
       if (ch == 'h') start_role(Role::Host);
       if (ch == 'j') start_role(Role::Client);
+      if (ch == 's') show(Screen::SoloSetup);
       if (ch == 'n') {
         edit_ = name_;
         show(Screen::NameEntry);
       }
       if (back) quit_ = true;
       break;
+    case Screen::SoloSetup: {
+      const int at = static_cast<int>(level_);
+      if (back) show(Screen::Menu);
+      else if (go) solo_start(level_);
+      else if (ch >= '1' && ch <= '3') solo_start(static_cast<Level>(ch - '1'));
+      else if (e.key == Key::Left || e.key == Key::Up || ch == 'z' || ch == 'f') level_ = static_cast<Level>(std::max(at - 1, 0));
+      else if (e.key == Key::Right || e.key == Key::Down || ch == 'c' || ch == 'x') level_ = static_cast<Level>(std::min(at + 1, 2));
+      break;
+    }
     case Screen::Lobby:
     case Screen::GameOver:
       if (back) to_menu();
@@ -158,6 +191,7 @@ void Game::send_name(uint8_t type, bool broadcast) {
 }
 
 void Game::send_state() {
+  if (solo_) return;
   proto::State p{};
   p.type = static_cast<uint8_t>(proto::Type::State);
   p.flags = static_cast<uint8_t>((m_.active ? proto::kFlagMatchActive : 0) |
@@ -303,8 +337,9 @@ void Game::prepare_serve(int direction) {
 
 void Game::host_start() {
   const proto::Start p{static_cast<uint8_t>(proto::Type::Start), static_cast<uint32_t>(rng_())};
-  net_.send(peer_, &p, sizeof(p));
+  if (!solo_) net_.send(peer_, &p, sizeof(p));
   m_ = {};
+  incoming_ = false;
   frame_id_ = 0;
   last_heard_ = now_;
   prepare_serve(1);
@@ -351,8 +386,25 @@ bool Game::step_ball(float dt) {
   return m_.ball_vx != vx || m_.ball_vy != vy;
 }
 
+void Game::step_computer(float dt) {
+  const Skill& skill = kSkills[static_cast<int>(level_)];
+  const bool incoming = m_.ball_vx > 0;
+  if (incoming && !incoming_) aim_ = random(-skill.error, skill.error);
+  incoming_ = incoming;
+
+  float target = kH / 2, speed = skill.speed * 0.5f;  // back to the middle while the ball is away
+  if (incoming) {
+    if (m_.ball_x < skill.sees) return;
+    const float arrival = std::max(kClientX - kBallR - m_.ball_x, 0.0f) / m_.ball_vx;
+    target = clamp_paddle(bounce_ahead(m_.ball_y, m_.ball_vy, arrival) + aim_);
+    speed = skill.speed;
+  }
+  m_.client_y += std::clamp(target - m_.client_y, -speed * dt, speed * dt);
+}
+
 void Game::step_host(float dt) {
   move_paddle(m_.host_y, dt);
+  if (solo_) step_computer(dt);
   bool news = false;  // something the client cannot foresee: tell it now, not at the next interval
   if (m_.waiting_serve) {
     if (static_cast<int32_t>(now_ - serve_at_) < 0) return;
@@ -406,7 +458,7 @@ void Game::update(uint32_t now_ms) {
       break;
     case Screen::Playing:
       if (!m_.paused) {
-        if (now_ - last_heard_ > kTimeoutMs) {
+        if (!solo_ && now_ - last_heard_ > kTimeoutMs) {
           fail("Connection Error", role_ == Role::Host ? "Lost connection to opponent." : "Lost connection to host.");
           break;
         }

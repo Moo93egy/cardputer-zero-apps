@@ -30,7 +30,8 @@ constexpr int kMaxScore = 7;
 }  // namespace field
 
 enum class Role { None, Host, Client };
-enum class Screen { NameEntry, Menu, HostWaiting, Searching, Lobby, Playing, GameOver, Error };
+enum class Level { Easy, Normal, Hard };
+enum class Screen { NameEntry, Menu, SoloSetup, HostWaiting, Searching, Lobby, Playing, GameOver, Error };
 
 struct Match {
   float ball_x = field::kW / 2, ball_y = field::kH / 2;
@@ -55,6 +56,8 @@ class Game {
   bool quit() const { return quit_; }
   Screen screen() const { return screen_; }
   Role role() const { return role_; }
+  bool solo() const { return solo_; }  // against the computer; role() is then Host
+  Level level() const { return level_; }
   const Match& match() const { return m_; }
   const std::string& name() const { return name_; }
   const std::string& opponent() const { return opponent_; }
@@ -70,6 +73,7 @@ class Game {
   void show(Screen s);
   void to_menu();
   void start_role(Role role);
+  void solo_start(Level level);
   void host_start();
   void fail(const std::string& title, const std::string& text);
 
@@ -82,6 +86,7 @@ class Game {
   void send_paddle();
 
   void step_host(float dt);
+  void step_computer(float dt);
   void step_client(float dt);
   bool step_ball(float dt);  // true if it bounced
   void prepare_serve(int direction);
@@ -101,6 +106,10 @@ class Game {
   Peer peer_;
   int paddle_ = 0;
   bool quit_ = false;
+  bool solo_ = false;
+  Level level_ = Level::Normal;
+  float aim_ = 0;           // how far the computer will be off at the next ball, in field units
+  bool incoming_ = false;   // the ball is flying towards the computer
 
   uint32_t now_ = 0;
   bool started_ = false;

@@ -14,6 +14,7 @@ constexpr float kBallR = 6.3f;
 
 constexpr Color kLeft = 0x22D3EE;   // host
 constexpr Color kRight = 0xFF7A45;  // client
+constexpr Color kSolo = 0xA78BFA;
 constexpr Color kWhite = 0xFFFFFF;
 constexpr Color kText = 0xE6ECF8;
 constexpr Color kDim = 0x8FA0C0;
@@ -234,22 +235,46 @@ void View::draw_menu(const Game& g, Canvas& c) const {
   c.text(end, 25, "Multi", kMedium, kRight);
 
   const NetStatus& s = g.net();
-  const std::string net = s.connected ? s.link.substr(0, 20) + "   " + s.ip : "No network. Join Wi-Fi in the device settings.";
+  const std::string net = s.connected ? s.link.substr(0, 20) + "   " + s.ip : "No network: you can still play solo";
   const float half = text_width(net, kSmall) / 2;
   c.circle(kMid - half - 5, 58.5f, 3, s.connected ? kGood : kBad);
   c.text(kMid + 5, 54, net, kSmall, s.connected ? kDim : kBad, Align::Center);
 
-  for (int i = 0; i < 2; ++i) {
-    const float left = i ? 165.0f : 17.0f;
-    const Color color = i ? kRight : kLeft;
-    c.round_rect(left, 76, 138, 40, 9, mix(kNight, color, 0.20f), 0.92f);
-    c.round_frame(left, 76, 138, 40, 9, 1.4f, color);
-    c.round_rect(left + 9, 85, 22, 22, 5, color);
-    c.text(left + 20, 89.5f, i ? "J" : "H", kMedium, kNight, Align::Center);
-    c.text(left + 40, 89.5f, i ? "Join" : "Host", kMedium, kWhite);
+  struct Card {
+    const char *key, *label;
+    Color color;
+  };
+  static constexpr Card kCards[] = {{"H", "Host", kLeft}, {"J", "Join", kRight}, {"S", "Solo", kSolo}};
+  for (int i = 0; i < 3; ++i) {
+    const Card& card = kCards[i];
+    const float left = 12.0f + 101.0f * static_cast<float>(i);
+    c.round_rect(left, 76, 94, 40, 9, mix(kNight, card.color, 0.20f), 0.92f);
+    c.round_frame(left, 76, 94, 40, 9, 1.4f, card.color);
+    c.round_rect(left + 8, 85, 22, 22, 5, card.color);
+    c.text(left + 19, 89.5f, card.key, kMedium, kNight, Align::Center);
+    c.text(left + 38, 89.5f, card.label, kMedium, kWhite);
   }
   c.text(kMid, 129, "Playing as " + g.name(), kSmall, kText, Align::Center);
   hints(c, {{"F", "up"}, {"X", "down"}, {"N", "name"}, {"Esc", "exit"}});
+}
+
+void View::draw_solo(const Game& g, Canvas& c) const {
+  c.text(kMid, 22, "Play the computer", kMedium, kWhite, Align::Center);
+  static constexpr const char* kNames[] = {"Easy", "Normal", "Hard"};
+  static constexpr const char* kAbout[] = {"Slow, and often misses", "A fair match", "As fast as you, rarely misses"};
+  static constexpr Color kColors[] = {kGood, 0xFFD84D, kBad};
+  const int chosen = static_cast<int>(g.level());
+  for (int i = 0; i < 3; ++i) {
+    const float left = 12.0f + 101.0f * static_cast<float>(i);
+    const bool on = i == chosen;
+    if (on) c.glow(left, 54, 94, 50, 9, 14, kColors[i], 0.35f);
+    c.round_rect(left, 54, 94, 50, 9, mix(kNight, kColors[i], on ? 0.35f : 0.10f), 0.95f);
+    c.round_frame(left, 54, 94, 50, 9, on ? 2.0f : 1.2f, kColors[i], on ? 1.0f : 0.5f);
+    c.text(left + 47, 63, std::to_string(i + 1), kSmall, kColors[i], Align::Center);
+    c.text(left + 47, 80, kNames[i], kMedium, on ? kWhite : kDim, Align::Center);
+  }
+  c.text(kMid, 118, kAbout[chosen], kSmall, kText, Align::Center);
+  hints(c, {{"Z", "left"}, {"C", "right"}, {"Enter", "play"}, {"Q", "back"}});
 }
 
 void View::draw_name(const Game& g, Canvas& c) const {
@@ -337,6 +362,7 @@ void View::draw(const Game& g, Canvas& c) const {
   switch (g.screen()) {
     case Screen::NameEntry: return draw_name(g, c);
     case Screen::Menu: return draw_menu(g, c);
+    case Screen::SoloSetup: return draw_solo(g, c);
     case Screen::Lobby: return draw_lobby(g, c);
     case Screen::GameOver: return draw_result(g, c);
     case Screen::Error: return draw_error(g, c);

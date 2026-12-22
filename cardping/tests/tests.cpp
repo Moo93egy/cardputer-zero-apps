@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstring>
 #include <deque>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -210,6 +211,65 @@ static void test_drawn_ball_is_smooth() {
   CHECK(worst < 10);
 }
 
+// Plays solo matches with a player who follows the ball at full speed but misjudges it by up to
+// `error`. Returns the points of the player and the computer.
+static std::pair<int, int> solo_points(char level, float error, int matches) {
+  Wire w(1);
+  Wire nobody(2);
+  w.other = &nobody;
+  Game g(w, 7, "Osama");
+  std::mt19937 rng(5);
+  uint32_t now = 0;
+  g.update(now);
+  Pair::press(g, 's');
+  Pair::press(g, level);
+  int won = 0, lost = 0;
+  float aim = 0;
+  bool away = true;
+  for (int i = 0; i < matches; ++i) {
+    for (int f = 0; f < 60 * 1200 && g.screen() == Screen::Playing; ++f) {
+      const Match& m = g.match();
+      if (m.ball_vx < 0 && away) aim = std::uniform_real_distribution<float>(-error, error)(rng);
+      away = m.ball_vx >= 0;
+      const float d = m.ball_y + aim - m.host_y;
+      g.set_paddle(d > 3 ? 1 : d < -3 ? -1 : 0);
+      g.update(now += 16);
+    }
+    CHECK(g.screen() == Screen::GameOver);
+    won += g.match().host_score;
+    lost += g.match().client_score;
+    Pair::press(g, ' ');
+  }
+  CHECK(!w.is_open && nobody.inbox.empty());  // solo never touches the network
+  return {won, lost};
+}
+
+static void test_solo() {
+  // A decent player: easy should be a clear win, normal close, hard a clear loss.
+  int share[3];
+  for (int i = 0; i < 3; ++i) {
+    const auto [won, lost] = solo_points(static_cast<char>('1' + i), 19.5f, 40);
+    share[i] = 100 * won / (won + lost);
+    std::printf("level %d: a decent player wins %d%% of the points\n", i + 1, share[i]);
+  }
+  CHECK(share[0] > 60 && share[1] > 38 && share[1] < 62 && share[2] < 40);
+
+  Pair p;
+  Pair::press(p.host, 's');
+  CHECK(p.host.screen() == Screen::SoloSetup && p.host.level() == Level::Normal);
+  Pair::press(p.host, 'c');
+  p.host.key({ui::Key::Enter});
+  CHECK(p.host.screen() == Screen::Playing && p.host.solo() && p.host.level() == Level::Hard);
+  p.run(1000);
+  Pair::esc(p.host);
+  const float y = p.host.match().client_y;
+  p.run(6000);  // no connection timeout, and the computer pauses too
+  CHECK(p.host.match().paused && p.host.match().client_y == y && p.host.screen() == Screen::Playing);
+  Pair::press(p.host, 'q');
+  p.link();  // two players right after a solo match
+  CHECK(!p.host.solo() && p.host.screen() == Screen::Lobby && p.client.screen() == Screen::Lobby);
+}
+
 static void test_name() {
   CHECK(clean_name("  A\tB \xC3\xA9 ") == "AB");
   CHECK(clean_name("12345678901234567890").size() == 15);
@@ -230,6 +290,7 @@ int main() {
   test_losses();
   test_original_packets();
   test_drawn_ball_is_smooth();
+  test_solo();
   test_name();
   std::printf(g_failed ? "%d checks failed\n" : "all tests passed\n", g_failed);
   return g_failed != 0;

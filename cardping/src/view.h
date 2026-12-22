@@ -39,6 +39,7 @@ class View {
 
   void draw_match(const Game& g, Canvas& c) const;
   void draw_menu(const Game& g, Canvas& c) const;
+  void draw_solo(const Game& g, Canvas& c) const;
   void draw_name(const Game& g, Canvas& c) const;
   void draw_waiting(const Game& g, Canvas& c) const;
   void draw_lobby(const Game& g, Canvas& c) const;

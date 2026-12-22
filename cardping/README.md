@@ -8,6 +8,10 @@ It plays Zero against Zero, and Zero against a Cardputer or ADV running the orig
 
 ## Play
 
+**Solo:** press **S** in the menu and pick easy, normal or hard. No network needed.
+
+**Two players:**
+
 1. Put both devices on the same network (the Zero uses the connection of the system; set it up in the
    device settings). Guest networks that isolate their clients do not work.
 2. One player presses **H** (host), the other **J** (join). They find each other within a second.
@@ -30,6 +34,8 @@ which the original ignores.
 
 Different from the original:
 
+- Solo mode against the computer. It is limited to a player's speed and misjudges the ball by an amount that
+  depends on the level (`kSkills` in `src/game.cpp`).
 - New graphics: coloured table, glowing ball with a trail, sparks, goal effects, redesigned menus. `Game` holds
   the rules and `View` only draws them.
 - No Wi-Fi setup screens: the system does that. The name is remembered.
