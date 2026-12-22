@@ -43,18 +43,6 @@ fun MeTab(askNotifications: () -> Unit) {
     LazyColumn(Modifier.fillMaxWidth(), contentPadding = pagePadding(110.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { BigTitle(s(R.string.tab_me)) }
         item {
-            Panel(Modifier.fillMaxWidth(), c.tint, c.tintLine, 16.dp) {
-                Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconTile(R.drawable.ic_id_card, c.green, 52.dp)
-                    Column(Modifier.weight(1f)) {
-                        T(s(R.string.badge_card), size = 17.sp, weight = FontWeight.Bold)
-                        T(s(R.string.badge_card_text), size = 13.sp, color = c.dim)
-                    }
-                }
-                Pill(s(R.string.badge_edit), Modifier.fillMaxWidth().padding(top = 14.dp), R.drawable.ic_pencil, PillStyle.Solid, big = true) { nav.open(Screen.Badge) }
-            }
-        }
-        item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Tile(R.drawable.ic_package, c.green, s(R.string.my_apps), installed?.size, Modifier.weight(1f)) { nav.open(Screen.Shelf(ShelfKind.Installed)) }

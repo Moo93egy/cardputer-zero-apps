@@ -18,19 +18,12 @@ type phone struct {
 	Added int64  `json:"added"`
 }
 
-type badge struct {
-	Name  string `json:"name"`
-	Title string `json:"title"`
-	Bio   string `json:"bio"`
-}
-
 // state is everything ZeroLink remembers, in one file that only the device's user can read.
 type state struct {
 	mu     sync.Mutex
 	dir    string
 	ID     string   `json:"id"`
 	Phones []phone  `json:"phones"`
-	Badge  badge    `json:"badge"`
 	Local  []string `json:"local"` // packages installed from a file, which may be removed again
 }
 
@@ -93,12 +86,6 @@ func (s *state) phones() []phone {
 	return append([]phone{}, s.Phones...)
 }
 
-func (s *state) getBadge() badge {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.Badge
-}
-
 func (s *state) isLocal(pkg string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -108,4 +95,12 @@ func (s *state) isLocal(pkg string) bool {
 		}
 	}
 	return false
+}
+
+// addLocal remembers a package that is not from the store.
+func (s *state) addLocal(pkg string) error {
+	if s.isLocal(pkg) {
+		return nil
+	}
+	return s.change(func() { s.Local = append(s.Local, pkg) })
 }

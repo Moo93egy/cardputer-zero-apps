@@ -13,6 +13,7 @@ class App : Application() {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     lateinit var link: Link private set
     lateinit var store: Store private set
+    lateinit var repos: Repos private set
     lateinit var settings: Settings private set
 
     override fun onCreate() {
@@ -20,6 +21,7 @@ class App : Application() {
         settings = Settings(this)
         link = Link(this, scope)
         store = Store(this, scope)
+        repos = Repos(this)
         Notifications.createChannels(this)
         Updates.schedule(this, settings.notifyUpdates.value)
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {

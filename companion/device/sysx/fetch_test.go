@@ -48,3 +48,10 @@ func TestPasswordLastsForWaitingJobs(t *testing.T) {
 		t.Fatal("kept after the last job")
 	}
 }
+
+func TestDownloadErrorHidesTheAddress(t *testing.T) {
+	err := Fetch(context.Background(), "https://127.0.0.1:1/a.deb?token=secret", filepath.Join(t.TempDir(), "x"), "", func(int) {})
+	if err == nil || strings.Contains(err.Error(), "secret") {
+		t.Fatal(err)
+	}
+}

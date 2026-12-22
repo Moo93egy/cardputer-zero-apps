@@ -8,8 +8,9 @@ An Android companion app for the Cardputer Zero, and the small service on the de
 | Wi-Fi | Choose the device's network and type its password on the phone |
 | Apps | Browse the Cardputer Zero store, install, update and remove apps on the device |
 | Share | Send files from any Android app to `~/Downloads`; a `.deb` is installed |
-| Badge | A name badge and a photo slideshow on the device's screen, in any script |
-| Status | Battery, storage, memory, temperature, network; restart and power off |
+| GitHub | Install a `.deb` from the releases or a branch of any repository, private ones with a token |
+| Resources | Processor, memory, swap, disks, network, battery, and what uses the memory; restart and power off |
+| On the device | An info screen (packages, apps, storage, memory and more) and a photo slideshow |
 
 ZeroLink is an independent project and not affiliated with M5Stack or FoloToy.
 

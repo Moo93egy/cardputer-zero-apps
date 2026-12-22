@@ -16,6 +16,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import zerolink.app.App
 import zerolink.app.Link
+import zerolink.app.Repos
 import zerolink.app.Settings
 import zerolink.app.Store
 import zerolink.app.errorText
@@ -28,7 +29,9 @@ sealed interface Screen {
     data object Makers : Screen
     data object PastPicks : Screen
     data object Wifi : Screen
-    data object Badge : Screen
+    data object Resources : Screen
+    data object Repos : Screen
+    data class Repository(val full: String) : Screen
     data object Album : Screen
     data object Phones : Screen
     data object Guide : Screen
@@ -83,6 +86,7 @@ class Nav : ViewModel() {
 class Env(val app: App, val nav: Nav, val scan: () -> Unit, val allow: () -> Unit, val sendFiles: () -> Unit) {
     val link: Link get() = app.link
     val store: Store get() = app.store
+    val repos: Repos get() = app.repos
     val settings: Settings get() = app.settings
 }
 

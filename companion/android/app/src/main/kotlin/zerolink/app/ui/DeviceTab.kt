@@ -88,7 +88,7 @@ fun DeviceTab() {
                     { Tool(R.drawable.ic_send, c.green, s(R.string.tool_send), s(R.string.tool_send_sub), it, env.sendFiles) },
                 )
                 Pair2(
-                    { Tool(R.drawable.ic_id_card, c.purple, s(R.string.tool_badge), s(R.string.tool_badge_sub), it) { nav.open(Screen.Badge) } },
+                    { Tool(R.drawable.ic_cpu, c.purple, s(R.string.resources), s(R.string.resources_sub), it) { nav.open(Screen.Resources) } },
                     { Tool(R.drawable.ic_images, c.amber, s(R.string.tool_album), s(R.string.tool_album_sub), it) { nav.open(Screen.Album) } },
                 )
                 Pair2(
@@ -133,6 +133,7 @@ private fun ConnectCard() {
 @Composable
 private fun DeviceCard(name: String, conn: Conn, st: Status?) {
     val online = conn is Conn.Online
+    val nav = LocalEnv.current.nav
     HeroPanel {
         ZeroPicture(Modifier.fillMaxWidth().height(130.dp), live = online)
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -157,17 +158,29 @@ private fun DeviceCard(name: String, conn: Conn, st: Status?) {
         }
         if (st != null) {
             Row(Modifier.fillMaxWidth().padding(top = 12.dp).height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
-                Meter(R.drawable.ic_hard_drive, s(R.string.disk), size(st.diskFree), st.diskFree, st.diskTotal, Modifier.weight(1f).fillMaxHeight())
-                Meter(R.drawable.ic_memory_stick, s(R.string.memory), size(st.memFree), st.memFree, st.memTotal, Modifier.weight(1f).fillMaxHeight())
+                Meter(R.drawable.ic_hard_drive, s(R.string.disk), s(R.string.free, size(st.diskFree)), st.diskFree, st.diskTotal, Modifier.weight(1f).fillMaxHeight())
+                Meter(R.drawable.ic_memory_stick, s(R.string.memory), s(R.string.free, size(st.memFree)), st.memFree, st.memTotal, Modifier.weight(1f).fillMaxHeight())
                 Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(10.dp)).background(c.raised).padding(10.dp)) {
                     Label(R.drawable.ic_thermometer, s(R.string.temperature))
                     T(if (st.temp > 0) "%.0f °C".format(Locale.ROOT, st.temp) else "–", size = 14.sp, weight = FontWeight.SemiBold, lines = 1)
                 }
             }
-            T(
-                listOf(st.os, st.ip).filter { it.isNotEmpty() }.joinToString(" · "),
-                Modifier.padding(top = 10.dp), 12.sp, c.faint, lines = 2,
-            )
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp).height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
+                val cell = Modifier.weight(1f).fillMaxHeight()
+                Meter(R.drawable.ic_cpu, s(R.string.processor), if (st.cpu >= 0) "${st.cpu}%" else "–", 100L - st.cpu, if (st.cpu >= 0) 100 else 0, cell)
+                Meter(
+                    R.drawable.ic_layout_grid, s(R.string.swap), if (st.swapTotal > 0) s(R.string.free, size(st.swapFree)) else "–", st.swapFree, st.swapTotal, cell,
+                )
+                Meter(R.drawable.ic_history, s(R.string.uptime), duration(st.uptime), 0, 0, cell)
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(10.dp)).clickable { nav.open(Screen.Resources) }.padding(vertical = 8.dp),
+                Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
+            ) {
+                T(listOf(st.os, st.ip).filter { it.isNotEmpty() }.joinToString(" · "), Modifier.weight(1f), 12.sp, c.faint, lines = 2)
+                T(s(R.string.details), size = 13.sp, color = c.green, weight = FontWeight.SemiBold)
+                Chevron(tint = c.green, size = 15.dp)
+            }
         }
     }
 }
@@ -179,14 +192,14 @@ private fun Label(icon: Int, text: String) = Row(verticalAlignment = Alignment.C
 }
 
 @Composable
-private fun Meter(icon: Int, label: String, free: String, left: Long, total: Long, modifier: Modifier) = Column(
+fun Meter(icon: Int, label: String, value: String, left: Long, total: Long, modifier: Modifier) = Column(
     modifier.clip(RoundedCornerShape(10.dp)).background(c.raised).padding(10.dp),
 ) {
     Label(icon, label)
-    T(s(R.string.free, free), size = 14.sp, weight = FontWeight.SemiBold, lines = 2)
+    T(value, size = 14.sp, weight = FontWeight.SemiBold, lines = 2)
     if (total > 0) {
         LinearProgressIndicator(
-            { 1f - left.toFloat() / total }, Modifier.fillMaxWidth().padding(top = 5.dp).height(3.dp), c.green, c.line, gapSize = 0.dp, drawStopIndicator = {},
+            { 1f - left.toFloat() / total }, Modifier.fillMaxWidth().padding(top = 5.dp).height(3.dp), if (left * 100 < total * 15) c.amber else c.green, c.line, gapSize = 0.dp, drawStopIndicator = {},
         )
     }
 }
@@ -270,12 +283,17 @@ fun Progress(percent: Int) {
 }
 
 @Composable
+fun Bar(part: Float, color: Color) = LinearProgressIndicator(
+    { part.coerceIn(0f, 1f) }, Modifier.fillMaxWidth().padding(bottom = 6.dp).height(4.dp), color, c.line, gapSize = 0.dp, drawStopIndicator = {},
+)
+
+@Composable
 private fun QuickStart() {
     val env = LocalEnv.current
     Row(Modifier.horizontalScroll(rememberScrollState()).height(IntrinsicSize.Min), Arrangement.spacedBy(10.dp)) {
         Step("1", R.drawable.ic_wifi, c.cyan, s(R.string.quick_wifi), s(R.string.quick_wifi_sub)) { env.nav.open(Screen.Wifi) }
         Step("2", R.drawable.ic_download, c.green, s(R.string.quick_apps), s(R.string.quick_apps_sub)) { env.nav.home(1) }
-        Step("3", R.drawable.ic_id_card, c.purple, s(R.string.quick_badge), s(R.string.quick_badge_sub)) { env.nav.open(Screen.Badge) }
+        Step("3", R.drawable.ic_cpu, c.purple, s(R.string.quick_resources), s(R.string.quick_resources_sub)) { env.nav.open(Screen.Resources) }
         Step("4", R.drawable.ic_send, c.amber, s(R.string.quick_share), s(R.string.quick_share_sub)) { env.nav.open(Screen.Guide) }
     }
 }
@@ -295,6 +313,13 @@ private fun Step(number: String, icon: Int, color: Color, title: String, sub: St
         T(title, size = 14.sp, weight = FontWeight.SemiBold, lines = 1)
         T(sub, size = 12.sp, color = c.dim, lines = 3)
     }
+}
+
+@Composable
+fun duration(seconds: Long): String = when {
+    seconds >= 86_400 -> s(R.string.days_hours, seconds / 86_400, seconds % 86_400 / 3_600)
+    seconds >= 3_600 -> s(R.string.hours_minutes, seconds / 3_600, seconds % 3_600 / 60)
+    else -> s(R.string.minutes, seconds / 60)
 }
 
 /** Sizes the way people read them. */

@@ -200,7 +200,7 @@ func TestUploads(t *testing.T) {
 	if r2["path"] == r["path"] {
 		t.Fatal("overwrote a file")
 	}
-	if _, code := p.upload("badge", "b", []byte("not an image"), ""); code != "bad_request" {
+	if _, code := p.upload("album", "b", []byte("not an image"), ""); code != "bad_request" {
 		t.Fatal(code)
 	}
 	var b bytes.Buffer
@@ -208,7 +208,7 @@ func TestUploads(t *testing.T) {
 	if _, code := p.upload("album", "a.png", b.Bytes(), ""); code != "" {
 		t.Fatal(code)
 	}
-	album := p.ok("badge.get", nil)["album"].([]any)
+	album := p.ok("album.list", nil)["album"].([]any)
 	if len(album) != 1 {
 		t.Fatal(album)
 	}
@@ -292,5 +292,33 @@ func TestInstallDuringRemoval(t *testing.T) {
 	}
 	if again := ask("apps.install"); again.ID != install.ID {
 		t.Fatal("the same install is queued twice")
+	}
+}
+
+func TestFetchFromALink(t *testing.T) {
+	s, addr := start(t)
+	p := pairPhone(t, s, addr)
+	p.want("bad_request", "apps.fetch", map[string]any{"url": "http://x/a.deb", "name": "a", "sudo": "zero"})
+	p.want("bad_request", "apps.fetch", map[string]any{"url": "https://x/a.deb", "pkg": "--root", "sudo": "zero"})
+	p.want("need_password", "apps.fetch", map[string]any{"url": "https://x/a.deb", "name": "a"})
+	p.ok("apps.fetch", map[string]any{"url": "https://x/a.deb", "name": "a.deb", "sudo": "zero"})
+	for end := time.Now().Add(10 * time.Second); s.listJobs()[0].State != "done"; time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal(s.listJobs())
+		}
+	}
+	for _, a := range p.ok("apps.list", nil)["apps"].([]any) {
+		if m := a.(map[string]any); m["pkg"] == "demo-app" && m["removable"] == true {
+			return
+		}
+	}
+	t.Fatal("the app is not listed as removable")
+}
+
+func TestDetails(t *testing.T) {
+	s, addr := start(t)
+	p := pairPhone(t, s, addr)
+	if d := p.ok("details", nil); d["packages"].(float64) < 1 || len(d["top"].([]any)) == 0 {
+		t.Fatal(d)
 	}
 }

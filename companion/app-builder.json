@@ -1,29 +1,29 @@
 {
   "package_name": "zerolink",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "app_name": "ZeroLink",
   "bin_name": "zerolink",
-  "description": "Links the Cardputer Zero to the ZeroLink Android app: Wi-Fi setup over Bluetooth, app store, file sharing, badge and photo album.",
+  "description": "Links the Cardputer Zero to the ZeroLink Android app: Wi-Fi setup over Bluetooth, app store, file sharing, info screen and photo album.",
   "store": {
-    "summary": "Pair your Android phone: Wi-Fi setup, app installs, files, badge and photos.",
+    "summary": "Pair your Android phone: Wi-Fi setup, app installs, files, device info and photos.",
     "locales": {
       "ar": {
         "title": "ZeroLink",
-        "summary": "اربط هاتفك الأندرويد: إعداد الواي فاي وتثبيت التطبيقات والملفات والشارة والصور"
+        "summary": "اربط هاتفك الأندرويد: إعداد الواي فاي وتثبيت التطبيقات والملفات ومعلومات الجهاز والصور"
       },
       "zh-CN": {
         "title": "ZeroLink",
-        "summary": "连接安卓手机：蓝牙配网、安装应用、传文件、徽章与相册"
+        "summary": "连接安卓手机：蓝牙配网、安装应用、传文件、设备信息与相册"
       }
     },
-    "description": "ZeroLink connects the Cardputer Zero to its Android companion app.\n\nOpen ZeroLink on the device and scan the code on its screen with the ZeroLink app on your phone. Then, from the phone:\n\n- Set up Wi-Fi over Bluetooth, without typing the password on the small keyboard\n- Browse the store, and install, update and remove apps\n- Send files and .deb packages from any app's share menu\n- See battery, storage, memory, temperature and network\n- Make a badge and a photo album for the Cardputer Zero's screen\n\nKeys on the device: left and right change the page, up and down choose a photo or a phone, DEL removes a paired phone, ESC leaves.\n\nThe connection is encrypted end to end between phone and device, and nothing goes through a server. A small background service runs as the normal user, never as root. Steps that need root, such as installing an app, ask for the password of the device's user.\n\nThe Android app is needed: https://github.com/Moo93egy/cardputer-zero-apps/tree/main/companion",
+    "description": "ZeroLink connects the Cardputer Zero to its Android companion app.\n\nOpen ZeroLink on the device and scan the code on its screen with the ZeroLink app on your phone. Then, from the phone:\n\n- Set up Wi-Fi over Bluetooth, without typing the password on the small keyboard\n- Browse the store, and install, update and remove apps\n- Send files and .deb packages from any app's share menu\n- Install .deb files from your own GitHub repositories\n- See processor, memory, storage, battery, temperature and network\n- Show photos on the Cardputer Zero's screen\n\nOn the device itself an info screen shows the installed packages and apps, storage, memory, swap, processor and temperature.\n\nKeys on the device: left and right change the page, up and down choose a photo or a phone, DEL removes a paired phone, ESC leaves.\n\nThe connection is encrypted end to end between phone and device, and nothing goes through a server. A small background service runs as the normal user, never as root. Steps that need root, such as installing an app, ask for the password of the device's user.\n\nThe Android app is needed: https://github.com/Moo93egy/cardputer-zero-apps/tree/main/companion",
     "categories": [
       "System Tools",
       "Radio & Comms"
     ],
     "screenshots": [
+      "screenshots/02-info.png",
       "screenshots/01-pair.png",
-      "screenshots/02-badge.png",
       "screenshots/03-phones.png"
     ],
     "icon": "assets/images/zerolink-256.png",

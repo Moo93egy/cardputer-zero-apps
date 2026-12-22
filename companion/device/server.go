@@ -250,7 +250,7 @@ func (ss *session) answer(r request) {
 }
 
 type params struct {
-	Name, Title, Bio     string
+	Name, URL            string
 	SSID, PSK, Sudo, Pkg string
 	Kind, SHA256         string
 	Action, Phone, Photo string
@@ -291,6 +291,8 @@ func (ss *session) call(r request) (any, error) {
 	switch r.M {
 	case "status":
 		return s.sys.Status(), nil
+	case "details":
+		return s.sys.Details(), nil
 	case "wifi.scan":
 		n, err := s.sys.ScanWifi(ctx)
 		return map[string]any{"networks": n}, err
@@ -313,6 +315,8 @@ func (ss *session) call(r request) (any, error) {
 		return map[string]any{"apps": apps}, err
 	case "apps.install":
 		return s.install(ctx, p.Pkg, p.Sudo)
+	case "apps.fetch":
+		return s.fetch(ctx, p)
 	case "apps.remove":
 		return s.remove(ctx, p.Pkg, p.Sudo)
 	case "jobs":
@@ -324,12 +328,8 @@ func (ss *session) call(r request) (any, error) {
 	case "upload.cancel":
 		ss.dropUpload(p.Upload)
 		return nil, nil
-	case "badge.get":
-		b := s.st.getBadge()
-		_, err := os.Stat(filepath.Join(s.st.dir, "badge"))
-		return map[string]any{"name": b.Name, "title": b.Title, "bio": b.Bio, "image": err == nil, "album": s.album()}, nil
-	case "badge.set":
-		return nil, s.st.change(func() { s.st.Badge = badge{clean(p.Name, 40), clean(p.Title, 60), clean(p.Bio, 160)} })
+	case "album.list":
+		return map[string]any{"album": s.album()}, nil
 	case "album.remove":
 		for _, id := range s.album() {
 			if id == p.Photo {
@@ -430,7 +430,7 @@ func (s *server) add(j *job) (any, error) {
 	s.mu.Lock()
 	var last *job // of this app, and not finished
 	for _, o := range s.jobs {
-		if o.Pkg == j.Pkg && o.State != "done" && o.State != "failed" {
+		if j.Pkg != "" && o.Pkg == j.Pkg && o.State != "done" && o.State != "failed" {
 			last = o
 		}
 	}
@@ -442,8 +442,8 @@ func (s *server) add(j *job) (any, error) {
 	s.nextJob++
 	j.ID, j.State = s.nextJob, "queued"
 	s.jobs = append(s.jobs, j)
-	if len(s.jobs) > 20 {
-		s.jobs = s.jobs[len(s.jobs)-20:]
+	if len(s.jobs) > 50 { // more than the queue holds, so no waiting job is forgotten
+		s.jobs = s.jobs[len(s.jobs)-50:]
 	}
 	copy := *j
 	s.mu.Unlock()
@@ -543,6 +543,44 @@ func (s *server) install(ctx context.Context, pkg, sudo string) (any, error) {
 	}})
 }
 
+// fetch installs a .deb from any https address, such as a GitHub repository.
+func (s *server) fetch(ctx context.Context, p params) (any, error) {
+	if !strings.HasPrefix(p.URL, "https://") || len(p.URL) > 8<<10 {
+		return nil, sysx.Errf("bad_request", "This is not a secure download link.")
+	}
+	if p.Pkg != "" && !sysx.PkgName.MatchString(p.Pkg) {
+		return nil, sysx.Errf("bad_request", "This is not a package name.")
+	}
+	if free := s.sys.Status().DiskFree; free > 0 && p.Size > free/2 {
+		return nil, sysx.Errf("failed", "Not enough free space on the device.")
+	}
+	if err := s.sys.CheckRoot(ctx, p.Sudo); err != nil {
+		return nil, err
+	}
+	return s.add(&job{Kind: "install", Pkg: p.Pkg, Title: clean(p.Name, 80), run: func(j *job) error {
+		ctx, cancel := context.WithTimeout(context.Background(), 40*time.Minute)
+		defer cancel()
+		path := filepath.Join(s.st.dir, "staging", fmt.Sprintf("job%d.deb", j.ID))
+		defer os.Remove(path)
+		s.publish(j, func() { j.State = "downloading" })
+		if err := s.sys.Download(ctx, p.URL, path, p.SHA256, func(n int) {
+			s.publish(j, func() { j.Percent = n })
+		}); err != nil {
+			return err
+		}
+		pkg, version, err := s.sys.DebInfo(path)
+		if err != nil {
+			return err
+		}
+		s.publish(j, func() { j.State, j.Percent, j.Pkg = "installing", 100, pkg })
+		if err := s.sys.InstallDeb(ctx, path); err != nil {
+			return err
+		}
+		s.installed(pkg, version)
+		return s.st.addLocal(pkg)
+	}})
+}
+
 func (s *server) remove(ctx context.Context, pkg, sudo string) (any, error) {
 	apps, err := s.apps(ctx)
 	if err != nil {
@@ -577,7 +615,7 @@ func (ss *session) beginUpload(p params) (any, error) {
 	limit := int64(maxUpload)
 	switch p.Kind {
 	case "file", "deb":
-	case "badge", "album":
+	case "album":
 		limit = 4 << 20
 	default:
 		return nil, sysx.Errf("bad_request", "Unknown kind of upload.")
@@ -658,7 +696,7 @@ func (ss *session) endUpload(ctx context.Context, p params) (any, error) {
 		}
 		return map[string]any{"path": path}, nil
 	case "deb":
-		pkg, version, err := sysx.DebInfo(tmp)
+		pkg, version, err := s.sys.DebInfo(tmp)
 		if err != nil {
 			return nil, err
 		}
@@ -675,13 +713,10 @@ func (ss *session) endUpload(ctx context.Context, p params) (any, error) {
 				return err
 			}
 			s.installed(pkg, version)
-			if s.st.isLocal(pkg) {
-				return nil
-			}
-			return s.st.change(func() { s.st.Local = append(s.st.Local, pkg) })
+			return s.st.addLocal(pkg)
 		}})
 	}
-	// badge and album
+	// album
 	f, err := os.Open(tmp)
 	if err != nil {
 		return nil, err
@@ -690,9 +725,6 @@ func (ss *session) endUpload(ctx context.Context, p params) (any, error) {
 	f.Close()
 	if err != nil || cfg.Width > 2000 || cfg.Height > 2000 {
 		return nil, sysx.Errf("bad_request", "Send a JPEG or PNG of at most 2000 x 2000 pixels.")
-	}
-	if u.kind == "badge" {
-		return nil, os.Rename(tmp, filepath.Join(s.st.dir, "badge"))
 	}
 	if len(s.album()) >= 50 {
 		return nil, sysx.Errf("failed", "The album is full (50 photos).")

@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -24,6 +25,8 @@ import (
 	"golang.org/x/image/font"
 	"golang.org/x/image/font/opentype"
 	"golang.org/x/image/math/fixed"
+
+	"zerolink/sysx"
 )
 
 //go:embed fonts/DejaVuSansCondensed.ttf
@@ -111,8 +114,11 @@ type Info struct {
 	Phones    []Phone  `json:"phones"`
 	Paired    string   `json:"paired"`
 	Album     []string `json:"album"`
-	Badge     bool     `json:"badge"`
 	Job       string   `json:"job"`
+	Packages  int      `json:"packages"`
+	Apps      int      `json:"apps"`
+
+	Status sysx.Status `json:"status"`
 }
 
 type client struct{ http.Client }
@@ -151,7 +157,7 @@ func (c *client) post(path string) (string, error) {
 }
 
 const (
-	pgBadge = iota
+	pgInfo = iota
 	pgAlbum
 	pgPair
 	pgPhones
@@ -209,7 +215,7 @@ func (u *ui) refresh() {
 	if err == nil {
 		var in Info
 		if err = json.Unmarshal(b, &in); err == nil {
-			if in.Badge != u.info.Badge || len(in.Album) != len(u.info.Album) {
+			if len(in.Album) != len(u.info.Album) {
 				clear(u.cache)
 			}
 			u.info = in
@@ -240,22 +246,8 @@ func (u *ui) draw() *image.RGBA {
 		return img
 	}
 	switch u.page {
-	case pgBadge:
-		if u.info.Badge {
-			if p := u.picture("/badge"); p != nil {
-				cover(img, p)
-				return img
-			}
-		}
-		box(img, image.Rect(10, 10, 310, 132), 12, line)
-		box(img, image.Rect(11, 11, 309, 131), 11, card)
-		centered(img, big, 62, text, u.info.Name)
-		centered(img, normal, 86, green, "ZeroLink")
-		if len(u.info.Phones) == 0 {
-			centered(img, small, 114, dim, "Press → twice to pair your phone")
-		} else {
-			centered(img, small, 114, dim, "Make your badge in the phone app")
-		}
+	case pgInfo:
+		u.drawInfo(img)
 	case pgAlbum:
 		if n := len(u.info.Album); n > 0 {
 			if p := u.picture("/album/" + url.PathEscape(u.info.Album[u.photo])); p != nil {
@@ -293,11 +285,103 @@ func (u *ui) draw() *image.RGBA {
 		}
 	}
 	if u.info.Job != "" {
+		fill(img, image.Rect(0, 118, W, 156), bg)
 		box(img, image.Rect(10, 134, 310, 153), 7, color.RGBA{0x12, 0x2A, 0x1E, 255})
 		centered(img, small, 148, green, u.info.Job)
 	}
 	u.tabs(img)
 	return img
+}
+
+func bytesText(n int64) string {
+	switch {
+	case n >= 10<<30:
+		return fmt.Sprintf("%d GB", n>>30)
+	case n >= 1<<30:
+		return fmt.Sprintf("%.1f GB", float64(n)/(1<<30))
+	}
+	return fmt.Sprintf("%d MB", n>>20)
+}
+
+func uptimeText(s int64) string {
+	switch {
+	case s >= 86400:
+		return fmt.Sprintf("%dd %dh", s/86400, s%86400/3600)
+	case s >= 3600:
+		return fmt.Sprintf("%dh %dm", s/3600, s%3600/60)
+	}
+	return fmt.Sprintf("%d min", s/60)
+}
+
+func (u *ui) drawInfo(img *image.RGBA) {
+	st := u.info.Status
+	write(img, strong, 10, 17, text, u.info.Name, 210)
+	if st.Battery >= 0 {
+		s := fmt.Sprintf("%d%%", st.Battery)
+		c := green
+		if st.Battery <= 20 {
+			c = amber
+		}
+		if st.Charging {
+			s = "charging " + s
+		}
+		write(img, small, W-10-font.MeasureString(small, s).Ceil(), 17, c, s, 90)
+	}
+	net := "Not on a network"
+	if u.info.IP != "" {
+		net = strings.Trim(u.info.SSID+"  "+u.info.IP, " ")
+	}
+	write(img, small, 10, 33, dim, net, 300)
+
+	percent := func(n int) string {
+		if n < 0 {
+			return "-"
+		}
+		return fmt.Sprintf("%d%%", n)
+	}
+	temp := "-"
+	if st.Temp > 0 {
+		temp = fmt.Sprintf("%.0f °C", st.Temp)
+	}
+	swap := "none"
+	if st.SwapTotal > 0 {
+		swap = bytesText(st.SwapFree) + " free"
+	}
+	// used is the filled part of a bar, or negative for no bar.
+	used := func(free, total int64) float64 {
+		if total <= 0 {
+			return -1
+		}
+		return 1 - float64(free)/float64(total)
+	}
+	cells := []struct {
+		label, value string
+		used         float64
+	}{
+		{"Packages", fmt.Sprint(u.info.Packages), -1},
+		{"Apps", fmt.Sprint(u.info.Apps), -1},
+		{"Running for", uptimeText(st.Uptime), -1},
+		{"Storage", bytesText(st.DiskFree) + " free", used(st.DiskFree, st.DiskTotal)},
+		{"Memory", bytesText(st.MemFree) + " free", used(st.MemFree, st.MemTotal)},
+		{"Swap", swap, used(st.SwapFree, st.SwapTotal)},
+		{"Processor", percent(st.CPU), float64(st.CPU) / 100},
+		{"Chip", temp, -1},
+		{"Phones", fmt.Sprint(len(u.info.Phones)), -1},
+	}
+	for i, c := range cells {
+		x, y := 8+i%3*102, 40+i/3*39
+		box(img, image.Rect(x, y, x+99, y+36), 6, card)
+		write(img, small, x+8, y+13, dim, c.label, 84)
+		write(img, strong, x+8, y+27, text, c.value, 84)
+		if c.used >= 0 {
+			fill(img, image.Rect(x+8, y+31, x+91, y+33), line)
+			col := green
+			if c.used > 0.85 {
+				col = amber
+			}
+			fill(img, image.Rect(x+8, y+31, x+8+int(83*min(c.used, 1)), y+33), col)
+		}
+	}
 }
 
 func (u *ui) drawPair(img *image.RGBA) {
@@ -393,9 +477,6 @@ func (u *ui) key(k key) bool {
 	case kEnter:
 		if u.page == pgPair {
 			u.enter()
-		} else if u.page == pgBadge && len(u.info.Phones) == 0 {
-			u.page = pgPair
-			u.enter()
 		}
 	case kDel:
 		if u.page == pgPhones && len(u.info.Phones) > 0 {
@@ -430,7 +511,7 @@ func Run(sock string) error {
 	keys(in)
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGTERM, syscall.SIGINT)
-	tick := time.NewTicker(time.Second)
+	tick := time.NewTicker(2 * time.Second)
 	defer tick.Stop()
 	made := time.Now()
 	for {

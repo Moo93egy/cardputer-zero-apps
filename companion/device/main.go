@@ -182,8 +182,8 @@ func (s *server) screenAPI(bt *ble.Server) http.Handler {
 		for _, p := range s.st.phones() {
 			in.Phones = append(in.Phones, screen.Phone{ID: p.ID, Name: p.Name})
 		}
-		_, err := os.Stat(filepath.Join(s.st.dir, "badge"))
-		in.Badge = err == nil
+		in.Status = st
+		in.Packages, in.Apps = s.sys.Counts()
 		s.mu.Lock()
 		in.Paired = s.pairedTo
 		s.mu.Unlock()
@@ -199,7 +199,6 @@ func (s *server) screenAPI(bt *ble.Server) http.Handler {
 		}
 		json.NewEncoder(w).Encode(in)
 	})
-	m.HandleFunc("GET /badge", func(w http.ResponseWriter, r *http.Request) { http.ServeFile(w, r, filepath.Join(s.st.dir, "badge")) })
 	m.HandleFunc("GET /album/{id}", func(w http.ResponseWriter, r *http.Request) {
 		http.ServeFile(w, r, filepath.Join(s.st.dir, "album", filepath.Base(r.PathValue("id"))))
 	})

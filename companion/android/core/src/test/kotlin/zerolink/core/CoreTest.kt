@@ -35,6 +35,35 @@ class CoreTest {
     }
 
     @Test
+    fun repositories() {
+        assertEquals(Repo("a-b", "c.d"), GitHub.parse(" https://github.com/a-b/c.d.git "))
+        assertEquals(Repo("a", "b"), GitHub.parse("a/b"))
+        assertEquals(Repo("a", "b"), GitHub.parse("git@github.com:a/b.git"))
+        assertEquals(Repo("a", "b"), GitHub.parse("github.com/a/b/releases/tag/v1"))
+        assertEquals(Repo("a", "b", "claude/x+y"), GitHub.parse("https://github.com/a/b/tree/claude/x+y?tab=readme#top"))
+        for (bad in listOf("", "a", "https://gitlab.com/a/b", "a/..", "a b/c", "https://github.com/a")) assertNull(GitHub.parse(bad), bad)
+    }
+
+    @Test
+    fun repositoryFiles() {
+        val r = Repo("a", "b")
+        val tree = """{"tree":[{"path":"dist/KeeZero_0.1.0_rev1_arm64.deb","type":"blob","size":5},{"path":"x/y_1.0_amd64.deb","type":"blob"},
+            {"path":"my app/tool.deb","type":"blob","size":7},{"path":"README.md","type":"blob"},{"path":"dir.deb","type":"tree"}]}"""
+        val (a, b) = GitHub.parseFiles(r, "claude/one", tree).also { assertEquals(2, it.size) }
+        assertEquals(listOf("keezero", "0.1.0_rev1"), listOf(a.pkg, a.version))
+        assertEquals("https://api.github.com/repos/a/b/contents/dist/KeeZero_0.1.0_rev1_arm64.deb?ref=claude%2Fone", a.api)
+        assertEquals("https://raw.githubusercontent.com/a/b/claude/one/my%20app/tool.deb", b.web)
+        assertEquals("", b.pkg)
+
+        val releases = """[{"tag_name":"v2","published_at":"2026-12-01T10:00:00Z","assets":[
+            {"name":"tool_2.0_arm64.deb","size":9,"url":"https://api.github.com/repos/a/b/releases/assets/1","browser_download_url":"https://github.com/x","digest":"sha256:ab"},
+            {"name":"tool_2.0_armhf.deb","url":"https://api.github.com/repos/a/b/releases/assets/2"},
+            {"name":"evil_1_arm64.deb","url":"https://example.com/"}]},{"tag_name":"v1","assets":[]}]"""
+        val one = GitHub.parseReleases(releases).single()
+        assertEquals(listOf("tool", "2.0", "ab"), one.files.single().let { listOf(it.pkg, it.version, it.sha256) })
+    }
+
+    @Test
     fun fragments() {
         for (n in listOf(0, 1, 18, 19, 20, 38, 5000)) {
             val m = Random.nextBytes(n)

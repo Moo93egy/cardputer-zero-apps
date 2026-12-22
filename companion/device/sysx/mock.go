@@ -2,6 +2,7 @@ package sysx
 
 import (
 	"context"
+	"os"
 	"sync"
 	"time"
 )
@@ -16,7 +17,7 @@ type Mock struct {
 
 func NewMock(id, name, version string, port int) *Mock {
 	return &Mock{Info: Status{ID: id, Name: name, Version: version, Model: "Cardputer Zero (demo)", OS: "Debian GNU/Linux 13 (trixie)",
-		Uptime: 8040, Battery: 82, Temp: 47.2, MemTotal: 439 << 20, MemFree: 212 << 20, DiskTotal: 29 << 30, DiskFree: 21 << 30,
+		Uptime: 8040, Battery: 82, Temp: 47.2, CPU: 12, SwapTotal: 439 << 20, SwapFree: 380 << 20, MemTotal: 439 << 20, MemFree: 212 << 20, DiskTotal: 29 << 30, DiskFree: 21 << 30,
 		SSID: "Home", Signal: 78, Port: port},
 		apps: []App{{"zerolink", version, "ZeroLink", false}, {"meshcore", "1.0.0", "MeshCore", true}, {"cardterm", "0.0.1", "cardterm", true}}}
 }
@@ -27,6 +28,19 @@ func (m *Mock) Status() Status {
 	s := m.Info
 	s.IP = LocalIP()
 	return s
+}
+
+func (m *Mock) Counts() (int, int) {
+	apps, _ := m.Apps()
+	return 1510 + len(apps), len(apps)
+}
+
+func (m *Mock) Details() Details {
+	packages, apps := m.Counts()
+	return Details{Kernel: "6.18.39+rpt-rpi-v8", Cores: 4, Freq: 600, FreqMax: 1000, Load: [3]float64{0.42, 0.61, 0.55}, Processes: 168,
+		Packages: packages, Apps: apps, Volts: 3.91, Received: 812 << 20, Sent: 74 << 20,
+		Disks: []Disk{{"/", 29 << 30, 21 << 30}, {"/media/zero/USB", 58 << 30, 40 << 30}},
+		Top:   []Process{{"APPLaunch", 38 << 20}, {"zerolink", 19 << 20}, {"NetworkManager", 12 << 20}}}
 }
 
 func (m *Mock) ScanWifi(ctx context.Context) ([]Network, error) {
@@ -105,4 +119,12 @@ func (m *Mock) Download(ctx context.Context, url, path, sum string, progress fun
 		time.Sleep(200 * time.Millisecond)
 	}
 	return nil
+}
+
+// DebInfo reads real packages. What Download pretends to fetch is called "demo-app".
+func (m *Mock) DebInfo(path string) (string, string, error) {
+	if _, err := os.Stat(path); err != nil {
+		return "demo-app", "1.0", nil
+	}
+	return DebInfo(path)
 }

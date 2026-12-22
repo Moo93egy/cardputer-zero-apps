@@ -31,6 +31,17 @@ data class Status(
     val uptime: Long = 0, val battery: Int = -1, val charging: Boolean = false, val temp: Double = 0.0,
     val memTotal: Long = 0, val memFree: Long = 0, val diskTotal: Long = 0, val diskFree: Long = 0,
     val ssid: String = "", val signal: Int = 0, val ip: String = "", val port: Int = 8637,
+    val cpu: Int = -1, val swapTotal: Long = 0, val swapFree: Long = 0,
+)
+
+@Serializable data class Disk(val path: String = "", val total: Long = 0, val free: Long = 0)
+@Serializable data class Process(val name: String = "", val memory: Long = 0)
+
+@Serializable
+data class Details(
+    val kernel: String = "", val cores: Int = 0, val freq: Int = 0, val freqMax: Int = 0, val load: List<Double> = emptyList(),
+    val processes: Int = 0, val packages: Int = 0, val apps: Int = 0, val volts: Double = 0.0, val received: Long = 0, val sent: Long = 0,
+    val disks: List<Disk> = emptyList(), val top: List<Process> = emptyList(),
 )
 
 @Serializable
@@ -51,9 +62,6 @@ data class Job(
 data class PhoneInfo(val id: String, val name: String = "", val added: Long = 0, val self: Boolean = false)
 
 @Serializable
-data class Badge(val name: String = "", val title: String = "", val bio: String = "", val image: Boolean = false, val album: List<String> = emptyList())
-
-@Serializable
 data class Paired(val phone: String, val key: String, val device: String, val name: String)
 
 @Serializable
@@ -67,6 +75,7 @@ private data class Incoming(val id: Int = 0, val r: JsonElement? = null, val e: 
 @Serializable private data class Jobs(val jobs: List<Job>? = null)
 @Serializable private data class OneJob(val job: Job)
 @Serializable private data class Phones(val phones: List<PhoneInfo>? = null)
+@Serializable private data class Album(val album: List<String>? = null)
 @Serializable private data class Upload(val upload: Int)
 @Serializable private data class Joined(val ssid: String = "", val ip: String = "")
 @Serializable data class Uploaded(val path: String? = null, val job: Job? = null, val photo: String? = null)
@@ -141,6 +150,7 @@ class Client(private val channel: Channel, scope: CoroutineScope) : Closeable {
 
     suspend fun pair(phoneName: String): Paired = ask("pair") { put("name", phoneName) }
     suspend fun status(): Status = ask("status")
+    suspend fun details(): Details = ask("details", 40_000)
     suspend fun scanWifi(): List<Network> = ask<Networks>("wifi.scan", 30_000).networks.orEmpty()
 
     suspend fun connectWifi(ssid: String, psk: String, hidden: Boolean = false, sudo: String? = null): String =
@@ -150,15 +160,17 @@ class Client(private val channel: Channel, scope: CoroutineScope) : Closeable {
     suspend fun install(pkg: String, sudo: String? = null): Job =
         ask<OneJob>("apps.install", 60_000) { put("pkg", pkg); put("sudo", sudo.orEmpty()) }.job
 
+    /** Lets the device download a .deb from [url] and install it. */
+    suspend fun fetch(url: String, name: String, pkg: String, size: Long, sha256: String, sudo: String? = null): Job =
+        ask<OneJob>("apps.fetch", 60_000) {
+            put("url", url); put("name", name); put("pkg", pkg); put("size", size); put("sha256", sha256); put("sudo", sudo.orEmpty())
+        }.job
+
     suspend fun remove(pkg: String, sudo: String? = null): Job =
         ask<OneJob>("apps.remove", 60_000) { put("pkg", pkg); put("sudo", sudo.orEmpty()) }.job
 
     suspend fun jobList(): List<Job> = ask<Jobs>("jobs").jobs.orEmpty()
-    suspend fun badge(): Badge = ask("badge.get")
-    suspend fun setBadge(name: String, title: String, bio: String) {
-        call("badge.set") { put("name", name); put("title", title); put("bio", bio) }
-    }
-
+    suspend fun album(): List<String> = ask<Album>("album.list").album.orEmpty()
     suspend fun removePhoto(id: String) { call("album.remove") { put("photo", id) } }
     suspend fun power(action: String, sudo: String? = null) { call("power") { put("action", action); put("sudo", sudo.orEmpty()) } }
     suspend fun phones(): List<PhoneInfo> = ask<Phones>("phones").phones.orEmpty()

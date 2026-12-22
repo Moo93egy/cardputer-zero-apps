@@ -29,7 +29,7 @@ Priority: optional
 Homepage: https://github.com/Moo93egy/cardputer-zero-apps
 Description: Link to the ZeroLink Android companion app
  Pairs an Android phone over Bluetooth LE or Wi-Fi: Wi-Fi setup, app store,
- file sharing, device status, badge and photo album.
+ file sharing, device status and photo album.
 EOF
 mkdir -p dist
 dpkg-deb --root-owner-group -Zxz --build "$ROOT" "dist/zerolink_${VERSION}_$ARCH.deb"

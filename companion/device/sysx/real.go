@@ -11,6 +11,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -26,6 +27,9 @@ type Real struct {
 	ID, Name, Version string
 	Port              int
 	sudo              sudoer
+
+	cpu    cpuMeter
+	counts counter
 
 	launcherMu sync.Mutex
 	launchers  map[string]string // the launcher file of "package version", empty if it has none
@@ -76,13 +80,14 @@ func LocalIP() string {
 }
 
 func (r *Real) Status() Status {
-	s := Status{ID: r.ID, Name: r.Name, Version: r.Version, Battery: -1, Port: r.Port, IP: LocalIP()}
+	s := Status{ID: r.ID, Name: r.Name, Version: r.Version, Battery: -1, CPU: r.cpu.percent(), Port: r.Port, IP: LocalIP()}
 	s.Model = readFile("/proc/device-tree/model")
 	s.OS = field(readFile("/etc/os-release"), "PRETTY_NAME=")
 	up, _ := strconv.ParseFloat(strings.Split(readFile("/proc/uptime")+" ", " ")[0], 64)
 	s.Uptime = int64(up)
 	mem := readFile("/proc/meminfo")
 	s.MemTotal, s.MemFree = kb(field(mem, "MemTotal:")), kb(field(mem, "MemAvailable:"))
+	s.SwapTotal, s.SwapFree = kb(field(mem, "SwapTotal:")), kb(field(mem, "SwapFree:"))
 	var fs syscall.Statfs_t
 	if syscall.Statfs("/", &fs) == nil {
 		s.DiskTotal, s.DiskFree = int64(fs.Blocks)*fs.Bsize, int64(fs.Bavail)*fs.Bsize
@@ -271,7 +276,7 @@ func (r *Real) install(path string) error {
 			return Errf("failed", "%s", tail(text, err))
 		}
 	}
-	return r.apt("--no-install-recommends", "--allow-downgrades", "install", path)
+	return r.apt("--no-install-recommends", "--allow-downgrades", "--reinstall", "install", path)
 }
 
 func (r *Real) InstallDeb(ctx context.Context, path string) error {
@@ -326,20 +331,24 @@ func (r *Real) Download(ctx context.Context, url, path, sum string, progress fun
 var stall = time.Minute
 
 // Fetch downloads over HTTPS and checks the SHA-256.
-func Fetch(ctx context.Context, url, path, sum string, progress func(int)) error {
-	if !strings.HasPrefix(url, "https://") {
-		return Errf("failed", "The catalogue has no secure download link.")
+func Fetch(ctx context.Context, from, path, sum string, progress func(int)) error {
+	if !strings.HasPrefix(from, "https://") {
+		return Errf("failed", "There is no secure download link.")
 	}
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	watch := time.AfterFunc(stall, func() { cancel(errors.New("no data for a minute")) })
 	defer watch.Stop()
-	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
+	req, err := http.NewRequestWithContext(ctx, "GET", from, nil)
 	if err != nil {
-		return err
+		return Errf("bad_request", "This is not a download link.")
 	}
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
+		var u *url.Error
+		if errors.As(err, &u) {
+			err = u.Err // without the address, which may hold the key to a private file
+		}
 		return Errf("needs_wifi", "Download failed: %v", cmp.Or(context.Cause(ctx), err))
 	}
 	defer res.Body.Close()
@@ -376,8 +385,8 @@ func Fetch(ctx context.Context, url, path, sum string, progress func(int)) error
 			return Errf("needs_wifi", "Download failed: %v", cmp.Or(context.Cause(ctx), err))
 		}
 	}
-	if hex.EncodeToString(h.Sum(nil)) != strings.ToLower(sum) {
-		return Errf("failed", "The download does not match the checksum in the catalogue.")
+	if sum != "" && hex.EncodeToString(h.Sum(nil)) != strings.ToLower(sum) {
+		return Errf("failed", "The download does not match its checksum.")
 	}
 	return f.Close()
 }
@@ -385,6 +394,8 @@ func Fetch(ctx context.Context, url, path, sum string, progress func(int)) error
 var PkgName = regexp.MustCompile(`^[a-z0-9][a-z0-9+.-]{1,80}$`)
 
 // DebInfo reads package name and version from a .deb.
+func (r *Real) DebInfo(path string) (pkg, version string, err error) { return DebInfo(path) }
+
 func DebInfo(path string) (pkg, version string, err error) {
 	get := func(f string) string {
 		out, _ := exec.Command("dpkg-deb", "-f", path, f).Output()

@@ -49,6 +49,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import zerolink.app.R
 import zerolink.app.Store
+import zerolink.app.Task
 import zerolink.app.errorText
 import zerolink.app.taskText
 import zerolink.core.DebVersion
@@ -115,6 +116,13 @@ fun AppsTab() {
                             }
                             T(s(R.string.open), size = 13.sp, color = c.green, weight = FontWeight.SemiBold)
                         }
+                    }
+                }
+            }
+            if (query.isEmpty() && category.isEmpty()) {
+                item {
+                    Panel(Modifier.fillMaxWidth(), pad = 0.dp) {
+                        Line(R.drawable.ic_code, c.purple, s(R.string.github), s(R.string.github_sub), first = true) { nav.open(Screen.Repos) }
                     }
                 }
             }
@@ -261,6 +269,7 @@ fun Cover(a: StoreApp) {
 @Composable
 fun AppCard(a: StoreApp) {
     val env = LocalEnv.current
+    val tasks by env.link.tasks.collectAsStateWithLifecycle()
     Panel(Modifier.fillMaxWidth(), pad = 12.dp, onClick = { env.nav.open(Screen.Detail(a.pkg)) }) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             AppIcon(a, 64.dp)
@@ -278,27 +287,46 @@ fun AppCard(a: StoreApp) {
             }
             InstallPill(a)
         }
+        TaskLine(tasks.lastOrNull { it.pkg == a.pkg })
     }
+}
+
+/** How far [task] is, or [idle] when there is nothing going on. */
+@Composable
+fun TaskPill(task: Task?, modifier: Modifier = Modifier, big: Boolean = false, idle: @Composable () -> Unit) {
+    val context = LocalContext.current
+    when {
+        task == null || task.done -> idle()
+        task.waiting -> Pill(s(R.string.task_waiting), modifier, style = PillStyle.Tint, big = big, reach = !big) {}
+        else -> Pill(if (big) taskText(context, task) else if (task.percent >= 0) "${task.percent}%" else "…", modifier, style = PillStyle.Tint, big = big, busy = true, reach = !big) {}
+    }
+}
+
+/** What happens with an app, below it in a list. */
+@Composable
+fun TaskLine(task: Task?) {
+    if (task == null || (task.done && task.error == null)) return
+    val context = LocalContext.current
+    T(taskText(context, task), Modifier.padding(top = 8.dp), 12.sp, if (task.error != null) c.red else c.dim, lines = 4)
+    if (!task.done && !task.waiting) Progress(task.percent)
 }
 
 /** Install, Update, Installed, or how far it is. */
 @Composable
 fun InstallPill(a: StoreApp, modifier: Modifier = Modifier, big: Boolean = false) {
     val env = LocalEnv.current
-    val context = LocalContext.current
     val installed by env.link.installed.collectAsStateWithLifecycle()
     val tasks by env.link.tasks.collectAsStateWithLifecycle()
     val device by env.link.device.collectAsStateWithLifecycle()
-    val task = tasks.lastOrNull { it.pkg == a.pkg && !it.done }
     val have = installed?.find { it.pkg == a.pkg }?.version
     val style = if (big) PillStyle.Solid else PillStyle.Tint
     val install = { if (device == null) env.scan() else { env.link.install(a.pkg, a.title); Unit } }
-    when {
-        task != null && task.waiting -> Pill(s(R.string.task_waiting), modifier, style = PillStyle.Tint, big = big) {}
-        task != null -> Pill(if (task.percent >= 0) "${task.percent}%" else if (big) taskText(context, task) else "…", modifier, style = PillStyle.Tint, big = big, busy = true) {}
-        have == null -> Pill(s(if (device == null && big) R.string.connect_to_install else R.string.install), modifier, style = style, big = big, onClick = install)
-        DebVersion.compare(a.version, have) > 0 -> Pill(s(R.string.update), modifier, style = PillStyle.Solid, big = big, onClick = install)
-        else -> Pill(s(R.string.installed), modifier, R.drawable.ic_check, PillStyle.Grey, big = big, enabled = false) {}
+    TaskPill(tasks.lastOrNull { it.pkg == a.pkg && !it.done }, modifier, big) {
+        when {
+            have == null -> Pill(s(if (device == null && big) R.string.connect_to_install else R.string.install), modifier, style = style, big = big, reach = !big, onClick = install)
+            DebVersion.compare(a.version, have) > 0 -> Pill(s(R.string.update), modifier, style = PillStyle.Solid, big = big, reach = !big, onClick = install)
+            else -> Pill(s(R.string.installed), modifier, R.drawable.ic_check, PillStyle.Grey, big = big, enabled = false, reach = !big) {}
+        }
     }
 }
 
@@ -322,6 +350,7 @@ fun DetailScreen(pkg: String) {
     val apps by env.store.apps.collectAsStateWithLifecycle()
     val saved by env.store.saved.collectAsStateWithLifecycle()
     val installed by env.link.installed.collectAsStateWithLifecycle()
+    val tasks by env.link.tasks.collectAsStateWithLifecycle()
     val a = apps.find { it.pkg == pkg }
     LaunchedEffect(pkg) { env.store.looked(pkg) }
     Page(
@@ -351,6 +380,8 @@ fun DetailScreen(pkg: String) {
             }
         }
         item { InstallPill(a, Modifier.fillMaxWidth(), big = true) }
+        val failed = tasks.lastOrNull { it.pkg == pkg }?.takeIf { it.error != null }
+        if (failed != null) item { TaskLine(failed) }
         val have = installed?.find { it.pkg == pkg }
         if (have?.removable == true) {
             item {
@@ -406,7 +437,7 @@ private fun permissionName(p: String) = when (p) {
 }
 
 @Composable
-private fun Fact(name: String, value: String) = Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), Arrangement.spacedBy(16.dp)) {
+fun Fact(name: String, value: String) = Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), Arrangement.spacedBy(16.dp)) {
     T(name, size = 13.sp, color = c.dim)
     T(value, Modifier.weight(1f), 13.sp, align = androidx.compose.ui.text.style.TextAlign.End)
 }
@@ -424,6 +455,7 @@ fun ShelfScreen(kind: ShelfKind) {
     val installed by env.link.installed.collectAsStateWithLifecycle()
     val saved by env.store.saved.collectAsStateWithLifecycle()
     val history by env.store.history.collectAsStateWithLifecycle()
+    val tasks by env.link.tasks.collectAsStateWithLifecycle()
     val title = when (kind) {
         ShelfKind.Installed -> R.string.on_your_zero
         ShelfKind.Saved -> R.string.saved
@@ -459,6 +491,14 @@ fun ShelfScreen(kind: ShelfKind) {
                         },
                     ),
                 )
+            }
+        }
+        if (kind == ShelfKind.Updates && list.size > 1) {
+            item {
+                val open = list.filter { a -> tasks.none { it.pkg == a.pkg && !it.done } }
+                Pill(s(R.string.update_all), Modifier.fillMaxWidth(), R.drawable.ic_refresh_cw, PillStyle.Solid, big = true, enabled = open.isNotEmpty()) {
+                    open.take(30).forEach { env.link.install(it.pkg, it.title) } // the device keeps 32 in its queue
+                }
             }
         }
         items(list, { it.pkg }) { AppCard(it) }

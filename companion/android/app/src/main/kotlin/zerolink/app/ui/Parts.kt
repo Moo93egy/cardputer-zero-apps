@@ -4,7 +4,10 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +35,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -89,10 +93,11 @@ fun Panel(
 
 enum class PillStyle { Solid, Tint, Outline, Grey }
 
+/** With [reach] it can also be hit a bit beside it, for small ones on something that can be tapped too. */
 @Composable
 fun Pill(
     text: String, modifier: Modifier = Modifier, @DrawableRes icon: Int? = null, style: PillStyle = PillStyle.Outline, big: Boolean = false,
-    enabled: Boolean = true, busy: Boolean = false, onClick: () -> Unit,
+    enabled: Boolean = true, busy: Boolean = false, reach: Boolean = false, onClick: () -> Unit,
 ) {
     val fore = when (style) {
         PillStyle.Solid -> c.onGreen
@@ -105,10 +110,13 @@ fun Pill(
         PillStyle.Outline -> c.card
         PillStyle.Grey -> c.raised
     }
+    val touch = remember { MutableInteractionSource() }
+    val click = Modifier.clickable(touch, if (reach) null else LocalIndication.current, enabled, role = Role.Button) { if (!busy) onClick() }
     Row(
-        modifier.heightIn(min = if (big) 48.dp else 34.dp).clip(CircleShape).background(back)
+        (if (reach) modifier.then(click).padding(horizontal = 6.dp, vertical = 9.dp) else modifier)
+            .heightIn(min = if (big) 48.dp else 34.dp).clip(CircleShape).background(back)
             .then(if (style == PillStyle.Outline) Modifier.border(BorderStroke(1.dp, c.tintLine), CircleShape) else Modifier)
-            .clickable(enabled = enabled && !busy, role = Role.Button, onClick = onClick)
+            .then(if (reach) Modifier.indication(touch, LocalIndication.current) else click)
             .alpha(if (enabled) 1f else 0.45f)
             .padding(horizontal = if (big) 20.dp else 13.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),

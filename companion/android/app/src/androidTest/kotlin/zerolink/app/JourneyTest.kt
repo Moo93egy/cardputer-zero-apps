@@ -3,7 +3,12 @@ package zerolink.app
 import android.content.Intent
 import android.graphics.Bitmap
 import android.os.ParcelFileDescriptor
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -14,16 +19,23 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.core.net.toUri
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
+import okhttp3.Interceptor
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
 
 private val QUEUE = listOf("pocket-sysmon", "muser", "cz-desk-mode")
 
@@ -39,6 +51,7 @@ class JourneyTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
     private var shots = 0
+    private val secret = SemanticsMatcher.keyIsDefined(SemanticsProperties.Password)
 
     private fun shell(command: String) =
         ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command)).use { it.readBytes().decodeToString() }
@@ -56,6 +69,24 @@ class JourneyTest {
     private fun tap(text: String) = ui.onAllNodesWithText(text).onFirst().performClick()
     private fun scrollTo(text: String) = ui.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText(text))
     private fun back() = ui.onNodeWithContentDescription("Back").performClick()
+
+    private fun gitHub(chain: Interceptor.Chain, asked: MutableList<String>): Response {
+        val q = chain.request()
+        asked += q.url.host
+        val path = q.url.encodedPath.removePrefix("/repos/me/tool")
+        val file = """"name":"demo-app_1.0_arm64.deb","size":4096"""
+        val (code, body) = when {
+            q.header("Authorization") != "Bearer made-up" -> 404 to "{}"
+            path == "" -> 200 to """{"default_branch":"main"}"""
+            path == "/releases" -> 200 to
+                """[{"tag_name":"v1.0","published_at":"2026-12-20T10:00:00Z","assets":[{$file,"url":"https://api.github.com/repos/me/tool/releases/assets/7"}]}]"""
+            path == "/git/trees/main" -> 200 to """{"tree":[{"path":"dist/other-tool_0.3_arm64.deb","type":"blob","size":81920}]}"""
+            path == "/releases/assets/7" -> 302 to ""
+            else -> 404 to "{}"
+        }
+        return Response.Builder().request(q).protocol(Protocol.HTTP_1_1).code(code).message("-").body(body.toResponseBody())
+            .apply { if (code == 302) header("Location", "https://files.example/demo?for=minutes") }.build()
+    }
 
     @Test
     fun journey() {
@@ -96,39 +127,39 @@ class JourneyTest {
             }
             back()
 
-            // The badge
-            scrollTo("Badge")
-            tap("Badge")
-            wait("Title or nickname")
-            for ((label, text) in listOf("Name" to "Osama", "Title or nickname" to "Maker", "A few words" to "Cardputer Zero apps")) {
-                ui.onNode(hasText(label) and hasSetTextAction()).performTextInput(text)
-            }
-            shot("badge")
-            scrollTo("Show on my Zero")
-            tap("Show on my Zero")
-            wait("Your badge is on your Zero.")
+            // What the device is busy with
+            scrollTo("Details")
+            tap("Details")
+            wait("Load (1, 5, 15 min)")
+            shot("resources")
+            scrollTo("What uses the memory")
+            shot("resources-2")
             back()
 
-            // Install an app, with a wrong and then the right password of the device
+            // Install from the list, with a tap just beside the small button, a wrong and then the right password
             tap("Apps")
             wait("Weekly picks", 60)
             ui.onNode(hasSetTextAction()).performTextInput("Freedoom Zero")
             shell("input keyevent KEYCODE_ESCAPE")
             wait("Freedoom Zero")
-            ui.onAllNodes(hasText("Freedoom Zero") and !hasSetTextAction()).onFirst().performClick()
-            ui.waitUntil("the app's page is open", 10_000) { ui.onAllNodesWithContentDescription("Save").fetchSemanticsNodes().isNotEmpty() }
-            Thread.sleep(3000)
-            shot("app")
-            tap("Install")
+            ui.onAllNodes(hasText("Install") and hasClickAction()).onFirst().performTouchInput { click(Offset(width / 2f, 4f)) }
             wait("Password of your Zero")
-            ui.onNode(hasSetTextAction()).performTextInput("wrong")
+            ui.onNode(secret).performTextInput("wrong")
             tap("Next")
             wait("The password is not right.")
             shot("password")
-            ui.onNode(hasSetTextAction()).performTextInput("zero")
+            ui.onNode(secret).performTextInput("zero")
             tap("Next")
+            ui.waitUntil("the list tells what happens", 30_000) {
+                ui.onAllNodes(hasText("Downloading", substring = true) or hasText("Installing…")).fetchSemanticsNodes().isNotEmpty()
+            }
+            shot("list-installing")
             wait("Installed", 60)
             assertEquals(1, context.app.link.installed.value.orEmpty().count { it.pkg == "0freedoom" })
+            assertEquals(emptyList<Any>(), ui.onAllNodesWithContentDescription("Save").fetchSemanticsNodes())
+            ui.onAllNodes(hasText("Freedoom Zero") and !hasSetTextAction()).onFirst().performClick()
+            ui.waitUntil("the app's page is open", 10_000) { ui.onAllNodesWithContentDescription("Save").fetchSemanticsNodes().isNotEmpty() }
+            Thread.sleep(3000)
             shot("app-installed")
 
             // Remove asks first; no is no
@@ -136,6 +167,29 @@ class JourneyTest {
             wait("Remove Freedoom Zero?")
             tap("Cancel")
             assertEquals(0, context.app.link.tasks.value.count { it.kind == "remove" })
+            back()
+
+            // A private GitHub repository. The answers are made up, so that the test needs neither GitHub nor a token.
+            val asked = java.util.Collections.synchronizedList(mutableListOf<String>())
+            context.app.repos.http = OkHttpClient.Builder().addInterceptor { gitHub(it, asked) }.build()
+            ui.onNode(hasSetTextAction()).performTextClearance()
+            wait("GitHub repos")
+            tap("GitHub repos")
+            tap("Add a repository")
+            ui.onNode(hasText("owner/name or the address") and hasSetTextAction()).performTextInput("https://github.com/me/tool")
+            tap("Save")
+            wait("GitHub shows no such repository. If it is private, add a token.")
+            ui.onNode(secret).performTextInput("made-up")
+            shot("repo-add")
+            tap("Save")
+            wait("Release v1.0")
+            shot("repo")
+            tap("Install")
+            wait("Reinstall", 60)
+            assertEquals(1, context.app.link.installed.value.orEmpty().count { it.pkg == "demo-app" && it.removable })
+            assertEquals(listOf("api.github.com"), asked.distinct())
+            shot("repo-installed")
+            back()
             back()
             tap("Me")
             shot("me-connected")

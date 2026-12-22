@@ -36,11 +36,16 @@ import zerolink.core.Client
 import zerolink.core.DeviceException
 import zerolink.core.InstalledApp
 import zerolink.core.PairLink
+import zerolink.core.Repo
+import zerolink.core.RepoFile
 import zerolink.core.Status
 import zerolink.core.TcpTransport
 import zerolink.core.Transport
 import zerolink.core.UnknownKeyException
 import java.io.IOException
+import java.math.BigInteger
+import java.net.InetAddress
+import java.net.NetworkInterface
 import java.net.Socket
 import zerolink.core.Job as DeviceJob
 
@@ -57,7 +62,7 @@ sealed interface Conn {
 /** One thing that is being sent or installed. [percent] is -1 when it is not known, [waiting] is true until its turn comes. */
 data class Task(
     val id: Int, val title: String, val kind: String, val pkg: String = "", val percent: Int = -1, val waiting: Boolean = true,
-    val done: Boolean = false, val error: Throwable? = null,
+    val done: Boolean = false, val error: Throwable? = null, val source: String = "",
 )
 
 /** The question for the device's own password. */
@@ -154,8 +159,20 @@ class Link(private val context: Context, private val scope: CoroutineScope) {
 
     /** Sockets that use Wi-Fi even while the phone prefers mobile data. */
     @Suppress("DEPRECATION")
-    private fun socket(): Socket {
+    private fun socket(host: String): Socket {
         val cm = context.getSystemService(ConnectivityManager::class.java)
+        val to = if (Regex("[0-9.]+").matches(host)) InetAddress.getByName(host) else null
+        fun near(a: InetAddress, bits: Int) = to != null && a.address.size == to.address.size &&
+            BigInteger(1, a.address).shiftRight(32 - bits) == BigInteger(1, to.address).shiftRight(32 - bits)
+        // The network that the device is on. It is none of Android's when the device uses the hotspot of this phone.
+        cm.allNetworks.firstOrNull { n -> cm.getLinkProperties(n)?.linkAddresses.orEmpty().any { near(it.address, it.prefixLength) } }
+            ?.let { return it.socketFactory.createSocket() }
+        val own = try {
+            NetworkInterface.getNetworkInterfaces()?.toList().orEmpty().flatMap { it.interfaceAddresses }
+        } catch (_: IOException) {
+            emptyList()
+        }
+        if (own.any { a -> a?.address != null && near(a.address, a.networkPrefixLength.toInt()) }) return Socket()
         val wifi = cm.allNetworks.firstOrNull { n ->
             cm.getNetworkCapabilities(n)?.let {
                 it.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) && !it.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
@@ -164,7 +181,7 @@ class Link(private val context: Context, private val scope: CoroutineScope) {
         return wifi?.socketFactory?.createSocket() ?: Socket()
     }
 
-    private suspend fun tcp(host: String, port: Int) = runInterruptible(Dispatchers.IO) { TcpTransport(host, port, 3_000, socket()) }
+    private suspend fun tcp(host: String, port: Int) = runInterruptible(Dispatchers.IO) { TcpTransport(host, port, 3_000, socket(host)) }
 
     private suspend fun reachable(host: String, port: Int) = try {
         tcp(host, port).close()
@@ -304,6 +321,13 @@ class Link(private val context: Context, private val scope: CoroutineScope) {
         follow(id, withPassword { sudo -> use { it.remove(pkg, sudo) } })
     }
 
+    /** Lets the device install a file of a GitHub repository. */
+    fun fetch(repos: Repos, r: Repo, f: RepoFile) = launchTask(f.pkg.ifEmpty { f.name }, "install", f.pkg, f.api) { id ->
+        // The address of a private file is valid for minutes only, so it is made when the device is about to use it.
+        tasks.first { l -> l.none { it.id < id && !it.done } }
+        follow(id, withPassword { sudo -> val url = repos.address(r, f); use { it.fetch(url, f.name, f.pkg, f.size, f.sha256, sudo) } })
+    }
+
     fun send(uri: Uri) {
         val (name, size) = describe(uri)
         val deb = name.endsWith(".deb", true)
@@ -318,7 +342,7 @@ class Link(private val context: Context, private val scope: CoroutineScope) {
         }
     }
 
-    /** Sends a picture for the badge or the album and returns its id. */
+    /** Sends a picture for the album and returns its id. */
     suspend fun sendPicture(kind: String, jpeg: ByteArray): String? = use { c ->
         needWifi(c)
         c.upload(kind, "$kind.jpg", jpeg.size.toLong(), jpeg.inputStream()).photo
@@ -340,9 +364,9 @@ class Link(private val context: Context, private val scope: CoroutineScope) {
 
     fun nameOf(uri: Uri) = describe(uri)
 
-    private fun launchTask(title: String, kind: String, pkg: String = "", block: suspend (Int) -> Unit): Job {
+    private fun launchTask(title: String, kind: String, pkg: String = "", source: String = "", block: suspend (Int) -> Unit): Job {
         val id = nextTask++
-        tasks.update { l -> l.filter { !it.done || it.error == null || it.pkg != pkg || pkg.isEmpty() } + Task(id, title, kind, pkg) }
+        tasks.update { l -> l.filter { !it.done || it.error == null || it.pkg != pkg || pkg.isEmpty() } + Task(id, title, kind, pkg, source = source) }
         WorkService.start(context)
         return scope.launch {
             try {

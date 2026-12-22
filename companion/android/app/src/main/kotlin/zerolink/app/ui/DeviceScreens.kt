@@ -4,7 +4,6 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,16 +27,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -49,16 +45,13 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import zerolink.app.Conn
 import zerolink.app.PasswordAsk
 import zerolink.app.Pictures
 import zerolink.app.R
 import zerolink.app.UserException
 import zerolink.app.errorText
-import zerolink.core.Badge
 import zerolink.core.DeviceException
 import zerolink.core.Network
 import zerolink.core.PhoneInfo
@@ -158,7 +151,7 @@ private fun WifiDialog(name: String?, close: () -> Unit, join: (String, String, 
 }
 
 @Composable
-private fun Secret(value: String, onChange: (String) -> Unit, label: String, error: String? = null) {
+fun Secret(value: String, onChange: (String) -> Unit, label: String, error: String? = null) {
     var show by remember { mutableStateOf(false) }
     Field(
         value, onChange, label, transform = if (show) VisualTransformation.None else PasswordVisualTransformation(),
@@ -213,72 +206,6 @@ fun PowerDialog(close: () -> Unit) {
 }
 
 @Composable
-fun BadgeScreen() {
-    val env = LocalEnv.current
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var badge by remember { mutableStateOf(Pictures.badge(context)) }
-    var style by remember { mutableIntStateOf(Pictures.style(context)) }
-    var photo by remember { mutableIntStateOf(0) } // counts changes of the photo
-    val unreadable = s(R.string.error_picture)
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) {
-            scope.launch {
-                try {
-                    Pictures.setPhoto(context, uri)
-                    photo++
-                } catch (_: IOException) {
-                    env.nav.notice = unreadable
-                }
-            }
-        }
-    }
-    val picture by produceState<android.graphics.Bitmap?>(null, badge, style, photo) {
-        value = withContext(Dispatchers.Default) { Pictures.drawBadge(context, badge, style) }
-    }
-    fun edit(b: Badge) {
-        badge = b
-        Pictures.keep(context, b, style)
-    }
-    val done = s(R.string.badge_sent)
-    Page(s(R.string.tool_badge), env.nav::back) {
-        item {
-            Box(Modifier.fillMaxWidth().aspectRatio(320f / 170f).clip(CardShape).background(Color.Black).border(1.dp, c.line, CardShape)) {
-                picture?.let { Image(it.asImageBitmap(), s(R.string.badge_preview), Modifier.fillMaxSize()) }
-            }
-        }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Pictures.styles.forEachIndexed { i, st ->
-                    Box(
-                        Modifier.size(34.dp).clip(CircleShape).background(Color(st.accent)).border(if (i == style) 3.dp else 0.dp, if (i == style) c.text else Color.Transparent, CircleShape)
-                            .clickable { style = i; Pictures.keep(context, badge, i) },
-                    )
-                }
-                Box(Modifier.weight(1f))
-                Pill(s(R.string.photo), icon = R.drawable.ic_images) { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-            }
-        }
-        item { Field(badge.name, { edit(badge.copy(name = it.take(40))) }, s(R.string.badge_name)) }
-        item { Field(badge.title, { edit(badge.copy(title = it.take(60))) }, s(R.string.badge_title)) }
-        item { Field(badge.bio, { edit(badge.copy(bio = it.take(160))) }, s(R.string.badge_bio), single = false) }
-        item {
-            Pill(
-                s(R.string.badge_send), Modifier.fillMaxWidth(), R.drawable.ic_send, PillStyle.Solid, big = true,
-                enabled = badge.name.isNotBlank(), busy = env.nav.busy == "badge",
-            ) {
-                env.nav.run(context, "badge", done) {
-                    val jpeg = withContext(Dispatchers.Default) { Pictures.jpeg(Pictures.drawBadge(context, badge, style)) }
-                    env.link.sendPicture("badge", jpeg)
-                    env.link.use { it.setBadge(badge.name, badge.title, badge.bio) }
-                }
-            }
-        }
-        item { T(s(R.string.badge_hint), size = 13.sp, color = c.dim) }
-    }
-}
-
-@Composable
 fun AlbumScreen() {
     val env = LocalEnv.current
     val context = LocalContext.current
@@ -288,7 +215,7 @@ fun AlbumScreen() {
     var error by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(round) {
         try {
-            ids = env.link.use { it.badge() }.album
+            ids = env.link.use { it.album() }
             error = null
         } catch (e: CancellationException) {
             throw e

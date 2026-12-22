@@ -59,7 +59,9 @@ import kotlinx.coroutines.delay
 import zerolink.app.ui.AboutScreen
 import zerolink.app.ui.AlbumScreen
 import zerolink.app.ui.AppsTab
-import zerolink.app.ui.BadgeScreen
+import zerolink.app.ui.RepoScreen
+import zerolink.app.ui.ReposScreen
+import zerolink.app.ui.ResourcesScreen
 import zerolink.app.ui.DetailScreen
 import zerolink.app.ui.DeviceTab
 import zerolink.app.ui.Dialog
@@ -181,6 +183,13 @@ private fun Root(pair: (PairLink) -> Unit, askNotifications: () -> Unit) {
     val nav = env.nav
     val holder = rememberSaveableStateHolder()
     val ask by env.link.password.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    LaunchedEffect(Unit) { // problems are told wherever the user is
+        val told = env.link.tasks.value.filter { it.error != null }.map { it.id }.toMutableSet()
+        env.link.tasks.collect { l ->
+            for (t in l) if (t.error != null && told.add(t.id)) nav.notice = "${t.title}: ${errorText(context, t.error)}"
+        }
+    }
     Box(Modifier.fillMaxSize().background(c.back)) {
         val top = nav.stack.lastOrNull()
         BackHandler(top != null || nav.tab != 0) { if (top != null) nav.back() else nav.home(0) }
@@ -205,7 +214,9 @@ private fun Root(pair: (PairLink) -> Unit, askNotifications: () -> Unit) {
                         Screen.Makers -> MakersScreen()
                         Screen.PastPicks -> PastPicksScreen()
                         Screen.Wifi -> WifiScreen()
-                        Screen.Badge -> BadgeScreen()
+                        Screen.Resources -> ResourcesScreen()
+                        Screen.Repos -> ReposScreen()
+                        is Screen.Repository -> RepoScreen(top.full)
                         Screen.Album -> AlbumScreen()
                         Screen.Phones -> PhonesScreen()
                         Screen.Guide -> GuideScreen()

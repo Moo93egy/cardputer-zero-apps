@@ -15,6 +15,7 @@ fun errorText(c: Context, e: Throwable): String = when (e) {
         "needs_wifi" -> c.getString(R.string.error_needs_wifi)
         "wrong_wifi_password" -> c.getString(R.string.error_wifi_password)
         "wifi_failed" -> c.getString(R.string.error_wifi)
+        "unsupported" -> c.getString(R.string.error_old_zerolink)
         "busy" -> c.getString(R.string.error_busy)
         else -> e.message?.takeIf { it.isNotBlank() } ?: c.getString(R.string.error_failed)
     }
