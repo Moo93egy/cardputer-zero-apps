@@ -2,15 +2,13 @@
 // time, keys and the transport come from outside, so tests can run two games against each other.
 //
 // The match is always simulated on the original 240x135 field and only scaled when drawn, so both
-// sides agree whatever screen they have.
+// sides agree whatever screen they have. View draws it.
 #pragma once
 
-#include <array>
 #include <cstdint>
 #include <random>
 #include <string>
 
-#include "canvas.h"
 #include "keys.h"
 #include "net.h"
 
@@ -51,7 +49,6 @@ class Game {
   void set_paddle(int direction) { paddle_ = direction; }  // -1 up, 0, +1 down
   void set_net_status(const NetStatus& s) { status_ = s; }
   void update(uint32_t now_ms);
-  void draw(Canvas& c) const;
   // Tells the opponent that we are going, then forgets them. Call before exiting.
   void leave();
 
@@ -62,6 +59,12 @@ class Game {
   const std::string& name() const { return name_; }
   const std::string& opponent() const { return opponent_; }
   const std::string& error() const { return error_; }
+  const std::string& error_title() const { return error_title_; }
+  const std::string& edit() const { return edit_; }  // the name being typed
+  const NetStatus& net() const { return status_; }
+  // Where to draw the ball. On the client a correction from the host is spread over a few frames.
+  float ball_x() const { return m_.ball_x + slip_x_; }
+  float ball_y() const { return m_.ball_y + slip_y_; }
 
  private:
   void show(Screen s);
@@ -80,14 +83,11 @@ class Game {
 
   void step_host(float dt);
   void step_client(float dt);
-  void step_ball(float dt);
+  bool step_ball(float dt);  // true if it bounced
   void prepare_serve(int direction);
   void end_match();
   void move_paddle(float& y, float dt) const;
 
-  void step_stars(float dt);
-  void step_confetti(float dt);
-  void draw_match(Canvas& c) const;
   float random(float lo, float hi);
 
   Transport& net_;
@@ -110,12 +110,7 @@ class Game {
   uint32_t last_heard_ = 0;     // anything from the opponent
   uint32_t frame_id_ = 0;       // sent (host) or newest seen (client)
 
-  struct Particle {
-    float x, y, vx, vy;
-    uint16_t color;
-  };
-  std::array<Particle, 24> stars_{};
-  std::array<Particle, 60> confetti_{};
+  float slip_x_ = 0, slip_y_ = 0;  // how far the drawn ball is from the real one
 };
 
 // Trims a player name to what fits a packet: printable ASCII, 15 characters.

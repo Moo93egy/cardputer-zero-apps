@@ -22,7 +22,7 @@ APPS=(
   "homelab-dashboard:labdash_0.2.0_arm64.deb"
   "iptv:iptv-smartzeros_0.2.1_arm64.deb"
   "zeroshark:zeroshark_0.1.0_arm64.deb"
-  "cardping:cardping_0.1.0_arm64.deb"
+  "cardping:cardping_0.2.0_arm64.deb"
 )
 [ -f "$ROOT/proxmox/app-builder.json" ] && for f in "$ROOT"/dist/*.deb; do
   pkg=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["package_name"])' "$ROOT/proxmox/app-builder.json")

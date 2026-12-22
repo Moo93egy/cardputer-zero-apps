@@ -75,18 +75,23 @@ void Display::show(const Canvas& canvas) {
   const int w = std::min(width_, kScreenW), h = std::min(height_, kScreenH);
   const size_t left = static_cast<size_t>(width_ - w) / 2, top = static_cast<size_t>(height_ - h) / 2;
   for (int y = 0; y < h; ++y) {
-    const uint16_t* src = canvas.data() + static_cast<size_t>(y) * kScreenW;
-    uint16_t* old = shown_.data() + static_cast<size_t>(y) * kScreenW;
-    if (!all && std::memcmp(src, old, kScreenW * 2) == 0) continue;
-    std::memcpy(old, src, kScreenW * 2);
+    const Color* src = canvas.data() + static_cast<size_t>(y) * kScreenW;
+    Color* old = shown_.data() + static_cast<size_t>(y) * kScreenW;
+    if (!all && std::memcmp(src, old, kScreenW * sizeof(Color)) == 0) continue;
+    std::memcpy(old, src, kScreenW * sizeof(Color));
     uint8_t* line = map_ + (top + static_cast<size_t>(y)) * stride_ + left * static_cast<size_t>(bpp_ / 8);
-    if (bpp_ == 16) {
-      std::memcpy(line, src, static_cast<size_t>(w) * 2);
-    } else {
+    if (bpp_ == 32) {
       uint32_t* dst = reinterpret_cast<uint32_t*>(line);
+      for (int x = 0; x < w; ++x) dst[x] = 0xFF000000u | src[x];
+    } else {
+      // Ordered dithering: without it the dark gradients show steps in 16-bit colour.
+      static constexpr uint32_t kBayer[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
+      uint16_t* dst = reinterpret_cast<uint16_t*>(line);
       for (int x = 0; x < w; ++x) {
-        const uint32_t r = src[x] >> 11, g = src[x] >> 5 & 63, b = src[x] & 31;
-        dst[x] = 0xFF000000u | (r * 255 / 31) << 16 | (g * 255 / 63) << 8 | b * 255 / 31;
+        const uint32_t d = kBayer[y & 3][x & 3], p = src[x];
+        const uint32_t r = std::min((p >> 16 & 255) + d / 2, 255u), g = std::min((p >> 8 & 255) + d / 4, 255u),
+                       b = std::min((p & 255) + d / 2, 255u);
+        dst[x] = static_cast<uint16_t>((r & 0xF8) << 8 | (g & 0xFC) << 3 | b >> 3);
       }
     }
   }

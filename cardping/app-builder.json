@@ -1,6 +1,6 @@
 {
   "package_name": "cardping",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "app_name": "CardPing",
   "bin_name": "cardping",
   "description": "Two-player ping pong over Wi-Fi, also against a Cardputer or Cardputer ADV running CardPing_Multi.",
@@ -16,15 +16,16 @@
         "summary": "كرة طاولة للاعبَين عبر Wi-Fi، ضد Zero أو Cardputer أو ADV"
       }
     },
-    "description": "CardPing is a ping pong game for two players on the same Wi-Fi network, each with their own device. One hosts, the other joins, and the devices find each other by themselves: no addresses to type.\n\nPlay Cardputer Zero against Cardputer Zero, or against a Cardputer or Cardputer ADV that runs CardPing_Multi. Both games speak the same protocol.\n\nFirst to 7 points wins. The ball gets faster with every hit, and where it meets your paddle changes its angle.\n\nControls: F or the up arrow moves up, X or the down arrow moves down. Space serves and starts a rematch, Esc pauses (host), Q leaves.\n\nYou need a second device to play; there is no computer opponent. Both devices must be on the same network, and guest networks that isolate their clients do not work.",
+    "description": "CardPing is a ping pong game for two players on the same Wi-Fi network, each with their own device. One hosts, the other joins, and the devices find each other by themselves: no addresses to type.\n\nPlay Cardputer Zero against Cardputer Zero, or against a Cardputer or Cardputer ADV that runs CardPing_Multi. Both games speak the same protocol.\n\nA glowing ball with a trail, sparks on every hit and a table in your colours, at 60 frames per second.\n\nFirst to 7 points wins. The ball gets faster with every hit, and where it meets your paddle changes its angle.\n\nControls: F or the up arrow moves up, X or the down arrow moves down. Space serves and starts a rematch, Esc pauses (host), Q leaves.\n\nYou need a second device to play; there is no computer opponent. Both devices must be on the same network, and guest networks that isolate their clients do not work.",
     "categories": [
       "Games"
     ],
     "screenshots": [
       "screenshots/01-play.png",
       "screenshots/02-menu.png",
-      "screenshots/03-lobby.png",
-      "screenshots/04-result.png"
+      "screenshots/03-goal.png",
+      "screenshots/04-lobby.png",
+      "screenshots/05-result.png"
     ],
     "icon": "assets/images/cardping-256.png",
     "license": "MIT",

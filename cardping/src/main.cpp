@@ -1,5 +1,6 @@
 #include <time.h>
 
+#include <algorithm>
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
@@ -11,6 +12,7 @@
 
 #include "device.h"
 #include "game.h"
+#include "view.h"
 
 namespace {
 
@@ -49,12 +51,14 @@ int main() {
   UdpTransport net;
   Game game(net, std::random_device{}(), saved);
   saved = game.name();
+  View view(std::random_device{}());
   Keyboard keyboard;
   Canvas canvas;
   std::vector<ui::KeyEvent> keys;
 
-  uint32_t status_at = now_ms();
+  uint32_t status_at = now_ms(), drawn_at = status_at;
   game.set_net_status(net_status());
+  bool even = false;
   timespec next{};
   clock_gettime(CLOCK_MONOTONIC, &next);
   while (!g_stop && !game.quit()) {
@@ -68,8 +72,14 @@ int main() {
     for (const ui::KeyEvent& k : keys) game.key(k);
     game.set_paddle(keyboard.paddle());
     game.update(now);
-    game.draw(canvas);
-    display.show(canvas);
+    // Menus only have slow background motion: draw every second frame there to save power.
+    even = !even;
+    if (game.screen() == Screen::Playing || even) {
+      view.update(game, static_cast<float>(std::min<uint32_t>(now - drawn_at, 100)) / 1000.0f);
+      drawn_at = now;
+      view.draw(game, canvas);
+      display.show(canvas);
+    }
 
     if (game.name() != saved) {
       saved = game.name();
@@ -87,7 +97,7 @@ int main() {
     clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next, nullptr);
   }
   game.leave();
-  canvas.clear(kBlack);
+  canvas.clear(0);
   display.show(canvas);
   return 0;
 }

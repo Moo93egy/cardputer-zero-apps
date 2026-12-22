@@ -30,8 +30,12 @@ which the original ignores.
 
 Different from the original:
 
+- New graphics: coloured table, glowing ball with a trail, sparks, goal effects, redesigned menus. `Game` holds
+  the rules and `View` only draws them.
 - No Wi-Fi setup screens: the system does that. The name is remembered.
-- The client moves the ball between packets and trusts its own paddle, so both move smoothly.
+- Between packets the client plays on by the same rules, bounces included, and spreads corrections over a few
+  frames, so the ball moves smoothly. Its own paddle reacts at once.
+- The host sends serves, bounces and goals right away instead of at the next 32 ms interval.
 - The host repeats its join answer if it got lost, notices when the client disappears, and keeps the client
   connected on the result screen (the original loses it after 4 seconds).
 - Esc pauses. On the Cardputer the original checks for the ASCII code 27, but its keyboard library reports

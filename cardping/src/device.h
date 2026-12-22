@@ -22,7 +22,7 @@ class Display {
   uint8_t* map_ = nullptr;
   size_t map_len_ = 0, stride_ = 0;
   int width_ = 0, height_ = 0, bpp_ = 0;
-  std::vector<uint16_t> shown_;
+  std::vector<Color> shown_;
 };
 
 class Keyboard {

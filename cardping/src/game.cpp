@@ -19,13 +19,9 @@ constexpr uint32_t kPaddleEveryMs = 45;
 constexpr uint32_t kJoinEveryMs = 800;
 constexpr uint32_t kTimeoutMs = 4000;
 constexpr uint32_t kMaxGlideMs = 120;  // how long the client moves the ball by itself between packets
+constexpr float kSlipFade = 0.05f;     // seconds
+constexpr float kMaxSlip = 30.0f;      // field units; a bigger jump is a new serve, not a correction
 constexpr float kMaxStep = 0.004f;     // seconds; the ball never crosses a paddle in one step
-
-constexpr float kScaleX = kScreenW / kW;
-constexpr float kScaleY = kScreenH / kH;
-
-int sx(float x) { return static_cast<int>(std::lround(x * kScaleX)); }
-int sy(float y) { return static_cast<int>(std::lround(y * kScaleY)); }
 
 float clamp_paddle(float y) { return std::clamp(y, kPaddleHalf, kH - kPaddleHalf); }
 
@@ -44,7 +40,6 @@ std::string clean_name(const std::string& raw) {
 }
 
 Game::Game(Transport& net, uint32_t seed, std::string name) : net_(net), rng_(seed), name_(clean_name(name)) {
-  for (Particle& p : stars_) p = {random(0, kScreenW), random(0, kScreenH), 0, random(50, 140), kNet};
   if (name_.empty()) {
     edit_ = "Player";
   } else {
@@ -57,14 +52,8 @@ float Game::random(float lo, float hi) { return std::uniform_real_distribution<f
 // --- Screens -----------------------------------------------------------------
 
 void Game::show(Screen s) {
-  if (screen_ == s) return;
   screen_ = s;
-  if (s == Screen::GameOver) {
-    static constexpr uint16_t kColors[] = {0xF800, 0x07E0, 0x001F, 0xFFE0, 0xF81F};
-    for (Particle& p : confetti_) {
-      p = {random(0, kScreenW), random(-kScreenH, 0), random(-24, 24), random(40, 95), kColors[rng_() % 5]};
-    }
-  }
+  slip_x_ = slip_y_ = 0;
 }
 
 void Game::leave() {
@@ -230,6 +219,7 @@ void Game::on_state(const Peer& from, const char* data) {
 
   const float own_y = m_.client_y;
   const bool was_playing = screen_ == Screen::Playing;
+  const float seen_x = ball_x(), seen_y = ball_y();
   m_.host_score = p.host_score;
   m_.client_score = p.client_score;
   m_.ball_x = std::clamp(p.ball_x, -kW, 2 * kW);
@@ -244,9 +234,13 @@ void Game::on_state(const Peer& from, const char* data) {
   m_.paused = p.flags & proto::kFlagPaused;
   m_.active = (p.flags & proto::kFlagMatchActive) || m_.waiting_serve;
 
+  slip_x_ = seen_x - m_.ball_x;
+  slip_y_ = seen_y - m_.ball_y;
+  if (!was_playing || m_.waiting_serve || std::hypot(slip_x_, slip_y_) > kMaxSlip) slip_x_ = slip_y_ = 0;
+
   if (m_.over) {
     show(Screen::GameOver);
-  } else if (m_.active) {
+  } else if (m_.active && !was_playing) {
     show(Screen::Playing);
   }
 }
@@ -330,7 +324,8 @@ void Game::end_match() {
 
 void Game::move_paddle(float& y, float dt) const { y = clamp_paddle(y + static_cast<float>(paddle_) * kPaddleSpeed * dt); }
 
-void Game::step_ball(float dt) {
+bool Game::step_ball(float dt) {
+  const float vx = m_.ball_vx, vy = m_.ball_vy;
   m_.ball_x += m_.ball_vx * dt;
   m_.ball_y += m_.ball_vy * dt;
   if (m_.ball_y <= kBallR) {
@@ -340,17 +335,6 @@ void Game::step_ball(float dt) {
     m_.ball_y = kH - kBallR;
     m_.ball_vy = -std::fabs(m_.ball_vy);
   }
-}
-
-void Game::step_host(float dt) {
-  move_paddle(m_.host_y, dt);
-  if (m_.waiting_serve) {
-    if (static_cast<int32_t>(now_ - serve_at_) < 0) return;
-    m_.waiting_serve = false;
-    m_.ball_vx = kBallSpeed * static_cast<float>(m_.serve_dir);
-    m_.ball_vy = kBallSpeed * 0.6f * random(-0.6f, 0.6f);
-  }
-  step_ball(dt);
 
   const auto hits = [&](float edge, float left, float paddle_y) {
     return edge >= left && edge <= left + kPaddleW && std::fabs(m_.ball_y - paddle_y) <= kPaddleHalf;
@@ -364,22 +348,44 @@ void Game::step_host(float dt) {
     m_.ball_vx = -m_.ball_vx * kBallGrowth;
     m_.ball_vy += (m_.ball_y - m_.client_y) / kPaddleHalf * 45.0f;
   }
+  return m_.ball_vx != vx || m_.ball_vy != vy;
+}
+
+void Game::step_host(float dt) {
+  move_paddle(m_.host_y, dt);
+  bool news = false;  // something the client cannot foresee: tell it now, not at the next interval
+  if (m_.waiting_serve) {
+    if (static_cast<int32_t>(now_ - serve_at_) < 0) return;
+    m_.waiting_serve = false;
+    m_.ball_vx = kBallSpeed * static_cast<float>(m_.serve_dir);
+    m_.ball_vy = kBallSpeed * 0.6f * random(-0.6f, 0.6f);
+    news = true;
+  }
+  news |= step_ball(dt);
 
   if (m_.ball_x + kBallR < 0) {
     if (++m_.client_score >= kMaxScore) return end_match();
     prepare_serve(1);
+    news = true;
   } else if (m_.ball_x - kBallR > kW) {
     if (++m_.host_score >= kMaxScore) return end_match();
     prepare_serve(-1);
+    news = true;
   }
+  if (news) send_state();
 }
 
-// The host decides everything; between its packets the client keeps the ball moving, so it looks
-// smooth. The next packet corrects it.
+// The host decides everything; between its packets the client plays on by the same rules, bounces
+// included, so the ball moves smoothly. The next packet corrects it.
 void Game::step_client(float dt) {
   const float before = m_.client_y;
   move_paddle(m_.client_y, dt);
-  if (!m_.waiting_serve && now_ - last_heard_ < kMaxGlideMs) step_ball(dt);
+  if (!m_.waiting_serve && now_ - last_heard_ < kMaxGlideMs) {
+    for (float left = dt; left > 0; left -= kMaxStep) step_ball(std::min(left, kMaxStep));
+  }
+  const float keep = std::exp(-dt / kSlipFade);
+  slip_x_ *= keep;
+  slip_y_ *= keep;
   if ((m_.client_y != before && now_ - last_sent_ >= 16) || now_ - last_sent_ >= kPaddleEveryMs) send_paddle();
 }
 
@@ -392,9 +398,6 @@ void Game::update(uint32_t now_ms) {
   receive();
 
   switch (screen_) {
-    case Screen::Menu:
-      step_stars(dt);
-      break;
     case Screen::Searching:
       if (now_ - last_join_ >= kJoinEveryMs) {
         send_name(static_cast<uint8_t>(proto::Type::Join), true);
@@ -414,9 +417,6 @@ void Game::update(uint32_t now_ms) {
         }
       }
       break;
-    case Screen::GameOver:
-      step_confetti(dt);
-      break;
     default:
       break;
   }
@@ -426,129 +426,6 @@ void Game::update(uint32_t now_ms) {
   if (role_ == Role::Host && peer_.ip != 0) {
     const bool live = screen_ == Screen::Playing && !m_.paused;
     if (now_ - last_sent_ >= (live ? kStateEveryMs : kIdleStateEveryMs)) send_state();
-  }
-}
-
-// --- Drawing -----------------------------------------------------------------
-
-void Game::step_stars(float dt) {
-  for (Particle& p : stars_) {
-    p.y += p.vy * dt;
-    if (p.y >= kScreenH) p = {random(0, kScreenW), random(0, 12), 0, random(50, 140), kNet};
-  }
-}
-
-void Game::step_confetti(float dt) {
-  for (Particle& p : confetti_) {
-    p.x += p.vx * dt;
-    p.y += p.vy * dt;
-    p.vy += 25.0f * dt;
-    if (p.x < 0) p.x += kScreenW;
-    if (p.x >= kScreenW) p.x -= kScreenW;
-    if (p.y >= kScreenH) p = {random(0, kScreenW), random(-60, -10), random(-24, 24), random(45, 100), p.color};
-  }
-}
-
-void Game::draw_match(Canvas& c) const {
-  const std::string& left = role_ == Role::Host ? name_ : opponent_;
-  const std::string& right = role_ == Role::Host ? opponent_ : name_;
-  for (int y = 0; y < kScreenH; y += 15) c.rect(kScreenW / 2 - 1, y, 2, 8, kNet);
-
-  c.text(36, 6, left);  // beside the paddles, not under them
-  c.text(kScreenW - 36 - static_cast<int>(right.size()) * 6, 6, right);
-  c.text(kScreenW / 2 - 30, 6, std::to_string(m_.host_score), 3);
-  c.text(kScreenW / 2 + 16, 6, std::to_string(m_.client_score), 3);
-  if (m_.waiting_serve) {
-    c.rect(kScreenW / 2 - 46, 36, 92, 12, kBlack);
-    c.centered(38, "Serve ready...");
-  }
-
-  for (const auto& [x, y] : {std::pair{kHostX, m_.host_y}, std::pair{kClientX, m_.client_y}}) {
-    const int top = sy(y - kPaddleHalf);
-    c.rect(sx(x), top, sx(x + kPaddleW) - sx(x), sy(kPaddleH), kWhite);
-  }
-  c.circle(sx(m_.ball_x), sy(m_.ball_y), 6, kWhite);
-
-  if (m_.paused) {
-    c.round_rect(60, 56, 200, 58, 6, kBlack, kWhite);
-    c.centered(66, "Paused", 2);
-    c.centered(94, role_ == Role::Host ? "Esc resume    Q menu" : "The host paused.  Q menu");
-  }
-}
-
-void Game::draw(Canvas& c) const {
-  c.clear(kBlack);
-  constexpr int kX = 16;
-  const bool host = role_ == Role::Host;
-  const std::string move = "Move: F up   X down   (or arrows)";
-  switch (screen_) {
-    case Screen::NameEntry:
-      c.centered(18, "Player Name", 2);
-      c.text(kX, 58, "The name your opponent sees:");
-      c.text(kX, 78, edit_ + "_", 2);
-      c.text(kX, 152, "Enter = continue   Backspace = erase");
-      break;
-    case Screen::Menu: {
-      for (const Particle& p : stars_) {
-        const int x = static_cast<int>(p.x), y = static_cast<int>(p.y);
-        c.pixel(x, y, kNet);
-        c.pixel(x, y + 1, kWhite);
-      }
-      c.centered(16, "CardPing_Multi", 3);
-      c.text(kX, 54, "Player: " + name_);
-      if (status_.connected) {
-        c.text(kX, 70, "Network: " + status_.link.substr(0, 32));
-        c.text(kX, 86, "IP: " + status_.ip);
-      } else {
-        c.text(kX, 70, "Network: not connected", 1, kRed);
-        c.text(kX, 86, "Join your Wi-Fi in the device settings.");
-      }
-      c.text(kX, 112, "[H] Host match     [J] Join match");
-      c.text(kX, 130, move);
-      c.text(kX, 152, "N = change name    Esc = exit");
-      break;
-    }
-    case Screen::HostWaiting:
-      c.centered(18, "Hosting Lobby", 2);
-      c.text(kX, 58, "Player: " + name_);
-      c.text(kX, 76, "IP: " + (status_.connected ? status_.ip : "not connected"));
-      c.text(kX, 100, "Waiting for opponent...");
-      c.text(kX, 152, "Q = back");
-      break;
-    case Screen::Searching:
-      c.centered(18, "Searching...", 2);
-      c.text(kX, 58, "Looking on: " + (status_.connected ? status_.link.substr(0, 30) : "not connected"));
-      c.text(kX, 76, "The host must be waiting on the same");
-      c.text(kX, 88, "network.");
-      c.text(kX, 152, "Q = back");
-      break;
-    case Screen::Lobby:
-      c.centered(18, "Opponent Linked", 2);
-      c.text(kX, 58, "You: " + name_);
-      c.text(kX, 74, "Opponent: " + opponent_);
-      c.text(kX, 104, host ? "Space to serve the first ball." : "Waiting for host to serve...");
-      c.text(kX, 122, move);
-      c.text(kX, 152, host ? "In the game: Esc = pause   Q = leave" : "Q = leave lobby");
-      break;
-    case Screen::Playing:
-      draw_match(c);
-      break;
-    case Screen::GameOver: {
-      for (const Particle& p : confetti_) c.rect(static_cast<int>(p.x), static_cast<int>(p.y), 2, 2, p.color);
-      const std::string& left = host ? name_ : opponent_;
-      const std::string& right = host ? opponent_ : name_;
-      c.centered(20, (m_.host_score > m_.client_score ? left : right) + " wins!", 2);
-      c.centered(56, std::to_string(m_.host_score) + " - " + std::to_string(m_.client_score), 4);
-      c.text(kX, 104, "Left:  " + left);
-      c.text(kX, 120, "Right: " + right);
-      c.text(kX, 152, host ? "Space = rematch    Q = main menu" : "Waiting for host.  Q = main menu");
-      break;
-    }
-    case Screen::Error:
-      c.centered(24, error_title_, 2, kRed);
-      c.centered(74, error_);
-      c.text(kX, 152, "Q = main menu");
-      break;
   }
 }
 

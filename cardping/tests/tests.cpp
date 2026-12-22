@@ -85,7 +85,7 @@ static void test_match() {
   p.run(50);
   CHECK(p.host.match().host_score == 7 && p.client.match().host_score == 7);
   CHECK(p.client.screen() == Screen::GameOver);
-  CHECK(worst < 45);  // a bounce the client has not heard of yet
+  CHECK(worst < 8);  // the client foresees bounces, so it stays close between packets
 
   p.run(10000);  // nobody times out on the result screen
   CHECK(p.client.screen() == Screen::GameOver);
@@ -184,6 +184,32 @@ static void test_original_packets() {
   CHECK(m.ball_x == 60 && g.screen() == Screen::Playing);
 }
 
+static void test_drawn_ball_is_smooth() {
+  // The client sees packets late and in bursts; the ball it draws must still not jump.
+  Pair p;
+  p.link();
+  p.press(p.host, ' ');
+  std::deque<std::string> held;
+  float worst = 0, last = -1;
+  for (int i = 0; i < 60 * 20 && p.host.screen() == Screen::Playing; ++i) {
+    const Match& m = p.host.match();
+    p.host.set_paddle(m.ball_y > m.host_y + 3 ? 1 : m.ball_y < m.host_y - 3 ? -1 : 0);
+    p.client.set_paddle(m.ball_y > m.client_y + 3 ? 1 : m.ball_y < m.client_y - 3 ? -1 : 0);
+    p.now += 16;
+    p.host.update(p.now);
+    held.insert(held.end(), p.wb.inbox.begin(), p.wb.inbox.end());
+    p.wb.inbox.clear();
+    if (i % 6 == 0) std::swap(held, p.wb.inbox);  // about every 100 ms
+    p.client.update(p.now);
+    const Match& c = p.client.match();
+    const bool moving = p.client.screen() == Screen::Playing && !c.waiting_serve && !m.waiting_serve;
+    if (moving && last >= 0) worst = std::max(worst, std::fabs(p.client.ball_x() - last) - std::fabs(c.ball_vx) * 0.016f);
+    last = moving ? p.client.ball_x() : -1;
+  }
+  std::printf("largest extra step of the drawn ball: %.1f\n", worst);
+  CHECK(worst < 10);
+}
+
 static void test_name() {
   CHECK(clean_name("  A\tB \xC3\xA9 ") == "AB");
   CHECK(clean_name("12345678901234567890").size() == 15);
@@ -203,6 +229,7 @@ int main() {
   test_pause_and_leave();
   test_losses();
   test_original_packets();
+  test_drawn_ball_is_smooth();
   test_name();
   std::printf(g_failed ? "%d checks failed\n" : "all tests passed\n", g_failed);
   return g_failed != 0;

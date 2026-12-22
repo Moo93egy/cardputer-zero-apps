@@ -20,7 +20,7 @@ if(CARDPING_SANITIZE)
   add_link_options(-fsanitize=address,undefined)
 endif()
 
-add_library(cardping_core STATIC src/canvas.cpp src/game.cpp src/keys.cpp)
+add_library(cardping_core STATIC src/canvas.cpp src/fonts.cpp src/game.cpp src/keys.cpp src/view.cpp)
 target_include_directories(cardping_core PUBLIC src)
 
 add_executable(cardping src/main.cpp src/device.cpp src/net.cpp)

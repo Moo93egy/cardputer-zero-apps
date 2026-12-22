@@ -1,36 +1,50 @@
-// A 320x170 RGB565 drawing surface with the few primitives and the 6x8 font the original game uses.
+// A 320x170 true-colour drawing surface with anti-aliased, sub-pixel positioned shapes. The display
+// converts it to the panel's format at the end, so blending never loses precision.
 #pragma once
 
 #include <cstdint>
 #include <string>
 #include <vector>
 
+#include "fonts.h"
+
 namespace cardping {
 
 constexpr int kScreenW = 320;
 constexpr int kScreenH = 170;
 
-constexpr uint16_t kBlack = 0x0000;
-constexpr uint16_t kWhite = 0xFFFF;
-constexpr uint16_t kRed = 0xF800;
-constexpr uint16_t kNet = 0x7BEF;
+using Color = uint32_t;  // 0xRRGGBB
+
+Color mix(Color a, Color b, float t);  // t = 0 gives a
+
+enum class Align { Left, Center, Right };
 
 class Canvas {
  public:
   Canvas() : px_(static_cast<size_t>(kScreenW) * kScreenH) {}
-  const uint16_t* data() const { return px_.data(); }
+  const Color* data() const { return px_.data(); }
 
-  void clear(uint16_t color);
-  void pixel(int x, int y, uint16_t color);
-  void rect(int x, int y, int w, int h, uint16_t color);
-  void circle(int cx, int cy, int r, uint16_t color);
-  void round_rect(int x, int y, int w, int h, int r, uint16_t fill, uint16_t border);
-  // Printable ASCII; anything else is drawn as '?'. `size` scales the 6x8 cell.
-  void text(int x, int y, const std::string& s, int size = 1, uint16_t color = kWhite);
-  void centered(int y, const std::string& s, int size = 1, uint16_t color = kWhite);
+  void clear(Color color);
+  void copy(const Canvas& other) { px_ = other.px_; }
+  void blend(int x, int y, Color color, float alpha);
+  void rect(int x, int y, int w, int h, Color color, float alpha = 1);
+  void round_rect(float x, float y, float w, float h, float r, Color color, float alpha = 1);
+  void round_frame(float x, float y, float w, float h, float r, float width, Color color, float alpha = 1);
+  void circle(float cx, float cy, float r, Color color, float alpha = 1);
+  void ring(float cx, float cy, float r, float width, Color color, float alpha = 1);
+  // Light that is added to what is there: full strength up to the shape's edge, fading out over
+  // `reach` pixels. With w = h = 0 it is a round glow.
+  void glow(float x, float y, float w, float h, float r, float reach, Color color, float strength);
+  // y is the top of the capital letters. Returns the width.
+  float text(float x, float y, const std::string& s, const Font& font, Color color, Align align = Align::Left,
+             float alpha = 1);
 
  private:
-  std::vector<uint16_t> px_;
+  template <typename Coverage>
+  void shape(float x0, float y0, float x1, float y1, Color color, float alpha, Coverage coverage);
+  std::vector<Color> px_;
 };
+
+float text_width(const std::string& s, const Font& font);
 
 }  // namespace cardping
