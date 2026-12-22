@@ -15,6 +15,7 @@ sleep 1
 LINK=$("$WORK/zerolink" link -dir "$WORK/state" | sed -E 's/([?&]h=)[^&]*/\110.0.2.2/')
 adb install -r -g android/app/build/outputs/apk/release/app-release.apk
 adb install -r -g android/app/build/outputs/apk/androidTest/release/app-release-androidTest.apk
+adb shell settings put global hide_error_dialogs 1 # a slow launcher of the emulator must not cover the app
 adb logcat -c
 adb shell "am instrument -w -e link '$LINK' $PKG.test/androidx.test.runner.AndroidJUnitRunner" | tee "$OUT/test.log"
 adb logcat -d > "$OUT/logcat.txt" || true
