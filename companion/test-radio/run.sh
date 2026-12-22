@@ -12,7 +12,7 @@ cleanup() {
   journalctl -u zerolink -u bluetooth -u NetworkManager --no-pager > "$LOGS/journal.txt" 2>&1 || true
   if [ $result != 0 ]; then
     for f in bridge.log hostapd.log adapter.txt; do echo "---- $f"; tail -n 40 "$LOGS/$f" || true; done
-    journalctl -u zerolink -u bluetooth --no-pager -n 60 || true
+    journalctl -u zerolink -u bluetooth -u NetworkManager -u wpa_supplicant --no-pager -n 90 || true
   fi
   kill $(jobs -p) 2>/dev/null || true
 }

@@ -38,7 +38,8 @@ No device needed for any of these; CI (`.github/workflows/companion.yml`) runs t
 (cd device && go test ./... && go build -o /tmp/zerolink .)
 (cd android && ZEROLINK_BIN=/tmp/zerolink ./gradlew :core:test)  # Kotlin against the Go service
 scripts/emulator-test.sh shots                                   # the app in a running emulator
-sudo test-radio/run.sh logs                                      # real BlueZ and NetworkManager, simulated radios; throw-away machines only
+ARCH=amd64 scripts/build-deb.sh && (cd device && go test -c -o ../dist/radio.test .)
+sudo test-radio/vm.sh logs                                       # real BlueZ and NetworkManager in a VM with simulated radios
 ```
 
 `zerolink serve -mock` is a pretend device for work on the app: its Wi-Fi network `Workshop` has the
