@@ -1,6 +1,6 @@
 {
   "package_name": "zerolink",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "app_name": "ZeroLink",
   "bin_name": "zerolink",
   "description": "Links the Cardputer Zero to the ZeroLink Android app: Wi-Fi setup over Bluetooth, app store, file sharing, badge and photo album.",

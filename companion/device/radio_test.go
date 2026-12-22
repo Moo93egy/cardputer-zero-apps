@@ -78,6 +78,14 @@ func TestRadio(t *testing.T) {
 	p.conn.Close()
 
 	p = connect("127.0.0.1:8637", id, key)
+	// Both are sent at once: the installer of the first never ends and must not block the second.
+	hang, err := os.ReadFile("/tmp/zl-hang.deb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, code = p.upload("deb", "zl-hang.deb", hang, sudo); code != "" {
+		t.Fatal("upload:", code)
+	}
 	deb, err := os.ReadFile("/tmp/zl-hello.deb")
 	if err != nil {
 		t.Fatal(err)
@@ -102,6 +110,11 @@ func TestRadio(t *testing.T) {
 		t.Fatal("the job took too long")
 	}
 	finish()
+	jobs := p.ok("jobs", nil)["jobs"].([]any)
+	t.Log("the hanging installer:", jobs[0])
+	if jobs[0].(map[string]any)["state"] != "failed" {
+		t.Fatal("the hanging installer was not stopped")
+	}
 	installed := false
 	for _, a := range p.ok("apps.list", nil)["apps"].([]any) {
 		m := a.(map[string]any)

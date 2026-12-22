@@ -177,6 +177,7 @@
     <string name="tab_device">جهازي</string>
     <string name="tab_me">أنا</string>
     <string name="tab_short_device">الجهاز</string>
+    <string name="tasks_more">%1$d أخرى</string>
     <string name="task_downloading">جارٍ التنزيل… %1$d%%</string>
     <string name="task_installed">تم التثبيت</string>
     <string name="task_installing">جارٍ التثبيت…</string>
@@ -235,4 +236,5 @@
         <item quantity="many">قبل %d أسبوعًا</item>
         <item quantity="other">قبل %d أسبوع</item>
     </plurals>
+    <string name="task_waiting">في الانتظار</string>
 </resources>

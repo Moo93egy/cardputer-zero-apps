@@ -56,13 +56,13 @@ type server struct {
 	pairEnd  time.Time
 	pairedTo string
 	jobs     []*job
-	nextJob  int
+	nextJob  int // starts at the time, so a restart does not use a number twice
 	queue    chan *job
 	sessions map[*session]bool
 }
 
 func newServer(st *state, sys sysx.System, reg *registry, home string) *server {
-	s := &server{st: st, sys: sys, reg: reg, home: home, queue: make(chan *job, 32), sessions: map[*session]bool{}}
+	s := &server{st: st, sys: sys, reg: reg, home: home, nextJob: int(time.Now().Unix()), queue: make(chan *job, 32), sessions: map[*session]bool{}}
 	go s.work()
 	return s
 }
@@ -442,10 +442,12 @@ func (s *server) add(j *job) (any, error) {
 	}
 	copy := *j
 	s.mu.Unlock()
+	s.sys.KeepRoot(true)
 	select {
 	case s.queue <- j:
 		return map[string]any{"job": copy}, nil
 	default:
+		s.sys.KeepRoot(false)
 		s.publish(j, func() { j.State, j.Error = "failed", "Too many installs are waiting." })
 		return nil, sysx.Errf("busy", "Too many installs are waiting.")
 	}
@@ -453,7 +455,9 @@ func (s *server) add(j *job) (any, error) {
 
 func (s *server) work() {
 	for j := range s.queue {
+		log.Printf("%s %s: started", j.Kind, j.Pkg)
 		err := j.run(j)
+		s.sys.KeepRoot(false)
 		s.publish(j, func() {
 			j.State, j.Percent = "done", 100
 			if err != nil {

@@ -61,6 +61,8 @@ type System interface {
 	Apps() ([]App, error)
 	// CheckRoot fails with need_password or wrong_password if a later step could not become root.
 	CheckRoot(ctx context.Context, sudo string) error
+	// KeepRoot makes CheckRoot's answer last until the same number of calls with false.
+	KeepRoot(on bool)
 	InstallDeb(ctx context.Context, path string) error
 	RemovePkg(ctx context.Context, pkg string) error
 	Power(ctx context.Context, action string) error

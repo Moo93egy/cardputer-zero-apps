@@ -294,6 +294,7 @@ fun InstallPill(a: StoreApp, modifier: Modifier = Modifier, big: Boolean = false
     val style = if (big) PillStyle.Solid else PillStyle.Tint
     val install = { if (device == null) env.scan() else { env.link.install(a.pkg, a.title); Unit } }
     when {
+        task != null && task.waiting -> Pill(s(R.string.task_waiting), modifier, style = PillStyle.Tint, big = big) {}
         task != null -> Pill(if (task.percent >= 0) "${task.percent}%" else if (big) taskText(context, task) else "…", modifier, style = PillStyle.Tint, big = big, busy = true) {}
         have == null -> Pill(s(if (device == null && big) R.string.connect_to_install else R.string.install), modifier, style = style, big = big, onClick = install)
         DebVersion.compare(a.version, have) > 0 -> Pill(s(R.string.update), modifier, style = PillStyle.Solid, big = big, onClick = install)

@@ -26,6 +26,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import zerolink.core.B64
@@ -52,9 +54,9 @@ sealed interface Conn {
     data class Online(val kind: Transport.Kind) : Conn
 }
 
-/** One thing that is being sent or installed. [percent] is -1 when it is not known. */
+/** One thing that is being sent or installed. [percent] is -1 when it is not known, [waiting] is true until its turn comes. */
 data class Task(
-    val id: Int, val title: String, val kind: String, val pkg: String = "", val percent: Int = -1,
+    val id: Int, val title: String, val kind: String, val pkg: String = "", val percent: Int = -1, val waiting: Boolean = true,
     val done: Boolean = false, val error: Throwable? = null,
 )
 
@@ -253,15 +255,24 @@ class Link(private val context: Context, private val scope: CoroutineScope) {
         return withContext(Dispatchers.Default) { block(c) }
     }
 
-    /** Runs a step that may need the device's password, and asks for it when it does. */
+    private val oneAsks = Mutex()
+
+    /** Runs a step that may need the device's password, and asks for it when it does. One answer serves all that wait for it. */
     suspend fun <T> withPassword(block: suspend (String?) -> T): T {
-        var sudo: String? = null
-        while (true) {
-            try {
-                return block(sudo)
-            } catch (e: DeviceException) {
-                if (!e.asksPassword) throw e
-                sudo = askPassword(e.code == "wrong_password") ?: throw CancellationException("no password")
+        try {
+            return block(null)
+        } catch (e: DeviceException) {
+            if (!e.asksPassword) throw e
+        }
+        oneAsks.withLock {
+            var sudo: String? = null
+            while (true) {
+                try {
+                    return block(sudo)
+                } catch (e: DeviceException) {
+                    if (!e.asksPassword) throw e
+                    sudo = askPassword(e.code == "wrong_password") ?: throw CancellationException("no password")
+                }
             }
         }
     }
@@ -349,7 +360,7 @@ class Link(private val context: Context, private val scope: CoroutineScope) {
     fun clearFinished() = tasks.update { l -> l.filter { !it.done } }
 
     private fun setTask(id: Int, f: (Task) -> Task) = tasks.update { l -> l.map { if (it.id == id) f(it) else it } }
-    private fun progress(id: Int, percent: Int) = setTask(id) { if (it.percent == percent) it else it.copy(percent = percent) }
+    private fun progress(id: Int, percent: Int) = setTask(id) { if (it.percent == percent && !it.waiting) it else it.copy(percent = percent, waiting = false) }
 
     private val deviceJobs = MutableStateFlow<Map<Int, DeviceJob>>(emptyMap())
 
@@ -364,10 +375,9 @@ class Link(private val context: Context, private val scope: CoroutineScope) {
     private suspend fun follow(task: Int, first: DeviceJob) {
         onJobIfNew(first)
         val end = deviceJobs.map { it[first.id] }.first { j ->
-            if (j != null) progress(task, if (j.state == "downloading") j.percent else -1)
+            if (j != null && j.state != "queued") progress(task, if (j.state == "downloading") j.percent else -1)
             j?.finished == true
         }
-        deviceJobs.update { it - first.id }
         if (end?.state == "failed") throw DeviceException("failed", end.error)
     }
 

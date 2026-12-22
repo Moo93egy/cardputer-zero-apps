@@ -25,6 +25,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 
+private val QUEUE = listOf("pocket-sysmon", "muser", "cz-desk-mode")
+
 /**
  * Uses the app the way a person does, against a device service in -mock mode.
  * Its pairing link comes from the instrumentation argument "link" (see scripts/emulator-test.sh).
@@ -131,6 +133,14 @@ class JourneyTest {
             back()
             tap("Me")
             shot("me-connected")
+
+            // Several at once: one runs, the others say that they wait, and all of them end
+            tap("Zero")
+            instrumentation.runOnMainSync { for (i in 1..3) context.app.link.install(QUEUE[i - 1], "Queued $i") }
+            wait("Waiting")
+            shot("queue")
+            ui.waitUntil("all are installed", 60_000) { context.app.link.tasks.value.none { !it.done } }
+            assertEquals(emptyList<Throwable>(), context.app.link.tasks.value.mapNotNull { it.error })
         }
 
         // Light, and Arabic from right to left

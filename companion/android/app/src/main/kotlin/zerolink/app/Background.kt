@@ -70,14 +70,14 @@ class WorkService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        show(app.link.tasks.value.lastOrNull { !it.done })
+        show(app.link.tasks.value.filter { !it.done }.minByOrNull { it.waiting })
         if (!started) {
             started = true
             val reported = app.link.tasks.value.filter { it.done }.mapTo(mutableSetOf()) { it.id }
             scope.launch {
                 app.link.tasks.collect { list ->
                     for (t in list) if (t.done && reported.add(t.id) && !app.link.visible.value) report(t)
-                    val running = list.lastOrNull { !it.done }
+                    val running = list.filter { !it.done }.minByOrNull { it.waiting }
                     if (running != null) {
                         show(running)
                     } else {
@@ -122,6 +122,7 @@ fun taskText(c: Context, t: Task): String = when {
             else -> R.string.task_installed
         },
     )
+    t.waiting && t.kind != "send" -> c.getString(R.string.task_waiting)
     t.kind == "remove" -> c.getString(R.string.task_removing)
     t.percent >= 0 -> c.getString(if (t.kind == "send") R.string.task_sending else R.string.task_downloading, t.percent)
     t.kind == "send" -> c.getString(R.string.task_sending, 0)

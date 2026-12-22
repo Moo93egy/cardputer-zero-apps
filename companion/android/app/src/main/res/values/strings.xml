@@ -178,6 +178,7 @@
     <string name="tab_device">My Zero</string>
     <string name="tab_me">Me</string>
     <string name="tab_short_device">Zero</string>
+    <string name="tasks_more">%1$d more</string>
     <string name="task_downloading">Downloading… %1$d%%</string>
     <string name="task_installed">Installed</string>
     <string name="task_installing">Installing…</string>
@@ -228,4 +229,5 @@
         <item quantity="one">Last week</item>
         <item quantity="other">%d weeks ago</item>
     </plurals>
+    <string name="task_waiting">Waiting</string>
 </resources>

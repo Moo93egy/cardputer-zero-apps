@@ -2,6 +2,7 @@ package sysx
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -179,11 +180,40 @@ func (r *Real) Apps() ([]App, error) {
 
 func (r *Real) CheckRoot(ctx context.Context, sudo string) error { return r.sudo.check(ctx, sudo) }
 
-// apt runs in a unit of its own, so installing an update of ZeroLink does not stop itself half way.
-func (r *Real) apt(ctx context.Context, args ...string) error {
+// KeepRoot remembers the password for as long as jobs wait for it.
+func (r *Real) KeepRoot(on bool) { r.sudo.keep(on) }
+
+// InstallLimit ends an installer that hangs, so that it does not block the jobs behind it.
+func InstallLimit() time.Duration {
+	if d, err := time.ParseDuration(os.Getenv("ZEROLINK_INSTALL_LIMIT")); err == nil { // for tests
+		return d
+	}
+	return 20 * time.Minute
+}
+
+var errHung = errors.New("the installer hung")
+
+// unit runs a command as root in a systemd unit of its own, so installing an update of ZeroLink does
+// not stop itself half way. systemd ends it after limit: this service may not kill root's processes.
+func (r *Real) unit(limit time.Duration, args ...string) ([]byte, error) {
 	cmd := append([]string{"systemd-run", "--quiet", "--wait", "--pipe", "--collect",
-		"--setenv=DEBIAN_FRONTEND=noninteractive", "apt-get", "-y", "-o", "DPkg::Lock::Timeout=180"}, args...)
-	out, err := r.sudo.run(ctx, nil, cmd...)
+		"--property=RuntimeMaxSec=" + strconv.Itoa(int(limit.Seconds())), "--property=TimeoutStopSec=10",
+		"--setenv=DEBIAN_FRONTEND=noninteractive"}, args...)
+	start := time.Now()
+	out, err := r.sudo.run(context.Background(), nil, cmd...)
+	if err != nil && time.Since(start) >= limit {
+		return out, errHung
+	}
+	return out, err
+}
+
+func (r *Real) apt(args ...string) error {
+	// An update keeps settings files that were changed on the device, because nobody can answer dpkg's question.
+	out, err := r.unit(InstallLimit(), append([]string{"apt-get", "-y", "-o", "DPkg::Lock::Timeout=180",
+		"-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold"}, args...)...)
+	if err == errHung {
+		return err
+	}
 	if err != nil {
 		return Errf("failed", "%s", tail(string(out), err))
 	}
@@ -204,10 +234,32 @@ func tail(out string, err error) string {
 }
 
 func (r *Real) InstallDeb(ctx context.Context, path string) error {
-	return r.apt(ctx, "--no-install-recommends", "--allow-downgrades", "install", path)
+	err := r.apt("--no-install-recommends", "--allow-downgrades", "install", path)
+	if err != errHung {
+		return err
+	}
+	// apt would start the same installer again with every later app, so a half installed one has to go.
+	pkg, _, err := DebInfo(path)
+	if err != nil {
+		return err
+	}
+	state, _ := exec.Command("dpkg-query", "-W", "-f=${db:Status-Status}", pkg).Output()
+	if string(state) == "installed" {
+		return Errf("failed", "The installer did not finish in time and was stopped.")
+	}
+	if out, err := r.unit(time.Minute, "dpkg", "--force-depends", "--force-remove-reinstreq", "--remove", pkg); err != nil {
+		return Errf("failed", "The installer did not finish in time. Removing the half installed app failed: %s", tail(string(out), err))
+	}
+	return Errf("failed", "The installer did not finish in time, so the app was removed again.")
 }
 
-func (r *Real) RemovePkg(ctx context.Context, pkg string) error { return r.apt(ctx, "remove", pkg) }
+func (r *Real) RemovePkg(ctx context.Context, pkg string) error {
+	err := r.apt("remove", pkg)
+	if err == errHung {
+		return Errf("failed", "Removing did not finish in time and was stopped.")
+	}
+	return err
+}
 
 func (r *Real) Power(ctx context.Context, action string) error {
 	out, err := r.sudo.run(ctx, nil, "systemctl", "--no-block", action)
@@ -221,18 +273,25 @@ func (r *Real) Download(ctx context.Context, url, path, sum string, progress fun
 	return Fetch(ctx, url, path, sum, progress)
 }
 
+// stall is how long a download may go without any data.
+var stall = time.Minute
+
 // Fetch downloads over HTTPS and checks the SHA-256.
 func Fetch(ctx context.Context, url, path, sum string, progress func(int)) error {
 	if !strings.HasPrefix(url, "https://") {
 		return Errf("failed", "The catalogue has no secure download link.")
 	}
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	watch := time.AfterFunc(stall, func() { cancel(errors.New("no data for a minute")) })
+	defer watch.Stop()
 	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
 	if err != nil {
 		return err
 	}
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return Errf("needs_wifi", "Download failed: %v", err)
+		return Errf("needs_wifi", "Download failed: %v", cmp.Or(context.Cause(ctx), err))
 	}
 	defer res.Body.Close()
 	if res.StatusCode != 200 {
@@ -250,6 +309,7 @@ func Fetch(ctx context.Context, url, path, sum string, progress func(int)) error
 	for {
 		n, err := res.Body.Read(buf)
 		if n > 0 {
+			watch.Reset(stall)
 			h.Write(buf[:n])
 			if _, werr := f.Write(buf[:n]); werr != nil {
 				return Errf("failed", "%v", werr)
@@ -264,7 +324,7 @@ func Fetch(ctx context.Context, url, path, sum string, progress func(int)) error
 			break
 		}
 		if err != nil {
-			return Errf("needs_wifi", "Download failed: %v", err)
+			return Errf("needs_wifi", "Download failed: %v", cmp.Or(context.Cause(ctx), err))
 		}
 	}
 	if hex.EncodeToString(h.Sum(nil)) != strings.ToLower(sum) {

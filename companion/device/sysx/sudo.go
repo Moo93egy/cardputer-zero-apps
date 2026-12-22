@@ -14,6 +14,7 @@ type sudoer struct {
 	mu    sync.Mutex
 	pw    string
 	until time.Time
+	users int // jobs that still need the password
 }
 
 const keepPassword = 10 * time.Minute
@@ -21,10 +22,20 @@ const keepPassword = 10 * time.Minute
 func (s *sudoer) cached() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if time.Now().After(s.until) {
+	if s.users == 0 && time.Now().After(s.until) {
 		s.pw = ""
 	}
 	return s.pw
+}
+
+func (s *sudoer) keep(on bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if on {
+		s.users++
+	} else {
+		s.users--
+	}
 }
 
 // check makes sure run will work, using pw or the remembered password.

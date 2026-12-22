@@ -94,5 +94,5 @@ drawn by the phone so that every script works) and `album`. The last two are JPE
 | `wrong_wifi_password`, `wifi_failed` | the network could not be joined |
 | `not_found`, `bad_request`, `unsupported`, `busy`, `failed` | as named; `msg` says more |
 
-`sudo` is the password of the device's own user. The service keeps it in memory for 10 minutes and
-never writes it down.
+`sudo` is the password of the device's own user. The service keeps it in memory for 10 minutes, or
+until the waiting jobs are done, and never writes it down.

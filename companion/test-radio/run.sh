@@ -50,6 +50,8 @@ ip netns exec ap hostapd /tmp/hostapd.conf > "$LOGS/hostapd.log" 2>&1 &
 ip netns exec ap dnsmasq -d -C /dev/null -i "$AP" --bind-interfaces -p 0 --dhcp-range=10.77.0.10,10.77.0.50 > "$LOGS/dnsmasq.log" 2>&1 &
 
 echo "== service"
+mkdir -p /etc/systemd/system/zerolink.service.d
+printf '[Service]\nEnvironment=ZEROLINK_INSTALL_LIMIT=20s\n' > /etc/systemd/system/zerolink.service.d/test.conf
 apt-get install -y -qq ./dist/zerolink_*_amd64.deb
 ZL=/usr/share/APPLaunch/bin/zerolink
 sleep 2
@@ -69,9 +71,17 @@ mkdir -p /tmp/hello/DEBIAN /tmp/hello/usr/share/APPLaunch/applications
 printf 'Package: zl-hello\nVersion: 1.0\nArchitecture: all\nMaintainer: test <test@example.com>\nDescription: test\n' > /tmp/hello/DEBIAN/control
 printf '[Desktop Entry]\nType=Application\nName=Hello\nExec=/bin/true\n' > /tmp/hello/usr/share/APPLaunch/applications/zl-hello.desktop
 dpkg-deb --build /tmp/hello /tmp/zl-hello.deb
-chmod 644 /tmp/zl-hello.deb
+# One whose installer never ends, and the short limit that the service gives it here.
+mkdir -p /tmp/hang/DEBIAN
+printf 'Package: zl-hang\nVersion: 1.0\nArchitecture: all\nMaintainer: test <test@example.com>\nDescription: test\n' > /tmp/hang/DEBIAN/control
+printf '#!/bin/sh\nsleep infinity\n' > /tmp/hang/DEBIAN/postinst
+chmod 755 /tmp/hang/DEBIAN/postinst
+dpkg-deb --build /tmp/hang /tmp/zl-hang.deb
+chmod 644 /tmp/zl-hello.deb /tmp/zl-hang.deb
 
 echo "== phone"
 ZEROLINK_RADIO="$LINK" ./dist/radio.test -test.run TestRadio -test.v
+! dpkg -s zl-hang 2>/dev/null | grep -q "^Status"
+test -z "$(dpkg --audit)"
 ! dpkg -s zl-hello 2>/dev/null | grep -q "ok installed"
 echo "PASS"

@@ -146,7 +146,7 @@ private fun DeviceCard(name: String, conn: Conn, st: Status?) {
                             is Conn.Offline -> s(R.string.offline)
                             else -> s(R.string.connecting)
                         },
-                        size = 13.sp, color = c.dim, lines = 1,
+                        size = 13.sp, color = c.dim, lines = 2,
                     )
                 }
             }
@@ -166,7 +166,7 @@ private fun DeviceCard(name: String, conn: Conn, st: Status?) {
             }
             T(
                 listOf(st.os, st.ip).filter { it.isNotEmpty() }.joinToString(" · "),
-                Modifier.padding(top = 10.dp), 12.sp, c.faint, lines = 1,
+                Modifier.padding(top = 10.dp), 12.sp, c.faint, lines = 2,
             )
         }
     }
@@ -183,7 +183,7 @@ private fun Meter(icon: Int, label: String, free: String, left: Long, total: Lon
     modifier.clip(RoundedCornerShape(10.dp)).background(c.raised).padding(10.dp),
 ) {
     Label(icon, label)
-    T(s(R.string.free, free), size = 14.sp, weight = FontWeight.SemiBold, lines = 1)
+    T(s(R.string.free, free), size = 14.sp, weight = FontWeight.SemiBold, lines = 2)
     if (total > 0) {
         LinearProgressIndicator(
             { 1f - left.toFloat() / total }, Modifier.fillMaxWidth().padding(top = 5.dp).height(3.dp), c.green, c.line, gapSize = 0.dp, drawStopIndicator = {},
@@ -248,13 +248,17 @@ fun Tasks() {
             T(s(R.string.activity), Modifier.weight(1f), 15.sp, weight = FontWeight.Bold)
             if (tasks.any { it.done }) T(s(R.string.clear), Modifier.clickable { env.link.clearFinished() }.padding(4.dp), 13.sp, c.green)
         }
-        for (t in tasks.takeLast(5).reversed()) {
+        // The running one first, then those that wait in their order, then the finished ones.
+        val (done, open) = tasks.partition { it.done }
+        val list = open.sortedBy { it.waiting } + done.reversed()
+        for (t in list.take(6)) {
             Column(Modifier.padding(top = 10.dp)) {
                 T(t.title, size = 14.sp, weight = FontWeight.Medium, lines = 1)
                 T(taskText(context, t), size = 12.sp, color = if (t.error != null) c.red else if (t.done) c.green else c.dim, lines = 3)
-                if (!t.done) Progress(t.percent)
+                if (!t.done && !t.waiting) Progress(t.percent)
             }
         }
+        if (list.size > 6) T(s(R.string.tasks_more, list.size - 6), Modifier.padding(top = 10.dp), 12.sp, c.dim)
     }
 }
 

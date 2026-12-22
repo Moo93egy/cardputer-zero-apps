@@ -66,6 +66,8 @@ func (m *Mock) CheckRoot(ctx context.Context, sudo string) error {
 	return Errf("wrong_password", "The password was not accepted.")
 }
 
+func (m *Mock) KeepRoot(on bool) {}
+
 func (m *Mock) set(pkg, version string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
