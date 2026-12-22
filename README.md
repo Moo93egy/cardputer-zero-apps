@@ -11,6 +11,7 @@ Each app builds an arm64 `.deb` and is published to the on-device Store with
 | [`homelab-dashboard/`](homelab-dashboard/) | LabDash | Homelab dashboard: Pi-hole, Proxmox, Docker, Uptime Kuma, *arr and more | In development |
 | [`keepass/`](keepass/) | KeeZero | Read-only KeePass (KDBX) viewer with TOTP codes | Ready for device testing |
 | [`zeroshark/`](zeroshark/) | ZeroShark | Packet capture and analyzer (Wireshark-style), .pcap to SD card or USB drive | Ready for device testing |
+| [`companion/`](companion/) | ZeroLink | Android companion app (pairing, Wi-Fi setup, store, file sharing, badge) and its device service | Ready for device testing |
 
 ## Conventions
 

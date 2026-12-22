@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# Tests the installed service with the real BlueZ, NetworkManager, polkit, sudo and apt, and with
+# simulated radios: the kernel's hci_vhci with a virtual phone (bumble), and mac80211_hwsim with a
+# hostapd access point. Changes the machine a lot, so only for a throw-away Ubuntu (CI).
+# Needs root, a user with uid 1000, and python3 with bumble. Usage: sudo test-radio/run.sh <log folder>
+set -euo pipefail
+cd "$(dirname "$0")/.."
+LOGS=$(realpath -m "$1"); mkdir -p "$LOGS"
+PY=${PYTHON:-python3}
+cleanup() {
+  journalctl -u zerolink -u bluetooth -u NetworkManager --no-pager > "$LOGS/journal.txt" 2>&1 || true
+  kill $(jobs -p) 2>/dev/null || true
+}
+trap cleanup EXIT
+
+USERNAME=$(id -nu 1000)
+echo "$USERNAME:radio-test" | chpasswd
+usermod -aG sudo "$USERNAME"
+rm -f /etc/sudoers.d/*"$USERNAME"*
+
+echo "== access point"
+modprobe mac80211_hwsim radios=2
+modprobe hci_vhci
+sleep 1
+mapfile -t WLANS < <(for w in /sys/class/net/*/wireless; do basename "$(dirname "$w")"; done)
+AP=${WLANS[1]}
+printf '[keyfile]\nunmanaged-devices=except:interface-name:%s\n' "${WLANS[0]}" > /etc/NetworkManager/conf.d/99-test.conf
+rm -f /usr/lib/NetworkManager/conf.d/10-globally-managed-devices.conf
+systemctl restart NetworkManager
+ip netns add ap
+iw phy "$(cat "/sys/class/net/$AP/phy80211/name")" set netns name ap
+ip netns exec ap ip addr add 10.77.0.1/24 dev "$AP"
+ip netns exec ap ip link set "$AP" up
+cat > /tmp/hostapd.conf <<EOF
+interface=$AP
+ssid=Radio test
+hw_mode=g
+channel=1
+wpa=2
+wpa_key_mgmt=WPA-PSK
+rsn_pairwise=CCMP
+wpa_passphrase=correct horse
+EOF
+ip netns exec ap hostapd /tmp/hostapd.conf > "$LOGS/hostapd.log" 2>&1 &
+ip netns exec ap dnsmasq -d -C /dev/null -i "$AP" --bind-interfaces -p 0 --dhcp-range=10.77.0.10,10.77.0.50 > "$LOGS/dnsmasq.log" 2>&1 &
+
+echo "== service"
+apt-get install -y -qq ./dist/zerolink_*_amd64.deb
+ZL=/usr/share/APPLaunch/bin/zerolink
+sleep 2
+systemctl is-active zerolink
+LINK=$(sudo -u "$USERNAME" $ZL link -dir /var/lib/zerolink)
+ID=$(sed -E 's/.*[?&]i=([0-9a-f]+).*/\1/' <<< "$LINK")
+
+echo "== bluetooth"
+NAME="ZeroLink-$(tail -c 5 <<< "$ID" | tr a-f A-F)"
+$PY test-radio/bridge.py "$NAME" > "$LOGS/bridge.log" 2>&1 &
+for _ in $(seq 20); do grep -q ready "$LOGS/bridge.log" && break; sleep 0.5; done
+systemctl start bluetooth
+sleep 4
+bluetoothctl show | tee "$LOGS/adapter.txt" | grep -E "Powered|UUID.*7a65|ActiveInstances"
+
+echo "== a package to install"
+mkdir -p /tmp/hello/DEBIAN /tmp/hello/usr/share/APPLaunch/applications
+printf 'Package: zl-hello\nVersion: 1.0\nArchitecture: all\nMaintainer: test <test@example.com>\nDescription: test\n' > /tmp/hello/DEBIAN/control
+printf '[Desktop Entry]\nType=Application\nName=Hello\nExec=/bin/true\n' > /tmp/hello/usr/share/APPLaunch/applications/zl-hello.desktop
+dpkg-deb --build /tmp/hello /tmp/zl-hello.deb
+chmod 644 /tmp/zl-hello.deb
+
+echo "== phone"
+ZEROLINK_RADIO="$LINK" ./dist/radio.test -test.run TestRadio -test.v
+! dpkg -s zl-hello 2>/dev/null | grep -q "ok installed"
+echo "PASS"

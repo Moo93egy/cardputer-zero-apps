@@ -41,6 +41,31 @@ jobs:
             companion/android/app/build/outputs/apk/**/*.apk
             companion/android/app/build/reports/lint-results-release.*
 
+  radio:
+    # Real BlueZ, NetworkManager, sudo and apt, with simulated Bluetooth and Wi-Fi.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: companion/device/go.mod
+          cache-dependency-path: companion/device/go.sum
+      - name: Install the radio tools
+        run: |
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "linux-modules-extra-$(uname -r)" bluez network-manager hostapd dnsmasq-base iw wireless-regdb
+          python3 -m venv /tmp/venv && /tmp/venv/bin/pip install -q bumble==0.0.236
+          getent passwd 1000 || sudo useradd -m -u 1000 zero
+      - name: Build
+        working-directory: companion
+        run: ARCH=amd64 scripts/build-deb.sh && (cd device && go test -c -o ../dist/radio.test .)
+      - name: Pair over Bluetooth, join Wi-Fi, install a package
+        run: sudo PYTHON=/tmp/venv/bin/python companion/test-radio/run.sh companion/radio-logs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: radio-logs, path: companion/radio-logs }
+
   emulator:
     needs: build
     runs-on: ubuntu-24.04

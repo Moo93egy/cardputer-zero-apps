@@ -79,6 +79,12 @@ jobs:
           test-env/setup.sh --image "$IMAGE"
           rm -rf test-env/.cache/downloads test-env/.cache/kernel/debs
 
+      - uses: actions/setup-go@v5
+        if: matrix.app == 'companion'
+        with:
+          go-version-file: companion/device/go.mod
+          cache-dependency-path: companion/device/go.sum
+
       - name: Build ${{ matrix.app }}
         run: |
           if [ -x "${{ matrix.app }}/scripts/build-deb.sh" ]; then

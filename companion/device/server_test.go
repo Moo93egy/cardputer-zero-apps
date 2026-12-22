@@ -21,6 +21,7 @@ import (
 
 type phoneClient struct {
 	t    *testing.T
+	conn net.Conn
 	ch   *secure.Channel
 	id   int
 	jobs []job
@@ -46,13 +47,17 @@ func start(t *testing.T) (*server, string) {
 }
 
 func dial(t *testing.T, addr, id string, key []byte) (*phoneClient, error) {
+	return dialFor(t, addr, id, key, 5*time.Second)
+}
+
+func dialFor(t *testing.T, addr, id string, key []byte, idle time.Duration) (*phoneClient, error) {
 	c, err := net.Dial("tcp", addr)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { c.Close() })
-	ch, err := secure.Dial(secure.TCP(c, 5*time.Second), id, key)
-	return &phoneClient{t: t, ch: ch}, err
+	ch, err := secure.Dial(secure.TCP(c, idle), id, key)
+	return &phoneClient{t: t, conn: c, ch: ch}, err
 }
 
 func (p *phoneClient) call(m string, params any) (map[string]any, string) {
