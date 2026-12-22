@@ -4,8 +4,8 @@
 # hostapd access point. Changes the machine a lot, so only for a throw-away Ubuntu (CI).
 # Needs root, a user with uid 1000, and python3 with bumble. Usage: sudo test-radio/run.sh <log folder>
 set -euo pipefail
-cd "$(dirname "$0")/.."
 LOGS=$(realpath -m "$1"); mkdir -p "$LOGS"
+cd "$(dirname "$0")/.."
 PY=${PYTHON:-python3}
 cleanup() {
   local result=$?

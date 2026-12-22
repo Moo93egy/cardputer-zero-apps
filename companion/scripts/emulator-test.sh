@@ -3,8 +3,8 @@
 # Needs the release APKs (gradlew :app:assembleRelease :app:assembleReleaseAndroidTest).
 # Usage: scripts/emulator-test.sh <folder for screenshots>
 set -euo pipefail
-cd "$(dirname "$0")/.."
 OUT=$(realpath -m "${1:?output folder}"); mkdir -p "$OUT"
+cd "$(dirname "$0")/.."
 PKG=io.github.moo93egy.zerolink
 WORK=$(mktemp -d)
 (cd device && go build -o "$WORK/zerolink" .)
