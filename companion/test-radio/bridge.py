@@ -83,7 +83,9 @@ async def serve(phone, device, reader, writer):
 async def main():
     async with await open_transport("vhci") as hci:
         link = LocalLink()
-        Controller("zero", hci.source, hci.sink, link, "F0:F1:F2:F3:F4:F5/P")
+        zero = Controller("zero", hci.source, hci.sink, link, "F0:F1:F2:F3:F4:F5/P")
+        # The simulated link names the sender by its random address, but BlueZ uses the public one.
+        zero.random_address = zero.public_address
         host = Host()
         host.controller = Controller("phone", link=link, public_address="C0:C1:C2:C3:C4:C5/P")
         phone = Device(name="phone", address=Address("E0:E1:E2:E3:E4:E5"), host=host)
