@@ -7,7 +7,9 @@ that only show up on the device, before anything is uploaded:
   * .deb: arm64, valid package name, not a placeholder Maintainer, has an
     APPLaunch .desktop entry whose Exec points at an executable shipped in the
     package (and passes APPLaunch's shell-metacharacter rule), icon present,
-    binaries are aarch64 ELF, no systemd *system* service running as root.
+    binaries are aarch64 ELF, no systemd *system* service running as root, no
+    setuid or device files, files only where the store's install_path_policy.py
+    allows them, no maintainer-script commands the store calls dangerous.
   * app-builder.json: version matches the .deb, and the store section passes
     the store's own policy script (CardputerZero/packages
     .github/scripts/store_meta_policy.py, fetched at run time and cached), the
@@ -28,11 +30,15 @@ import shutil
 import urllib.request
 from pathlib import Path
 
-POLICY_URL = ("https://raw.githubusercontent.com/CardputerZero/packages/main/"
-              ".github/scripts/store_meta_policy.py")
+POLICY_BASE = "https://raw.githubusercontent.com/CardputerZero/packages/main/.github/scripts/"
 CACHE = Path(os.environ.get("CZ_CACHE", Path(__file__).resolve().parent / ".cache"))
 SHELL_META = set(";&|`$<>(){}[]*?!~\\\"'\n")
 SYSTEMD_SYSTEM_DIRS = ("lib/systemd/system/", "usr/lib/systemd/system/", "etc/systemd/system/")
+
+# The pattern validate-package-pr.sh greps for in preinst, postinst, prerm and postrm.
+DANGEROUS = re.compile(
+    r"rm\s+(-[a-zA-Z]+\s+)*(/(\s|$)|/(bin|etc|usr|var|home|boot|lib))"
+    r"|(curl|wget)[^|]*\|\s*(ba)?sh|mkfs|/etc/(passwd|shadow|sudoers)|dd\s[^|]*of=/dev/")
 
 errors, warnings = [], []
 
@@ -144,20 +150,56 @@ def check_deb(deb):
         if m.isfile() and data and data[:4] == b"\x7fELF" and data[18:20] not in (b"\xb7\x00",):
             if rel.startswith(("usr/bin/", "usr/lib/", "usr/sbin/", "opt/")):
                 err(f"{path} is an ELF for another architecture")
+    for path, (m, _) in files.items():
+        if m.mode & 0o6000 and not m.isdir():
+            err(f"{path} is setuid or setgid")
+        if m.isdev():
+            err(f"{path} is a device file")
+    check_paths(deb, pkg)
+    check_scripts(deb)
     return pkg, deb_field(deb, "Version"), maint
 
 
-def policy_script():
+def check_paths(deb, pkg):
+    script = policy_script("install_path_policy.py")
+    if not script:
+        return
+    with tempfile.TemporaryDirectory(prefix="cz-lint-") as tmp:
+        out = Path(tmp) / "bad-paths.txt"
+        r = subprocess.run([sys.executable, "-I", str(script), pkg, str(Path(deb).resolve()), str(out)],
+                           env=dict(os.environ, BOT_COMMENT_LANGUAGE="en"), capture_output=True, text=True)
+        if r.returncode:
+            err(f"the store's path check did not run: {r.stderr.strip()[-300:]}")
+        if out.is_file():
+            for line in out.read_text(encoding="utf-8").splitlines():
+                if line.strip():
+                    err("disallowed location: " + line.strip())
+
+
+def check_scripts(deb):
+    with tempfile.TemporaryDirectory(prefix="cz-lint-") as tmp:
+        ctrl = Path(tmp) / "ctrl"
+        subprocess.run(["dpkg-deb", "-e", str(deb), str(ctrl)], check=True)
+        for name in ("preinst", "postinst", "prerm", "postrm"):
+            f = ctrl / name
+            if not f.is_file():
+                continue
+            for line in f.read_text(encoding="utf-8", errors="replace").splitlines():
+                if DANGEROUS.search(line):
+                    err(f"{name}: the store rejects this as dangerous: {line.strip()}")
+
+
+def policy_script(name):
     CACHE.mkdir(parents=True, exist_ok=True)
-    p = CACHE / "store_meta_policy.py"
+    p = CACHE / name
     try:
-        with urllib.request.urlopen(POLICY_URL, timeout=20) as r:
+        with urllib.request.urlopen(POLICY_BASE + name, timeout=20) as r:
             p.write_bytes(r.read())
     except Exception as e:
         if not p.exists():
-            warn(f"could not fetch the store policy script ({e}); store metadata not checked")
+            warn(f"could not fetch the store's {name} ({e}); its checks were skipped")
             return None
-        warn("using cached store policy script (fetch failed)")
+        warn(f"using the cached {name} (fetch failed)")
     return p
 
 
@@ -180,7 +222,7 @@ def check_store(app_dir, pkg, version, maint):
     for k in ("description", "locales", "license", "source_repo", "permissions", "share_code", "author"):
         if store.get(k):
             meta[k] = store[k]
-    script = policy_script()
+    script = policy_script("store_meta_policy.py")
     stage = Path(tempfile.mkdtemp(prefix="cz-lint-"))
     try:
         pdir = stage / pkg

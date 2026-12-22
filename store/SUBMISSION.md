@@ -13,9 +13,13 @@ runs). What is left needs Osama's GitHub account and his device.
 | IPTV SmartZeros | `iptv/` | iptv-smartzeros | 0.2.0 | SMZR | passes |
 | Proxmox app | `proxmox/` | (added when it lands) | | | |
 | ZeroShark | `zeroshark/` | zeroshark | 0.1.0 | ZSHK | passes |
+| CardPing | `cardping/` | cardping | 0.3.0 | PING | passes |
+| Beyond Earth | `beyond-earth/` | beyond-earth | 0.6.0 | BYND | passes; name under review |
+| ZeroLink | `companion/` | zerolink | 0.3.0 (coming) | ZLNK | 0.2.0 fails: polkit rule location, postrm |
 
 Titles, package names and share codes were checked against all 364 apps in
-CardputerZero/packages on 2026-12-13: none is taken. Every listing has
+CardputerZero/packages on 2026-12-13, and those of the last three against all
+441 apps on 2026-12-22: none is taken. Every listing has
 English, Simplified Chinese (zh-CN) and Arabic (ar) titles and summaries.
 
 ## 1. Record a demo video per app
@@ -29,6 +33,9 @@ posted as a comment on the store PR. 30 to 60 seconds each is plenty:
 - **Finch**: sign in or start demo mode (`FINCH_DEMO=1`), browse Home and a library, open a film, play a few seconds.
 - **LabDash**: demo mode (press D), page through the tiles, open a detail view.
 - **IPTV SmartZeros**: demo provider (`SMARTZEROS_DEMO=1`), open live TV, change channels, open the guide, open Movies.
+- **CardPing**: a solo match with a few long rallies, then, with a second device, host and join a match.
+- **Beyond Earth**: start a world, speed it up, open a town and a person, start a great work, look at another era.
+- **ZeroLink**: both the phone and the device in the picture: pair with the code, join Wi-Fi from the phone, install an app, hold ESC to shut down. Never show passwords.
 
 Use demo data or a test account so no real passwords, servers or IPTV
 credentials appear in the video.
@@ -39,7 +46,7 @@ On the Cardputer over SSH (or any Linux, macOS or WSL machine with git,
 python3 and dpkg-deb):
 
 ```sh
-gh repo clone Moo93egy/cardputer-zero-apps -- -b claude/project-thread-sfa886
+gh repo clone Moo93egy/cardputer-zero-apps
 cd cardputer-zero-apps
 store/publish-all.sh            # all apps
 store/publish-all.sh podshelf   # or just some
