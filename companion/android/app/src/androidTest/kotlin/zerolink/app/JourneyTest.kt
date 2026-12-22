@@ -8,6 +8,7 @@ import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -113,7 +114,7 @@ class JourneyTest {
             shell("input keyevent KEYCODE_ESCAPE")
             wait("Freedoom Zero")
             ui.onAllNodes(hasText("Freedoom Zero") and !hasSetTextAction()).onFirst().performClick()
-            wait("Version")
+            ui.waitUntil("the app's page is open", 10_000) { ui.onAllNodesWithContentDescription("Save").fetchSemanticsNodes().isNotEmpty() }
             Thread.sleep(3000)
             shot("app")
             tap("Install")

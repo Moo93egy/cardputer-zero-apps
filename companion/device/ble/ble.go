@@ -32,7 +32,7 @@ const (
 	omIf    = "org.freedesktop.DBus.ObjectManager"
 )
 
-type props map[string]dbus.Variant
+type props = map[string]dbus.Variant // an alias: godbus does not store into named map types
 
 func v(x any) dbus.Variant { return dbus.MakeVariant(x) }
 
@@ -46,6 +46,8 @@ type Server struct {
 	ready   bool
 	lastErr string
 	power   chan struct{}
+
+	lookupErr string // only used by loop
 }
 
 // Start registers with BlueZ and keeps trying, so Bluetooth may be switched on later.
@@ -107,7 +109,11 @@ func (s *Server) setState(ok bool, msg string) {
 
 func (s *Server) adapter() (dbus.ObjectPath, bool) {
 	var objs map[dbus.ObjectPath]map[string]props
-	if s.bus.Object(bluez, "/").Call(omIf+".GetManagedObjects", 0).Store(&objs) != nil {
+	if err := s.bus.Object(bluez, "/").Call(omIf+".GetManagedObjects", 0).Store(&objs); err != nil {
+		if err.Error() != s.lookupErr {
+			s.lookupErr = err.Error()
+			log.Printf("bluetooth: %v", err)
+		}
 		return "", false
 	}
 	var best dbus.ObjectPath
