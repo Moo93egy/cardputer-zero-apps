@@ -1,0 +1,58 @@
+# CardPing
+
+Two-player ping pong over Wi-Fi for the M5Stack Cardputer Zero: a port of
+[CardPing_Multi](https://github.com/Moo93egy/CardPing_Multi) for the Cardputer and Cardputer ADV.
+It plays Zero against Zero, and Zero against a Cardputer or ADV running the original firmware.
+
+![A match](screenshots/01-play.png)
+
+## Play
+
+**Solo:** press **S** in the menu and pick easy, normal or hard. No network needed.
+
+**Two players:**
+
+1. Put both devices on the same network (the Zero uses the connection of the system; set it up in the
+   device settings). Guest networks that isolate their clients do not work.
+2. One player presses **H** (host), the other **J** (join). They find each other within a second.
+3. The host presses **Space** to serve. First to 7 wins.
+
+| Key | |
+|---|---|
+| F / X, arrows, or ; / . | paddle up / down |
+| Space or Enter | serve, rematch (host) |
+| Esc | pause and resume (host); back in menus |
+| Q | leave the match, back |
+| N | change your name (menu) |
+
+## How it works
+
+The host simulates the match on the original 240x135 field and sends the state about 30 times per second;
+the client sends its paddle. The field is only scaled to 320x170 when drawn. Packets go over UDP port 41000
+and are byte for byte those of the original ([`src/protocol.h`](src/protocol.h)), plus one new packet, "leave",
+which the original ignores.
+
+Different from the original:
+
+- Solo mode against the computer. It is limited to a player's speed and misjudges the ball by an amount that
+  depends on the level (`kSkills` in `src/game.cpp`).
+- New graphics: coloured table, glowing ball with a trail, sparks, goal effects, redesigned menus. `Game` holds
+  the rules and `View` only draws them.
+- No Wi-Fi setup screens: the system does that. The name is remembered.
+- Between packets the client plays on by the same rules, bounces included, and spreads corrections over a few
+  frames, so the ball moves smoothly. Its own paddle reacts at once.
+- The host sends serves, bounces and goals right away instead of at the next 32 ms interval.
+- The host repeats its join answer if it got lost, notices when the client disappears, and keeps the client
+  connected on the result screen (the original loses it after 4 seconds).
+- Esc pauses. On the Cardputer the original checks for the ASCII code 27, but its keyboard library reports
+  that key as `` ` ``.
+
+## Build
+
+```sh
+cmake -S . -B build && cmake --build build && build/cardping_tests   # tests, any Linux
+scripts/build-deb.sh                                                 # arm64 .deb in dist/ (needs g++-aarch64-linux-gnu)
+```
+
+`CARDPING_FB=<file>` draws raw RGB565 frames into a plain file instead of the screen, and
+`CARDPING_INPUT=<fifo>` reads `input_event` structs from a FIFO: enough to run it without a device.

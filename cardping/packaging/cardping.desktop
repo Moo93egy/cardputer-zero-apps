@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=CardPing
+Comment=Ping pong over Wi-Fi or against the computer
+Exec=/usr/share/APPLaunch/bin/cardping
+Terminal=false
+Icon=share/images/cardping.png
+Type=Application
+Categories=Game;

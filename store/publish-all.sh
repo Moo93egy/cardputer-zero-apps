@@ -22,6 +22,7 @@ APPS=(
   "homelab-dashboard:labdash_0.2.0_arm64.deb"
   "iptv:iptv-smartzeros_0.2.1_arm64.deb"
   "zeroshark:zeroshark_0.1.0_arm64.deb"
+  "cardping:cardping_0.3.0_arm64.deb"
 )
 # These use the newest .deb of their package in dist/. A folder that is not here yet is skipped.
 for d in proxmox beyond-earth companion; do
