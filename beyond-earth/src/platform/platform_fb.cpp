@@ -1,11 +1,14 @@
 // Device: LVGL Linux framebuffer display and evdev keyboards.
 #include <dirent.h>
 #include <fcntl.h>
+#include <linux/fb.h>
 #include <linux/input.h>
 #include <sys/ioctl.h>
+#include <sys/mman.h>
 #include <time.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
@@ -36,6 +39,80 @@ ui::KeyLayout layout_of(int fd) {
   return has_key(fd, 383) ? ui::KeyLayout::Cp0 : ui::KeyLayout::Us;
 }
 
+// LVGL's own driver writes every finished piece straight to the screen, so a new screen can show half drawn.
+// This one draws the whole picture in memory and copies the changed rows once it is complete.
+class FbPresenter {
+ public:
+  ~FbPresenter() {
+    if (map_ != MAP_FAILED) munmap(map_, size_);
+    if (fd_ >= 0) close(fd_);
+  }
+
+  // false: a framebuffer this cannot write to; LVGL's driver stays in charge
+  bool attach(lv_display_t* disp, const std::string& path) {
+    fd_ = open(path.c_str(), O_RDWR | O_CLOEXEC);
+    if (fd_ < 0) return false;
+    fb_var_screeninfo var{};
+    fb_fix_screeninfo fix{};
+    if (ioctl(fd_, FBIOGET_VSCREENINFO, &var) != 0 || ioctl(fd_, FBIOGET_FSCREENINFO, &fix) != 0) return false;
+    if (var.bits_per_pixel != 16 && var.bits_per_pixel != 32) return false;
+    bytes_ = var.bits_per_pixel / 8;
+    width_ = lv_display_get_horizontal_resolution(disp);
+    const int height = lv_display_get_vertical_resolution(disp);
+    line_ = fix.line_length;
+    start_ = static_cast<size_t>(var.yoffset) * line_ + static_cast<size_t>(var.xoffset) * bytes_;
+    size_ = fix.smem_len;
+    if (start_ + static_cast<size_t>(height - 1) * line_ + static_cast<size_t>(width_) * bytes_ > size_) return false;
+    map_ = mmap(nullptr, size_, PROT_READ | PROT_WRITE, MAP_SHARED, fd_, 0);
+    if (map_ == MAP_FAILED) return false;
+    stride_ = lv_draw_buf_width_to_stride(static_cast<uint32_t>(width_), LV_COLOR_FORMAT_RGB565);
+    picture_.resize(static_cast<size_t>(stride_) * static_cast<size_t>(height) + LV_DRAW_BUF_ALIGN);
+    base_ = static_cast<uint8_t*>(lv_draw_buf_align(picture_.data(), LV_COLOR_FORMAT_RGB565));
+    top_ = height;
+    lv_display_set_color_format(disp, LV_COLOR_FORMAT_RGB565);
+    lv_display_set_user_data(disp, this);
+    lv_display_set_buffers(disp, base_, nullptr, stride_ * static_cast<uint32_t>(height),
+                           LV_DISPLAY_RENDER_MODE_DIRECT);
+    lv_display_set_flush_cb(disp, flush);
+    return true;
+  }
+
+ private:
+  static void flush(lv_display_t* disp, const lv_area_t* area, uint8_t*) {
+    auto* self = static_cast<FbPresenter*>(lv_display_get_user_data(disp));
+    self->top_ = std::min(self->top_, static_cast<int>(area->y1));
+    self->bottom_ = std::max(self->bottom_, static_cast<int>(area->y2));
+    if (lv_display_flush_is_last(disp)) {
+      for (int y = self->top_; y <= self->bottom_; ++y) self->copy_row(y);
+      self->top_ = lv_display_get_vertical_resolution(disp);
+      self->bottom_ = -1;
+    }
+    lv_display_flush_ready(disp);
+  }
+
+  void copy_row(int y) {
+    uint8_t* to = static_cast<uint8_t*>(map_) + start_ + static_cast<size_t>(y) * line_;
+    const auto* from = reinterpret_cast<const uint16_t*>(base_ + static_cast<size_t>(y) * stride_);
+    if (bytes_ == 2) {
+      std::memcpy(to, from, static_cast<size_t>(width_) * 2);
+      return;
+    }
+    auto* wide = reinterpret_cast<uint32_t*>(to);
+    for (int x = 0; x < width_; ++x) {
+      const uint32_t p = from[x], r = p >> 11, g = p >> 5 & 63, b = p & 31;
+      wide[x] = 0xff000000u | (r << 3 | r >> 2) << 16 | (g << 2 | g >> 4) << 8 | (b << 3 | b >> 2);
+    }
+  }
+
+  int fd_ = -1;
+  void* map_ = MAP_FAILED;
+  size_t size_ = 0, start_ = 0, line_ = 0, bytes_ = 2;
+  uint32_t stride_ = 0;
+  int width_ = 0, top_ = 0, bottom_ = -1;
+  std::vector<uint8_t> picture_;
+  uint8_t* base_ = nullptr;
+};
+
 class FbPlatform : public Platform {
  public:
   FbPlatform() {
@@ -48,6 +125,7 @@ class FbPlatform : public Platform {
       if (disp_) lv_display_delete(disp_);
       disp_ = nullptr;
     }
+    if (disp_ && !presenter_.attach(disp_, fb_path_)) log::warn("unusual framebuffer: drawing directly");
     open_keyboards();
     last_rescan_ = tick_ms();
   }
@@ -110,6 +188,8 @@ class FbPlatform : public Platform {
   }
 
  private:
+  FbPresenter presenter_;
+
   void open_keyboards() {
     DIR* dir = opendir("/dev/input");
     if (!dir) return;

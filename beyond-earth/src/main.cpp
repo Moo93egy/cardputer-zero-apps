@@ -201,6 +201,10 @@ class Game {
 
   // The world clock: slow while the screen sleeps, stopped while a popup or a decision waits.
   void step_world() {
+    if (nav_.scr[nav_.depth] == BEV_CONFIRM_NEW) {  // time stands still while a new world is chosen
+      last_month_ = now_;
+      return;
+    }
     const int ms = month_ms(sleeping_ ? (nav_.speed ? 1 : 0) : nav_.help_open || be_ui_report_open() ? 0 : nav_.speed);
     if (ms && now_ - last_month_ >= static_cast<uint32_t>(ms)) {
       last_month_ = now_;
