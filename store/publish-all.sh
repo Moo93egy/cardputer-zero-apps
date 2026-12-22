@@ -40,6 +40,10 @@ done
 want=("$@")
 selected() { [ ${#want[@]} -eq 0 ] && return 0; local w; for w in "${want[@]}"; do [ "$w" = "$1" ] && return 0; done; return 1; }
 
+for w in "${want[@]}"; do
+  [[ " ${APPS[*]%%:*} " == *" $w "* ]] || { echo "unknown app or not merged yet: $w" >&2; exit 1; }
+done
+
 (cd "$ROOT/dist" && sha256sum -c --quiet SHA256SUMS) || { echo "dist/ checksums do not match" >&2; exit 1; }
 
 if [ ! -d "$AB/.git" ]; then git clone -q --depth 1 https://github.com/CardputerZero/AppBuilder.git "$AB"; else git -C "$AB" pull -q --ff-only; fi
@@ -48,10 +52,6 @@ CZDEV="$AB/czdev"
 if [ -z "${DRY_RUN:-}" ] && [ ! -s "$HOME/.czdev/credentials" ]; then
   echo "== Sign in to GitHub for czdev (one time)"; "$CZDEV" login
 fi
-
-for w in "${want[@]}"; do
-  [[ " ${APPS[*]%%:*} " == *" $w "* ]] || { echo "unknown app or not merged yet: $w" >&2; exit 1; }
-done
 
 fail=0
 for entry in "${APPS[@]}"; do
