@@ -1,22 +1,12 @@
 package zerolink.app.ui
 
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -32,9 +22,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -43,12 +30,11 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import zerolink.app.Conn
 import zerolink.app.PasswordAsk
-import zerolink.app.Pictures
 import zerolink.app.R
 import zerolink.app.UserException
 import zerolink.app.errorText
@@ -71,7 +57,13 @@ fun WifiScreen() {
         error = null
         networks = null
         try {
-            networks = env.link.use { it.scanWifi() }.sortedWith(compareByDescending<Network> { it.active }.thenByDescending { it.signal })
+            val found = try {
+                env.link.withPassword { sudo -> env.link.use { it.scanWifi(sudo) } }
+            } catch (_: CancellationException) { // no password: what the device saw last has to do
+                currentCoroutineContext().ensureActive()
+                env.link.use { it.scanWifi(cached = true) }
+            }
+            networks = found.sortedWith(compareByDescending<Network> { it.active }.thenByDescending { it.signal })
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -203,76 +195,6 @@ fun PowerDialog(close: () -> Unit) {
         },
         containerColor = c.card,
     )
-}
-
-@Composable
-fun AlbumScreen() {
-    val env = LocalEnv.current
-    val context = LocalContext.current
-    val device by env.link.device.collectAsStateWithLifecycle()
-    var ids by remember { mutableStateOf<List<String>?>(null) }
-    var round by remember { mutableIntStateOf(0) }
-    var error by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(round) {
-        try {
-            ids = env.link.use { it.album() }
-            error = null
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            error = errorText(context, e)
-        }
-    }
-    val done = s(R.string.album_sent)
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { uris: List<Uri> ->
-        if (uris.isNotEmpty()) {
-            env.nav.run(context, "album", done) {
-                try {
-                    for (u in uris) {
-                        val jpeg = Pictures.forScreen(context, u)
-                        val id = env.link.sendPicture("album", jpeg)
-                        if (id != null) Pictures.thumb(context, device?.id.orEmpty(), id).apply { parentFile?.mkdirs() }.writeBytes(jpeg)
-                    }
-                } finally {
-                    round++
-                }
-            }
-        }
-    }
-    Page(s(R.string.tool_album), env.nav::back) {
-        item { T(s(R.string.album_text), size = 14.sp, color = c.dim) }
-        item {
-            Pill(s(R.string.album_add), Modifier.fillMaxWidth(), R.drawable.ic_plus, PillStyle.Solid, big = true, busy = env.nav.busy == "album") {
-                picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-            }
-        }
-        if (error != null) item { Strip(error!!, s(R.string.retry)) { round++ } }
-        val list = ids
-        if (list == null && error == null) item { Wait() }
-        if (list != null && list.isEmpty()) item { Empty(R.drawable.ic_images, s(R.string.empty), s(R.string.album_empty)) }
-        list.orEmpty().reversed().chunked(2).forEach { row ->
-            item(row[0]) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    for (id in row) {
-                        Box(Modifier.weight(1f).aspectRatio(320f / 170f).clip(CardShape).background(c.raised).border(1.dp, c.line, CardShape)) {
-                            Ic(R.drawable.ic_images, c.faint, 28.dp, Modifier.align(Alignment.Center))
-                            AsyncImage(Pictures.thumb(context, device?.id.orEmpty(), id), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                            Box(
-                                Modifier.align(Alignment.TopEnd).padding(6.dp).size(32.dp).clip(CircleShape).background(Color(0xB3000000)).clickable {
-                                    env.nav.run(context, "remove") {
-                                        env.link.use { it.removePhoto(id) }
-                                        round++
-                                    }
-                                },
-                                Alignment.Center,
-                            ) { Ic(R.drawable.ic_trash_2, Color.White, 16.dp, label = s(R.string.remove)) }
-                        }
-                    }
-                    if (row.size == 1) Box(Modifier.weight(1f))
-                }
-            }
-        }
-    }
 }
 
 @Composable

@@ -6,8 +6,6 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
-	"image"
-	"image/png"
 	"net"
 	"net/url"
 	"os"
@@ -200,20 +198,6 @@ func TestUploads(t *testing.T) {
 	if r2["path"] == r["path"] {
 		t.Fatal("overwrote a file")
 	}
-	if _, code := p.upload("album", "b", []byte("not an image"), ""); code != "bad_request" {
-		t.Fatal(code)
-	}
-	var b bytes.Buffer
-	png.Encode(&b, image.NewRGBA(image.Rect(0, 0, 320, 170)))
-	if _, code := p.upload("album", "a.png", b.Bytes(), ""); code != "" {
-		t.Fatal(code)
-	}
-	album := p.ok("album.list", nil)["album"].([]any)
-	if len(album) != 1 {
-		t.Fatal(album)
-	}
-	p.want("not_found", "album.remove", map[string]any{"photo": "../state.json"})
-	p.ok("album.remove", map[string]any{"photo": album[0]})
 	if _, code := p.upload("deb", "x.deb", []byte("junk"), ""); code != "need_password" {
 		t.Fatal(code)
 	}
@@ -320,5 +304,60 @@ func TestDetails(t *testing.T) {
 	p := pairPhone(t, s, addr)
 	if d := p.ok("details", nil); d["packages"].(float64) < 1 || len(d["top"].([]any)) == 0 {
 		t.Fatal(d)
+	}
+}
+
+func ended(s *server) bool {
+	select {
+	case <-s.done:
+		return true
+	case <-time.After(300 * time.Millisecond):
+		return false
+	}
+}
+
+func TestCloseFinishesTheRunningInstall(t *testing.T) {
+	s, addr := start(t)
+	p := pairPhone(t, s, addr)
+	p.ok("apps.fetch", map[string]any{"url": "https://x/a.deb", "name": "a.deb", "sudo": "zero"})
+	for s.listJobs()[0].State == "queued" {
+		time.Sleep(5 * time.Millisecond)
+	}
+	p.ok("apps.fetch", map[string]any{"url": "https://x/b.deb", "name": "b.deb"})
+	s.close(true)
+	if _, err := os.Stat(filepath.Join(s.st.dir, offFile)); err != nil {
+		t.Fatal(err)
+	}
+	p.want("busy", "apps.fetch", map[string]any{"url": "https://x/c.deb", "name": "c.deb"})
+	select {
+	case <-s.done:
+	case <-time.After(20 * time.Second):
+		t.Fatal("still running")
+	}
+	if l := s.listJobs(); l[0].State != "done" || l[1].State != "failed" {
+		t.Fatal(l)
+	}
+}
+
+func TestOpenTakesACloseBack(t *testing.T) {
+	s, _ := start(t)
+	s.mu.Lock()
+	s.jobs = append(s.jobs, &job{State: "installing"})
+	s.mu.Unlock()
+	s.close(true)
+	s.open()
+	s.mu.Lock()
+	s.jobs[0].State = "done"
+	s.mu.Unlock()
+	s.endIfIdle()
+	if ended(s) {
+		t.Fatal("ended although it was opened again")
+	}
+	if _, err := os.Stat(filepath.Join(s.st.dir, offFile)); err == nil {
+		t.Fatal("would stay off")
+	}
+	s.close(false)
+	if !ended(s) {
+		t.Fatal("did not end")
 	}
 }

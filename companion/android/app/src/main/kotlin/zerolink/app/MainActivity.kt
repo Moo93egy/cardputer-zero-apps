@@ -57,7 +57,6 @@ import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.delay
 import zerolink.app.ui.AboutScreen
-import zerolink.app.ui.AlbumScreen
 import zerolink.app.ui.AppsTab
 import zerolink.app.ui.RepoScreen
 import zerolink.app.ui.ReposScreen
@@ -217,7 +216,6 @@ private fun Root(pair: (PairLink) -> Unit, askNotifications: () -> Unit) {
                         Screen.Resources -> ResourcesScreen()
                         Screen.Repos -> ReposScreen()
                         is Screen.Repository -> RepoScreen(top.full)
-                        Screen.Album -> AlbumScreen()
                         Screen.Phones -> PhonesScreen()
                         Screen.Guide -> GuideScreen()
                         Screen.About -> AboutScreen()

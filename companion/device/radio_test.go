@@ -43,7 +43,15 @@ func TestRadio(t *testing.T) {
 	p.want("needs_wifi", "upload.begin", map[string]any{"name": "x", "size": 1, "kind": "file"})
 	found := false
 	for i := 0; i < 5 && !found; i++ {
-		for _, n := range p.ok("wifi.scan", nil)["networks"].([]any) {
+		r, code := p.call("wifi.scan", nil)
+		if code == "need_password" { // not allowed to look again, and the last list is old
+			t.Log("scanning with sudo")
+			p.ok("wifi.scan", map[string]any{"cached": true})
+			r = p.ok("wifi.scan", map[string]any{"sudo": sudo})
+		} else if code != "" {
+			t.Fatal("scan:", code)
+		}
+		for _, n := range r["networks"].([]any) {
 			m := n.(map[string]any)
 			t.Log("network:", m)
 			found = found || m["ssid"] == "Radio test" && m["security"] == "wpa"

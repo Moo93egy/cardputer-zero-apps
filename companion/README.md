@@ -10,7 +10,13 @@ An Android companion app for the Cardputer Zero, and the small service on the de
 | Share | Send files from any Android app to `~/Downloads`; a `.deb` is installed |
 | GitHub | Install a `.deb` from the releases or a branch of any repository, private ones with a token |
 | Resources | Processor, memory, swap, disks, network, battery, and what uses the memory; restart and power off |
-| On the device | An info screen (packages, apps, storage, memory and more) and a photo slideshow |
+| On the device | An info screen (packages, apps, storage, memory and more) and a page to pair phones and remove them |
+
+Holding ESC for 3 seconds on the device closes ZeroLink completely: the background service ends and stays off, also
+after a restart, until ZeroLink is opened there again. Short ESC, then ENTER, only leaves the screen, so that the phone
+can still connect.
+
+Android app: [ZeroLink.apk](https://github.com/Moo93egy/cardputer-zero-apps/raw/main/dist/ZeroLink.apk)
 
 ZeroLink is an independent project and not affiliated with M5Stack or FoloToy.
 
@@ -29,7 +35,7 @@ cd android && ./gradlew :app:assembleRelease  # needs the Android SDK
 ```
 
 `android/app/sideload.keystore` is public on purpose, so that every build installs over the last one.
-A Play Store release needs a private key.
+A Play Store release needs a private key: set `ZEROLINK_KEYSTORE` and `ZEROLINK_KEYSTORE_PASSWORD` (alias `zerolink`).
 
 ## Test
 

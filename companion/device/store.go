@@ -28,7 +28,7 @@ type state struct {
 }
 
 func openState(dir string) (*state, error) {
-	for _, d := range []string{dir, filepath.Join(dir, "staging"), filepath.Join(dir, "album")} {
+	for _, d := range []string{dir, filepath.Join(dir, "staging")} {
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			return nil, err
 		}

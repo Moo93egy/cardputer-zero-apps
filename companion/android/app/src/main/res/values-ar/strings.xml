@@ -3,10 +3,6 @@
     <string name="about">حول التطبيق والخصوصية</string>
     <string name="about_text">رفيق جهاز M5Stack Cardputer Zero على الهاتف. مشروع مستقل لا يتبع M5Stack ولا FoloToy.</string>
     <string name="activity">النشاط</string>
-    <string name="album_add">إضافة صور</string>
-    <string name="album_empty">الصور التي تضيفها هنا تظهر على جهازك.</string>
-    <string name="album_sent">الصور الآن على جهازك.</string>
-    <string name="album_text">عرض صور على جهازك: افتح ZeroLink عليه واذهب إلى صفحة الألبوم. حتى 50 صورة.</string>
     <string name="all">الكل</string>
     <string name="all_apps">كل التطبيقات</string>
     <string name="appearance">المظهر</string>
@@ -49,13 +45,13 @@
     <string name="error_bluetooth_off">شغّل البلوتوث للوصول إلى جهازك.</string>
     <string name="error_bluetooth_permission">اسمح بالأجهزة القريبة ليتمكن ZeroLink من العثور على جهازك.</string>
     <string name="error_busy">جهازك مشغول الآن. حاول بعد قليل.</string>
-    <string name="error_connection">لا يوجد اتصال بجهازك. هل هو قيد التشغيل وقريب؟</string>
+    <string name="error_connection">لا يوجد اتصال بجهازك. هل هو قيد التشغيل وقريب؟ إن أُغلق ZeroLink عليه فافتحه هناك.</string>
     <string name="error_failed">لم تنجح العملية.</string>
     <string name="error_file">تعذّرت قراءة هذا الملف.</string>
     <string name="error_internet">تعذّر الوصول إلى المتجر. تحقق من اتصال الهاتف بالإنترنت.</string>
     <string name="error_needs_wifi">هذا يحتاج إلى واي فاي. اربط جهازك بشبكة الهاتف نفسها.</string>
     <string name="error_no_device">اربط جهازًا أولًا.</string>
-    <string name="error_not_nearby">لم يُعثر على جهازك بالقرب. هل هو قيد التشغيل وعليه ZeroLink؟</string>
+    <string name="error_not_nearby">لم يُعثر على جهازك بالقرب. هل هو قيد التشغيل؟ افتح ZeroLink عليه وحاول مجددًا.</string>
     <string name="error_not_our_code">هذا ليس رمز ZeroLink.</string>
     <string name="error_offline">جهازك غير متصل.</string>
     <string name="error_old_code">انتهت صلاحية هذا الرمز. امسح الرمز الجديد على جهازك.</string>
@@ -173,8 +169,6 @@
     <string name="task_sent">تم الإرسال إلى مجلد Downloads</string>
     <string name="temperature">المعالج</string>
     <string name="this_phone">هذا الهاتف</string>
-    <string name="tool_album">ألبوم الصور</string>
-    <string name="tool_album_sub">عرض صور على شاشته</string>
     <string name="tool_apps">التطبيقات المثبّتة</string>
     <string name="tool_apps_sub">تحديث أو إزالة</string>
     <string name="tool_power">الطاقة</string>

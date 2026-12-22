@@ -2,6 +2,8 @@
 //
 //	zerolink serve      the background service (systemd, normal user)
 //	zerolink            the app on the device's screen
+//	zerolink open       starts the service again after it was closed
+//	zerolink close      ends the service until it is opened again
 //	zerolink link       opens pairing and prints the link, for testing over SSH
 //	zerolink root-wifi  joins a network, started with sudo by the service
 package main
@@ -16,6 +18,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"strings"
@@ -55,13 +58,13 @@ func main() {
 		cmd, args = args[0], args[1:]
 	}
 	fs := flag.NewFlagSet(cmd, flag.ExitOnError)
-	dir := fs.String("dir", "/var/lib/zerolink", "data folder")
+	dir := fs.String("dir", dataDir, "data folder")
 	port := fs.Int("port", 8637, "TCP port")
 	mock := fs.Bool("mock", false, "pretend to be a device (for app development)")
 	regURL := fs.String("registry", registryURL, "store catalogue, a URL or an absolute path")
 	noBLE := fs.Bool("no-ble", false, "do not use Bluetooth")
 	fs.Parse(args)
-	sock := filepath.Join(*dir, "screen.sock")
+	sock := screenSocket(*dir)
 	var err error
 	switch cmd {
 	case "serve":
@@ -70,6 +73,10 @@ func main() {
 		err = screen.Run(sock)
 	case "shots":
 		err = screen.Shots(sock, fs.Arg(0))
+	case "open":
+		err = screen.Open(sock)
+	case "close":
+		err = screen.Close(sock)
 	case "link":
 		err = printLink(sock)
 	case "root-wifi":
@@ -132,6 +139,16 @@ func serve(dir, sock string, port int, mock, noBLE bool, regURL string) error {
 	if err != nil {
 		return err
 	}
+	l, opened, err := listenScreen(sock)
+	if err != nil {
+		return err
+	}
+	if off := filepath.Join(dir, offFile); opened {
+		os.Remove(off)
+	} else if _, err := os.Stat(off); err == nil {
+		log.Printf("closed from the screen, off until the app is opened")
+		return nil
+	}
 	old, _ := filepath.Glob(filepath.Join(dir, "staging", "*"))
 	for _, f := range old {
 		os.Remove(f)
@@ -156,17 +173,19 @@ func serve(dir, sock string, port int, mock, noBLE bool, regURL string) error {
 			log.Printf("bluetooth: %v", err)
 		}
 	}
-	os.Remove(sock)
-	l, err := net.Listen("unix", sock)
-	if err != nil {
-		return err
-	}
-	os.Chmod(sock, 0o600)
 	go http.Serve(l, s.screenAPI(bt))
 	log.Printf("ZeroLink %s: port %d, device %s", version, port, st.ID)
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGTERM, syscall.SIGINT)
-	<-stop
+	select {
+	case <-stop:
+	case <-s.done:
+		time.Sleep(300 * time.Millisecond) // for the last messages to the phone
+		if bt != nil {
+			bt.Stop()
+		}
+		log.Printf("closed from the screen, off until the app is opened")
+	}
 	return nil
 }
 
@@ -175,9 +194,11 @@ func (s *server) screenAPI(bt *ble.Server) http.Handler {
 	m := http.NewServeMux()
 	m.HandleFunc("GET /info", func(w http.ResponseWriter, r *http.Request) {
 		st := s.sys.Status()
-		in := screen.Info{Name: st.Name, IP: st.IP, SSID: st.SSID, BTError: "Bluetooth is off", Album: s.album(), Phones: []screen.Phone{}}
+		in := screen.Info{Name: st.Name, IP: st.IP, SSID: st.SSID, BTError: "Bluetooth is off", Phones: []screen.Phone{}}
 		if bt != nil {
 			in.Bluetooth, in.BTError = bt.State()
+		} else if _, mock := s.sys.(*sysx.Mock); mock {
+			in.Bluetooth = true
 		}
 		for _, p := range s.st.phones() {
 			in.Phones = append(in.Phones, screen.Phone{ID: p.ID, Name: p.Name})
@@ -199,8 +220,11 @@ func (s *server) screenAPI(bt *ble.Server) http.Handler {
 		}
 		json.NewEncoder(w).Encode(in)
 	})
-	m.HandleFunc("GET /album/{id}", func(w http.ResponseWriter, r *http.Request) {
-		http.ServeFile(w, r, filepath.Join(s.st.dir, "album", filepath.Base(r.PathValue("id"))))
+	m.HandleFunc("POST /open", func(w http.ResponseWriter, r *http.Request) { s.open() })
+	m.HandleFunc("POST /close", func(w http.ResponseWriter, r *http.Request) {
+		// The app also ends when the device restarts, and then the service should be back afterwards.
+		out, _ := exec.Command("systemctl", "is-system-running").Output()
+		s.close(strings.TrimSpace(string(out)) != "stopping")
 	})
 	m.HandleFunc("POST /pair", func(w http.ResponseWriter, r *http.Request) {
 		if bt != nil {

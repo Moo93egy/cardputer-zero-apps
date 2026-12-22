@@ -1,6 +1,8 @@
 #!/bin/sh
 set -e
 if [ "$1" = "remove" ] && [ -d /run/systemd/system ]; then
-  systemctl disable --now zerolink.service >/dev/null 2>&1 || true
+  systemctl disable --now zerolink.socket zerolink.service >/dev/null 2>&1 || true
+  # The paired phones and settings go too. An upgrade keeps them.
+  systemctl clean --what=state zerolink.service >/dev/null 2>&1 || true
 fi
 exit 0

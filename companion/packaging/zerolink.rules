@@ -1,6 +1,0 @@
-// Lets the ZeroLink service look for Wi-Fi networks. Joining one still needs the user's password.
-polkit.addRule(function(action, subject) {
-    if (action.id == "org.freedesktop.NetworkManager.wifi.scan" && subject.system_unit == "zerolink.service") {
-        return polkit.Result.YES;
-    }
-});

@@ -9,8 +9,8 @@ import (
 	"image"
 	"image/color"
 	"image/draw"
-	_ "image/jpeg"
 	"image/png"
+	"log"
 	"net"
 	"net/http"
 	"net/url"
@@ -21,7 +21,6 @@ import (
 	"time"
 
 	qrcode "github.com/skip2/go-qrcode"
-	xdraw "golang.org/x/image/draw"
 	"golang.org/x/image/font"
 	"golang.org/x/image/font/opentype"
 	"golang.org/x/image/math/fixed"
@@ -106,17 +105,16 @@ type Phone struct {
 
 // Info is what the service tells the screen.
 type Info struct {
-	Name      string   `json:"name"`
-	IP        string   `json:"ip"`
-	SSID      string   `json:"ssid"`
-	Bluetooth bool     `json:"bluetooth"`
-	BTError   string   `json:"btError"`
-	Phones    []Phone  `json:"phones"`
-	Paired    string   `json:"paired"`
-	Album     []string `json:"album"`
-	Job       string   `json:"job"`
-	Packages  int      `json:"packages"`
-	Apps      int      `json:"apps"`
+	Name      string  `json:"name"`
+	IP        string  `json:"ip"`
+	SSID      string  `json:"ssid"`
+	Bluetooth bool    `json:"bluetooth"`
+	BTError   string  `json:"btError"`
+	Phones    []Phone `json:"phones"`
+	Paired    string  `json:"paired"`
+	Job       string  `json:"job"`
+	Packages  int     `json:"packages"`
+	Apps      int     `json:"apps"`
 
 	Status sysx.Status `json:"status"`
 }
@@ -158,9 +156,7 @@ func (c *client) post(path string) (string, error) {
 
 const (
 	pgInfo = iota
-	pgAlbum
 	pgPair
-	pgPhones
 	pages
 )
 
@@ -170,44 +166,10 @@ type ui struct {
 	info    Info
 	err     error
 	link    string
-	photo   int
+	esc     time.Time // since when ESC is held
+	hint    bool      // how to leave
 	phone   int
 	confirm bool
-	cache   map[string]image.Image
-}
-
-func (u *ui) picture(path string) image.Image {
-	if i, ok := u.cache[path]; ok {
-		return i
-	}
-	b, err := u.c.get(path)
-	if err != nil {
-		return nil
-	}
-	i, _, err := image.Decode(bytes.NewReader(b))
-	if err != nil {
-		return nil
-	}
-	if len(u.cache) > 3 {
-		clear(u.cache)
-	}
-	u.cache[path] = i
-	return i
-}
-
-func cover(img *image.RGBA, p image.Image) {
-	b := p.Bounds()
-	w, h := b.Dx(), b.Dy()
-	if w*H > h*W { // wider than the screen: cut the sides
-		n := h * W / H
-		b.Min.X += (w - n) / 2
-		b.Max.X = b.Min.X + n
-	} else {
-		n := w * H / W
-		b.Min.Y += (h - n) / 2
-		b.Max.Y = b.Min.Y + n
-	}
-	xdraw.ApproxBiLinear.Scale(img, img.Bounds(), p, b, draw.Src, nil)
 }
 
 func (u *ui) refresh() {
@@ -215,14 +177,10 @@ func (u *ui) refresh() {
 	if err == nil {
 		var in Info
 		if err = json.Unmarshal(b, &in); err == nil {
-			if len(in.Album) != len(u.info.Album) {
-				clear(u.cache)
-			}
 			u.info = in
 		}
 	}
 	u.err = err
-	u.photo = max(0, min(u.photo, len(u.info.Album)-1))
 	u.phone = max(0, min(u.phone, len(u.info.Phones)-1))
 }
 
@@ -241,55 +199,59 @@ func (u *ui) draw() *image.RGBA {
 	fill(img, img.Bounds(), bg)
 	if u.err != nil {
 		centered(img, strong, 70, amber, "The ZeroLink service is not answering")
-		centered(img, small, 92, dim, "sudo systemctl restart zerolink")
-		centered(img, small, 150, dim, "ESC to leave")
+		centered(img, small, 92, dim, "sudo systemctl restart zerolink.socket")
+		u.leaving(img)
 		return img
 	}
 	switch u.page {
 	case pgInfo:
 		u.drawInfo(img)
-	case pgAlbum:
-		if n := len(u.info.Album); n > 0 {
-			if p := u.picture("/album/" + url.PathEscape(u.info.Album[u.photo])); p != nil {
-				cover(img, p)
-				return img
-			}
-		}
-		centered(img, strong, 66, text, "The album is empty")
-		centered(img, small, 88, dim, "Send photos from the phone app")
 	case pgPair:
 		u.drawPair(img)
-	case pgPhones:
-		write(img, strong, 12, 22, text, "Paired phones", 200)
-		if len(u.info.Phones) == 0 {
-			centered(img, normal, 80, dim, "No phone is paired yet")
-		}
-		first := max(0, u.phone-3)
-		for i := first; i < len(u.info.Phones) && i < first+4; i++ {
-			y := 32 + (i-first)*26
-			c := card
-			if i == u.phone {
-				c = color.RGBA{0x12, 0x2A, 0x1E, 255}
-			}
-			box(img, image.Rect(10, y, 310, y+23), 7, c)
-			write(img, normal, 20, y+16, text, u.info.Phones[i].Name, 270)
-		}
-		if u.confirm {
-			fill(img, image.Rect(0, 138, W, 156), bg)
-			centered(img, small, 151, amber, "DEL again removes this phone")
-			u.tabs(img)
-			return img
-		}
-		if len(u.info.Phones) > 0 {
-			write(img, small, 238, 22, dim, "DEL removes", 80)
-		}
 	}
 	if u.info.Job != "" {
 		fill(img, image.Rect(0, 118, W, 156), bg)
 		box(img, image.Rect(10, 134, 310, 153), 7, color.RGBA{0x12, 0x2A, 0x1E, 255})
 		centered(img, small, 148, green, u.info.Job)
 	}
-	u.tabs(img)
+	next := "→ Pair a phone"
+	if u.page == pgPair {
+		next = "← Info"
+	}
+	write(img, small, 10, 167, dim, next, 140)
+	write(img, small, W-10-font.MeasureString(small, "Hold ESC to exit").Ceil(), 167, dim, "Hold ESC to exit", 140)
+	u.leaving(img)
+	return img
+}
+
+// leaving explains the ways out, and counts while ESC is held.
+func (u *ui) leaving(img *image.RGBA) {
+	held := time.Duration(0)
+	if !u.esc.IsZero() {
+		held = time.Since(u.esc)
+	}
+	if !u.hint && held < 300*time.Millisecond {
+		return
+	}
+	box(img, image.Rect(24, 38, 296, 132), 10, green)
+	box(img, image.Rect(25, 39, 295, 131), 9, card)
+	if held >= 300*time.Millisecond {
+		centered(img, strong, 70, text, "Keep holding to turn ZeroLink off")
+		fill(img, image.Rect(50, 90, 270, 96), line)
+		fill(img, image.Rect(50, 90, 50+int(220*min(held.Seconds()/holdToExit.Seconds(), 1)), 96), green)
+		return
+	}
+	centered(img, strong, 60, text, "Hold ESC for 3s to exit")
+	centered(img, small, 77, dim, "Turns the phone link off and frees its memory")
+	centered(img, strong, 104, green, "ENTER")
+	centered(img, small, 120, dim, "Leave, but stay reachable for the phone")
+}
+
+func message(title, sub string) *image.RGBA {
+	img := image.NewRGBA(image.Rect(0, 0, W, H))
+	fill(img, img.Bounds(), bg)
+	centered(img, strong, 82, text, title)
+	centered(img, small, 102, dim, sub)
 	return img
 }
 
@@ -416,7 +378,7 @@ func (u *ui) drawPair(img *image.RGBA) {
 	write(img, strong, x, 24, text, "Pair your phone", W-x-4)
 	write(img, small, x, 44, dim, "Scan this code in the", W-x-4)
 	write(img, small, x, 58, dim, "ZeroLink phone app.", W-x-4)
-	y := 84
+	y := 78
 	if u.info.Bluetooth {
 		write(img, small, x, y, green, "● Bluetooth ready", W-x-4)
 	} else {
@@ -431,55 +393,64 @@ func (u *ui) drawPair(img *image.RGBA) {
 		write(img, small, x, y+16, dim, "○ No Wi-Fi yet: the", W-x-4)
 		write(img, small, x, y+30, dim, "phone can set it up", W-x-4)
 	}
-}
-
-func (u *ui) tabs(img *image.RGBA) {
-	if u.page == pgPair && u.link != "" && u.info.Paired == "" {
-		return // the code needs the room
-	}
-	for i := 0; i < pages; i++ {
-		c := line
-		if i == u.page {
-			c = green
+	if n := len(u.info.Phones); n > 0 {
+		fill(img, image.Rect(x, 118, W-10, 119), line)
+		name := u.info.Phones[u.phone].Name
+		if n > 1 {
+			name = fmt.Sprintf("%d/%d %s", u.phone+1, n, name)
 		}
-		x := W/2 - pages*7 + i*14
-		box(img, image.Rect(x, 160, x+8, 164), 1, c)
+		write(img, small, x, 133, text, name, W-x-6)
+		switch {
+		case u.confirm:
+			write(img, small, x, 148, amber, "DEL again removes it", W-x-6)
+		case n > 1:
+			write(img, small, x, 148, dim, "↑↓ choose, DEL removes", W-x-6)
+		default:
+			write(img, small, x, 148, dim, "Paired, DEL removes", W-x-6)
+		}
 	}
 }
 
-// key reports false when the app should close.
+// key reports false when the app should close and leave the service running.
 func (u *ui) key(k key) bool {
+	hint := u.hint
+	if k != kEsc && k != kEscUp {
+		u.hint = false
+	}
 	switch k {
 	case kEsc:
-		if !u.confirm {
-			return false
+		u.esc = time.Now()
+		return true
+	case kEscUp:
+		if !u.esc.IsZero() {
+			u.hint = !hint && !u.confirm
+			u.confirm = false
 		}
-		u.confirm = false
+		u.esc = time.Time{}
+		return true
 	case kLeft, kRight:
-		d := 1
-		if k == kLeft {
-			d = pages - 1
+		if !hint {
+			u.page = (u.page + 1) % pages
+			u.enter()
 		}
-		u.page = (u.page + d) % pages
-		u.enter()
 	case kUp, kDown:
 		d := 1
 		if k == kUp {
 			d = -1
 		}
 		u.confirm = false
-		if n := len(u.info.Album); u.page == pgAlbum && n > 0 {
-			u.photo = (u.photo + d + n) % n
-		}
-		if n := len(u.info.Phones); u.page == pgPhones && n > 0 {
+		if n := len(u.info.Phones); u.page == pgPair && n > 0 {
 			u.phone = (u.phone + d + n) % n
 		}
 	case kEnter:
+		if hint {
+			return false
+		}
 		if u.page == pgPair {
 			u.enter()
 		}
 	case kDel:
-		if u.page == pgPhones && len(u.info.Phones) > 0 {
+		if u.page == pgPair && len(u.info.Phones) > 0 {
 			if u.confirm {
 				u.c.post("/forget?id=" + url.QueryEscape(u.info.Phones[u.phone].ID))
 			}
@@ -490,34 +461,67 @@ func (u *ui) key(k key) bool {
 	return true
 }
 
-// Run shows the app until ESC is pressed.
+// Open makes sure that the service runs, also after Close: systemd starts it for whoever connects.
+func Open(sock string) error {
+	c := newClient(sock)
+	for end := time.Now().Add(15 * time.Second); ; time.Sleep(300 * time.Millisecond) {
+		if _, err := c.post("/open"); err == nil || time.Now().After(end) {
+			return err
+		}
+	}
+}
+
+// Close ends the service, so that it uses no memory, Bluetooth or network until the app is opened again.
+func Close(sock string) error {
+	_, err := newClient(sock).post("/close")
+	return err
+}
+
+const holdToExit = 3 * time.Second // the same as in the launcher, which sends SIGTERM then
+
+// Run shows the app until ESC is held.
 func Run(sock string) error {
 	fb, err := openFB()
 	if err != nil {
 		return err
 	}
-	u := &ui{c: newClient(sock), cache: map[string]image.Image{}}
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
+	fb.show(message("Starting ZeroLink...", ""))
+	if err := Open(sock); err != nil {
+		log.Printf("the service did not start: %v", err)
+	}
+	u := &ui{c: newClient(sock)}
 	u.refresh()
 	if u.err == nil && len(u.info.Phones) == 0 {
 		u.page = pgPair
 		u.enter()
 	}
+	closed := false
 	defer func() {
-		if u.link != "" {
+		if u.link != "" && !closed { // any call would start it again
 			u.c.post("/unpair")
 		}
 	}()
 	in := make(chan key, 16)
 	keys(in)
-	stop := make(chan os.Signal, 1)
-	signal.Notify(stop, syscall.SIGTERM, syscall.SIGINT)
-	tick := time.NewTicker(2 * time.Second)
+	exit := func() {
+		closed = true
+		if u.info.Job != "" {
+			fb.show(message("Closing", "This is finished first: "+u.info.Job))
+		} else {
+			fb.show(message("ZeroLink is off", "Open it again to use the phone app"))
+		}
+		Close(sock)
+	}
+	tick := time.NewTicker(100 * time.Millisecond)
 	defer tick.Stop()
-	made := time.Now()
+	made, seen := time.Now(), time.Now()
+	fb.show(u.draw())
 	for {
-		fb.show(u.draw())
 		select {
 		case <-stop:
+			exit()
 			return nil
 		case k := <-in:
 			made = time.Now()
@@ -525,6 +529,18 @@ func Run(sock string) error {
 				return nil
 			}
 		case <-tick.C:
+			if !u.esc.IsZero() {
+				if time.Since(u.esc) >= holdToExit {
+					exit()
+					time.Sleep(700 * time.Millisecond) // to read it
+					return nil
+				}
+				break
+			}
+			if time.Since(seen) < 2*time.Second {
+				continue
+			}
+			seen = time.Now()
 			// A code is good for 10 minutes; draw a new one shortly before.
 			if u.page == pgPair && time.Since(made) > 9*time.Minute+30*time.Second {
 				u.c.post("/unpair")
@@ -533,12 +549,13 @@ func Run(sock string) error {
 			}
 			u.refresh()
 		}
+		fb.show(u.draw())
 	}
 }
 
 // Shots writes every page as a PNG, for the store listing and for checking the layout.
 func Shots(sock, dir string) error {
-	u := &ui{c: newClient(sock), cache: map[string]image.Image{}}
+	u := &ui{c: newClient(sock)}
 	for p := 0; p < pages; p++ {
 		u.page = p
 		u.enter()

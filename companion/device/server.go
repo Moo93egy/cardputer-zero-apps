@@ -9,9 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"hash"
-	"image"
-	_ "image/jpeg"
-	_ "image/png"
 	"log"
 	"net"
 	"net/url"
@@ -59,12 +56,55 @@ type server struct {
 	nextJob  int // starts at the time, so a restart does not use a number twice
 	queue    chan *job
 	sessions map[*session]bool
+	closing  bool
+	done     chan struct{} // gets one when the service should end
 }
 
 func newServer(st *state, sys sysx.System, reg *registry, home string) *server {
-	s := &server{st: st, sys: sys, reg: reg, home: home, nextJob: int(time.Now().Unix()), queue: make(chan *job, 32), sessions: map[*session]bool{}}
+	s := &server{st: st, sys: sys, reg: reg, home: home, nextJob: int(time.Now().Unix()), queue: make(chan *job, 32), sessions: map[*session]bool{}, done: make(chan struct{}, 1)}
 	go s.work()
 	return s
+}
+
+// ---- on and off, from the device's own screen ----
+
+// offFile keeps the service from starting with the device (see serve).
+const offFile = "off"
+
+// close ends the service, and it stays off until the app is opened again. A running install is finished first.
+func (s *server) close(remember bool) {
+	if remember {
+		os.WriteFile(filepath.Join(s.st.dir, offFile), nil, 0o600)
+	}
+	s.mu.Lock()
+	s.closing = true
+	s.mu.Unlock()
+	s.endIfIdle()
+}
+
+// open takes a close back that still waits for an install.
+func (s *server) open() {
+	os.Remove(filepath.Join(s.st.dir, offFile))
+	s.mu.Lock()
+	s.closing = false
+	s.mu.Unlock()
+}
+
+func (s *server) endIfIdle() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.closing {
+		return
+	}
+	for _, j := range s.jobs {
+		if j.State != "done" && j.State != "failed" {
+			return
+		}
+	}
+	select {
+	case s.done <- struct{}{}:
+	default:
+	}
 }
 
 // ---- pairing window, opened from the device's own screen ----
@@ -253,8 +293,8 @@ type params struct {
 	Name, URL            string
 	SSID, PSK, Sudo, Pkg string
 	Kind, SHA256         string
-	Action, Phone, Photo string
-	Hidden               bool
+	Action, Phone        string
+	Hidden, Cached       bool
 	Size                 int64
 	Upload               uint32
 }
@@ -294,7 +334,7 @@ func (ss *session) call(r request) (any, error) {
 	case "details":
 		return s.sys.Details(), nil
 	case "wifi.scan":
-		n, err := s.sys.ScanWifi(ctx)
+		n, err := s.sys.ScanWifi(ctx, p.Sudo, p.Cached)
 		return map[string]any{"networks": n}, err
 	case "wifi.connect":
 		if p.SSID == "" || len(p.SSID) > 32 {
@@ -328,15 +368,6 @@ func (ss *session) call(r request) (any, error) {
 	case "upload.cancel":
 		ss.dropUpload(p.Upload)
 		return nil, nil
-	case "album.list":
-		return map[string]any{"album": s.album()}, nil
-	case "album.remove":
-		for _, id := range s.album() {
-			if id == p.Photo {
-				return nil, os.Remove(filepath.Join(s.st.dir, "album", id))
-			}
-		}
-		return nil, sysx.Errf("not_found", "This photo is not on the device.")
 	case "power":
 		if p.Action != "reboot" && p.Action != "poweroff" {
 			return nil, sysx.Errf("bad_request", "Unknown action.")
@@ -428,6 +459,10 @@ func (s *server) publish(j *job, change func()) {
 
 func (s *server) add(j *job) (any, error) {
 	s.mu.Lock()
+	if s.closing {
+		s.mu.Unlock()
+		return nil, sysx.Errf("busy", "ZeroLink is being closed on the device.")
+	}
 	var last *job // of this app, and not finished
 	for _, o := range s.jobs {
 		if j.Pkg != "" && o.Pkg == j.Pkg && o.State != "done" && o.State != "failed" {
@@ -460,8 +495,16 @@ func (s *server) add(j *job) (any, error) {
 
 func (s *server) work() {
 	for j := range s.queue {
-		log.Printf("%s %s: started", j.Kind, j.Pkg)
-		err := j.run(j)
+		s.mu.Lock()
+		closing := s.closing
+		s.mu.Unlock()
+		var err error
+		if closing {
+			err = sysx.Errf("failed", "ZeroLink was closed on the device.")
+		} else {
+			log.Printf("%s %s: started", j.Kind, j.Pkg)
+			err = j.run(j)
+		}
 		s.sys.KeepRoot(false)
 		s.publish(j, func() {
 			j.State, j.Percent = "done", 100
@@ -474,6 +517,7 @@ func (s *server) work() {
 				log.Printf("%s %s: %v", j.Kind, j.Pkg, err)
 			}
 		})
+		s.endIfIdle()
 	}
 }
 
@@ -615,8 +659,6 @@ func (ss *session) beginUpload(p params) (any, error) {
 	limit := int64(maxUpload)
 	switch p.Kind {
 	case "file", "deb":
-	case "album":
-		limit = 4 << 20
 	default:
 		return nil, sysx.Errf("bad_request", "Unknown kind of upload.")
 	}
@@ -716,30 +758,7 @@ func (ss *session) endUpload(ctx context.Context, p params) (any, error) {
 			return s.st.addLocal(pkg)
 		}})
 	}
-	// album
-	f, err := os.Open(tmp)
-	if err != nil {
-		return nil, err
-	}
-	cfg, _, err := image.DecodeConfig(f)
-	f.Close()
-	if err != nil || cfg.Width > 2000 || cfg.Height > 2000 {
-		return nil, sysx.Errf("bad_request", "Send a JPEG or PNG of at most 2000 x 2000 pixels.")
-	}
-	if len(s.album()) >= 50 {
-		return nil, sysx.Errf("failed", "The album is full (50 photos).")
-	}
-	id := fmt.Sprintf("%d", time.Now().UnixMilli())
-	return map[string]any{"photo": id}, os.Rename(tmp, filepath.Join(s.st.dir, "album", id))
-}
-
-func (s *server) album() []string {
-	list, _ := os.ReadDir(filepath.Join(s.st.dir, "album"))
-	out := []string{}
-	for _, e := range list {
-		out = append(out, e.Name())
-	}
-	return out
+	return nil, sysx.Errf("bad_request", "Unknown kind of upload.")
 }
 
 func safeName(n string) string {

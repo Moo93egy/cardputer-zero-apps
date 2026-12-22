@@ -75,10 +75,9 @@ private data class Incoming(val id: Int = 0, val r: JsonElement? = null, val e: 
 @Serializable private data class Jobs(val jobs: List<Job>? = null)
 @Serializable private data class OneJob(val job: Job)
 @Serializable private data class Phones(val phones: List<PhoneInfo>? = null)
-@Serializable private data class Album(val album: List<String>? = null)
 @Serializable private data class Upload(val upload: Int)
 @Serializable private data class Joined(val ssid: String = "", val ip: String = "")
-@Serializable data class Uploaded(val path: String? = null, val job: Job? = null, val photo: String? = null)
+@Serializable data class Uploaded(val path: String? = null, val job: Job? = null)
 
 /** An answer from the device that says no. [code] is one of PROTOCOL.md. */
 class DeviceException(val code: String, message: String) : IOException(message) {
@@ -151,7 +150,10 @@ class Client(private val channel: Channel, scope: CoroutineScope) : Closeable {
     suspend fun pair(phoneName: String): Paired = ask("pair") { put("name", phoneName) }
     suspend fun status(): Status = ask("status")
     suspend fun details(): Details = ask("details", 40_000)
-    suspend fun scanWifi(): List<Network> = ask<Networks>("wifi.scan", 30_000).networks.orEmpty()
+
+    /** The device may ask for its password before it looks again; with [cached] it gives what it saw last. */
+    suspend fun scanWifi(sudo: String? = null, cached: Boolean = false): List<Network> =
+        ask<Networks>("wifi.scan", 30_000) { put("sudo", sudo.orEmpty()); put("cached", cached) }.networks.orEmpty()
 
     suspend fun connectWifi(ssid: String, psk: String, hidden: Boolean = false, sudo: String? = null): String =
         ask<Joined>("wifi.connect", 110_000) { put("ssid", ssid); put("psk", psk); put("hidden", hidden); put("sudo", sudo.orEmpty()) }.ip
@@ -170,8 +172,6 @@ class Client(private val channel: Channel, scope: CoroutineScope) : Closeable {
         ask<OneJob>("apps.remove", 60_000) { put("pkg", pkg); put("sudo", sudo.orEmpty()) }.job
 
     suspend fun jobList(): List<Job> = ask<Jobs>("jobs").jobs.orEmpty()
-    suspend fun album(): List<String> = ask<Album>("album.list").album.orEmpty()
-    suspend fun removePhoto(id: String) { call("album.remove") { put("photo", id) } }
     suspend fun power(action: String, sudo: String? = null) { call("power") { put("action", action); put("sudo", sudo.orEmpty()) } }
     suspend fun phones(): List<PhoneInfo> = ask<Phones>("phones").phones.orEmpty()
     suspend fun removePhone(id: String) { call("phones.remove") { put("phone", id) } }

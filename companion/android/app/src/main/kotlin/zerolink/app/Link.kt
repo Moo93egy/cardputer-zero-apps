@@ -342,12 +342,6 @@ class Link(private val context: Context, private val scope: CoroutineScope) {
         }
     }
 
-    /** Sends a picture for the album and returns its id. */
-    suspend fun sendPicture(kind: String, jpeg: ByteArray): String? = use { c ->
-        needWifi(c)
-        c.upload(kind, "$kind.jpg", jpeg.size.toLong(), jpeg.inputStream()).photo
-    }
-
     private fun needWifi(c: Client) {
         if (c.kind == Transport.Kind.Bluetooth) throw UserException(R.string.error_needs_wifi)
     }

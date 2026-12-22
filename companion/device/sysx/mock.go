@@ -43,7 +43,7 @@ func (m *Mock) Details() Details {
 		Top:   []Process{{"APPLaunch", 38 << 20}, {"zerolink", 19 << 20}, {"NetworkManager", 12 << 20}}}
 }
 
-func (m *Mock) ScanWifi(ctx context.Context) ([]Network, error) {
+func (m *Mock) ScanWifi(ctx context.Context, sudo string, cached bool) ([]Network, error) {
 	time.Sleep(600 * time.Millisecond)
 	cur := m.Status().SSID
 	return []Network{{"Home", 78, "wpa", true, cur == "Home"}, {"Workshop", 61, "wpa", false, cur == "Workshop"},

@@ -4,10 +4,6 @@
     <string name="about">About and privacy</string>
     <string name="about_text">The phone companion for the M5Stack Cardputer Zero. An independent project, not made or endorsed by M5Stack or FoloToy.</string>
     <string name="activity">Activity</string>
-    <string name="album_add">Add photos</string>
-    <string name="album_empty">Photos you add here show up on your Zero.</string>
-    <string name="album_sent">The photos are on your Zero.</string>
-    <string name="album_text">A slideshow on your Zero, open ZeroLink there and go to the album page. Up to 50 photos.</string>
     <string name="all">All</string>
     <string name="all_apps">All Apps</string>
     <string name="appearance">Appearance</string>
@@ -50,13 +46,13 @@
     <string name="error_bluetooth_off">Turn on Bluetooth to reach your Zero.</string>
     <string name="error_bluetooth_permission">Allow nearby devices, so that ZeroLink can find your Zero.</string>
     <string name="error_busy">Your Zero is busy with something else. Try again in a moment.</string>
-    <string name="error_connection">No connection to your Zero. Is it on and nearby?</string>
+    <string name="error_connection">No connection to your Zero. Is it on and nearby? If ZeroLink was closed on it, open it there.</string>
     <string name="error_failed">That did not work.</string>
     <string name="error_file">This file could not be read.</string>
     <string name="error_internet">The store cannot be reached. Check the internet connection of the phone.</string>
     <string name="error_needs_wifi">This needs Wi-Fi. Connect your Zero to the same network as the phone.</string>
     <string name="error_no_device">Connect a Zero first.</string>
-    <string name="error_not_nearby">Your Zero was not found nearby. Is it on, with ZeroLink installed?</string>
+    <string name="error_not_nearby">Your Zero was not found nearby. Is it on? Open ZeroLink on it and try again.</string>
     <string name="error_not_our_code">This is not a ZeroLink code.</string>
     <string name="error_offline">Your Zero is not connected.</string>
     <string name="error_old_code">This code is no longer valid. Scan the new one on your Zero.</string>
@@ -174,8 +170,6 @@
     <string name="task_sent">Sent, it is in Downloads</string>
     <string name="temperature">Chip</string>
     <string name="this_phone">This phone</string>
-    <string name="tool_album">Photo album</string>
-    <string name="tool_album_sub">A slideshow on its screen</string>
     <string name="tool_apps">Installed apps</string>
     <string name="tool_apps_sub">Update or remove</string>
     <string name="tool_power">Power</string>

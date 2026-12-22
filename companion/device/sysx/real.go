@@ -21,6 +21,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/godbus/dbus/v5"
 )
 
 type Real struct {
@@ -118,12 +120,27 @@ func (r *Real) Status() Status {
 	return s
 }
 
-func (r *Real) ScanWifi(ctx context.Context) ([]Network, error) {
+func (r *Real) ScanWifi(ctx context.Context, sudo string, cached bool) ([]Network, error) {
 	n, err := newNM()
 	if err != nil {
 		return nil, err
 	}
-	return n.list(ctx)
+	dev, err := n.wifiDevice()
+	if err != nil {
+		return nil, err
+	}
+	last := n.lastScan(dev)
+	err = n.bus.Object(nm, dev).Call(nm+".Device.Wireless.RequestScan", 0, map[string]dbus.Variant{}).Err
+	if denied(err) && !cached && (last < 0 || sinceBoot()-last > time.Minute) {
+		if err = r.CheckRoot(ctx, sudo); err != nil {
+			return nil, err
+		}
+		_, err = r.sudo.run(ctx, nil, "nmcli", "device", "wifi", "rescan")
+	}
+	if err == nil {
+		n.awaitScan(ctx, dev, last)
+	} // else a scan ran a moment ago: its results are still good
+	return n.list(dev), nil
 }
 
 func (r *Real) ConnectWifi(ctx context.Context, ssid, psk string, hidden bool, sudo string) error {

@@ -1,0 +1,11 @@
+[Unit]
+Description=Starts ZeroLink when its app is opened
+
+[Socket]
+# Only the device's normal user (uid 1000), who also runs the service, may connect.
+ListenStream=/run/zerolink.sock
+SocketUser=1000
+SocketMode=0600
+
+[Install]
+WantedBy=sockets.target

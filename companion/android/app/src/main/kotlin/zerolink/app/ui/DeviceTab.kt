@@ -89,12 +89,9 @@ fun DeviceTab() {
                 )
                 Pair2(
                     { Tool(R.drawable.ic_cpu, c.purple, s(R.string.resources), s(R.string.resources_sub), it) { nav.open(Screen.Resources) } },
-                    { Tool(R.drawable.ic_images, c.amber, s(R.string.tool_album), s(R.string.tool_album_sub), it) { nav.open(Screen.Album) } },
-                )
-                Pair2(
                     { Tool(R.drawable.ic_package, c.blue, s(R.string.tool_apps), s(R.string.tool_apps_sub), it) { nav.open(Screen.Shelf(ShelfKind.Installed)) } },
-                    { Tool(R.drawable.ic_power, c.red, s(R.string.tool_power), s(R.string.tool_power_sub), it) { powerMenu = true } },
                 )
+                Tool(R.drawable.ic_power, c.red, s(R.string.tool_power), s(R.string.tool_power_sub), Modifier.fillMaxWidth()) { powerMenu = true }
             }
         }
     }

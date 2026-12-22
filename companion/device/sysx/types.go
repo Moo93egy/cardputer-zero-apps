@@ -90,7 +90,8 @@ type System interface {
 	Details() Details
 	// Counts is the number of installed packages, and of those with an icon in the launcher.
 	Counts() (packages, apps int)
-	ScanWifi(ctx context.Context) ([]Network, error)
+	// ScanWifi may need root to look again, but not with cached, which is content with an old list.
+	ScanWifi(ctx context.Context, sudo string, cached bool) ([]Network, error)
 	ConnectWifi(ctx context.Context, ssid, psk string, hidden bool, sudo string) error
 	Apps() ([]App, error)
 	// CheckRoot fails with need_password or wrong_password if a later step could not become root.

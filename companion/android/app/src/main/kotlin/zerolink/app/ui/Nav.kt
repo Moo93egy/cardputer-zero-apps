@@ -32,7 +32,6 @@ sealed interface Screen {
     data object Resources : Screen
     data object Repos : Screen
     data class Repository(val full: String) : Screen
-    data object Album : Screen
     data object Phones : Screen
     data object Guide : Screen
     data object About : Screen

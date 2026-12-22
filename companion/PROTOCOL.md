@@ -63,7 +63,7 @@ then data; no answer).
 | `pair` | `name` | `phone`, `key` (base64url), `device`, `name`. The only method allowed on a `pair` session |
 | `status` | | `id`, `name`, `version`, `model`, `os`, `uptime`, `battery` (-1 if unknown), `charging`, `temp`, `cpu` (percent of all cores, -1 if unknown), `memTotal`, `memFree`, `swapTotal`, `swapFree`, `diskTotal`, `diskFree`, `ssid`, `signal`, `ip`, `port` |
 | `details` | | `kernel`, `cores`, `freq`, `freqMax` (MHz), `load` (3 numbers), `processes`, `packages`, `apps`, `volts`, `received`, `sent`, `disks` (`path`, `total`, `free`), `top` (`name`, `memory` of the largest processes) |
-| `wifi.scan` | | `networks`: list of `ssid`, `signal`, `security` (`open`, `wpa`, `sae`, `enterprise`), `saved`, `active` |
+| `wifi.scan` | `sudo`, `cached` | `networks`: list of `ssid`, `signal`, `security` (`open`, `wpa`, `sae`, `enterprise`), `saved`, `active`. Needs `sudo` when the last scan is old and the user may not start one; `cached` accepts the old one |
 | `wifi.connect` | `ssid`, `psk`, `hidden`, `sudo` | `ssid`, `ip` |
 | `apps.list` | | `apps`: list of `pkg`, `version`, `title`, `removable` |
 | `apps.install` | `pkg`, `sudo` | `job` |
@@ -71,10 +71,8 @@ then data; no answer).
 | `apps.remove` | `pkg`, `sudo` | `job` |
 | `jobs` | | `jobs`: the running job and the last finished ones |
 | `upload.begin` | `name`, `size`, `kind` | `upload`. TCP only |
-| `upload.end` | `upload`, `sha256`, `sudo` | `path` for `kind` `file`, `job` for `deb`, `photo` (its id) for `album` |
+| `upload.end` | `upload`, `sha256`, `sudo` | `path` for `kind` `file`, `job` for `deb` |
 | `upload.cancel` | `upload` | |
-| `album.list` | | `album`: list of ids |
-| `album.remove` | `photo` | |
 | `power` | `action` (`reboot`, `poweroff`), `sudo` | |
 | `phones` | | `phones`: list of `id`, `name`, `added`, `self` |
 | `phones.remove` | `phone` | |
@@ -82,7 +80,7 @@ then data; no answer).
 `job`: `id`, `kind` (`install`, `remove`), `pkg`, `title`, `state` (`queued`, `downloading`, `installing`, `removing`,
 `done`, `failed`), `percent`, `error`. Every change is also sent as a `job` event.
 
-`kind`: `file` (saved in `~/Downloads`), `deb` (installed) and `album` (JPEG or PNG, 320x170).
+`kind`: `file` (saved in `~/Downloads`) and `deb` (installed).
 
 ### Error codes
 

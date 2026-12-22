@@ -76,6 +76,7 @@ const (
 	kLeft
 	kRight
 	kDel
+	kEscUp
 )
 
 // The F X Z C keys carry the arrows on the Cardputer Zero.
@@ -103,6 +104,8 @@ func keys(out chan<- key) {
 				typ, code, val := binary.LittleEndian.Uint16(b[16:]), binary.LittleEndian.Uint16(b[18:]), binary.LittleEndian.Uint32(b[20:])
 				if k, ok := keymap[code]; ok && typ == 1 && val == 1 {
 					out <- k
+				} else if ok && typ == 1 && val == 0 && k == kEsc {
+					out <- kEscUp
 				}
 			}
 		}()

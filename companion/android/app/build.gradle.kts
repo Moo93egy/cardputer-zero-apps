@@ -12,18 +12,20 @@ android {
         applicationId = "io.github.moo93egy.zerolink"
         minSdk = 26
         targetSdk = 37
-        versionCode = 4
-        versionName = "0.2.0"
+        versionCode = 5
+        versionName = "0.3.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
-        // A public key, so that every build installs over the last one. A store release needs its own.
+        // A public key, so that every build installs over the last one. A private one can be given from outside.
         create("shared") {
-            storeFile = file("sideload.keystore")
-            storePassword = "android"
+            val own = System.getenv("ZEROLINK_KEYSTORE")
+            val secret = if (own == null) "android" else System.getenv("ZEROLINK_KEYSTORE_PASSWORD")
+            storeFile = file(own ?: "sideload.keystore")
+            storePassword = secret
             keyAlias = "zerolink"
-            keyPassword = "android"
+            keyPassword = secret
         }
     }
 

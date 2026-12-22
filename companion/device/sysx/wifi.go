@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/godbus/dbus/v5"
+	"golang.org/x/sys/unix"
 )
 
 const (
@@ -90,15 +91,23 @@ func (n *nmClient) aps(dev dbus.ObjectPath) []ap {
 	return out
 }
 
-func (n *nmClient) scan(ctx context.Context, dev dbus.ObjectPath) {
-	last, _ := n.prop(dev, ".Device.Wireless", "LastScan").(int64)
-	if n.bus.Object(nm, dev).Call(nm+".Device.Wireless.RequestScan", 0, map[string]dbus.Variant{}).Err != nil {
-		return // not allowed or a scan ran a moment ago: the last results are still good
+// lastScan is the time since boot of the last scan, or negative if there was none.
+func (n *nmClient) lastScan(dev dbus.ObjectPath) time.Duration {
+	ms, ok := n.prop(dev, ".Device.Wireless", "LastScan").(int64)
+	if !ok || ms < 0 {
+		return -1
 	}
-	for i := 0; i < 40; i++ {
-		if now, _ := n.prop(dev, ".Device.Wireless", "LastScan").(int64); now != last {
-			return
-		}
+	return time.Duration(ms) * time.Millisecond
+}
+
+func sinceBoot() time.Duration {
+	var t unix.Timespec
+	unix.ClockGettime(unix.CLOCK_BOOTTIME, &t)
+	return time.Duration(t.Nano())
+}
+
+func (n *nmClient) awaitScan(ctx context.Context, dev dbus.ObjectPath, last time.Duration) {
+	for i := 0; i < 40 && n.lastScan(dev) == last; i++ {
 		select {
 		case <-ctx.Done():
 			return
@@ -132,12 +141,7 @@ func (n *nmClient) current(dev dbus.ObjectPath) (ap, bool) {
 	return n.readAP(p), true
 }
 
-func (n *nmClient) list(ctx context.Context) ([]Network, error) {
-	dev, err := n.wifiDevice()
-	if err != nil {
-		return nil, err
-	}
-	n.scan(ctx, dev)
+func (n *nmClient) list(dev dbus.ObjectPath) []Network {
 	saved := n.saved()
 	cur, _ := n.current(dev)
 	seen := map[string]bool{}
@@ -149,7 +153,7 @@ func (n *nmClient) list(ctx context.Context) ([]Network, error) {
 		seen[a.ssid] = true
 		out = append(out, Network{a.ssid, a.signal, a.security, len(saved[a.ssid]) > 0, a.ssid == cur.ssid})
 	}
-	return out, nil
+	return out
 }
 
 func denied(err error) bool {

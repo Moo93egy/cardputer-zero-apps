@@ -48,7 +48,8 @@ type Server struct {
 	lastErr string
 	power   chan struct{}
 
-	lookupErr string // only used by loop
+	lookupErr string          // only used by loop
+	switched  dbus.ObjectPath // the adapter that was off before PowerOn
 }
 
 // Start registers with BlueZ and keeps trying, so Bluetooth may be switched on later.
@@ -99,6 +100,34 @@ func (s *Server) PowerOn() {
 	}
 }
 
+// Stop ends the connection and the advertising. It switches Bluetooth off only if it was off before,
+// and nothing else, such as a keyboard, is using it.
+func (s *Server) Stop() {
+	s.mu.Lock()
+	c, a := s.cur, s.switched
+	s.mu.Unlock()
+	var ours dbus.ObjectPath
+	if c != nil {
+		ours = c.dev
+		c.Close()
+	}
+	if a != "" {
+		var objs map[dbus.ObjectPath]map[string]props
+		if s.bus.Object(bluez, "/").Call(omIf+".GetManagedObjects", 0).Store(&objs) == nil {
+			free := true
+			for p, o := range objs {
+				if d, ok := o["org.bluez.Device1"]; ok && p != ours && d["Connected"].Value() == true {
+					free = false
+				}
+			}
+			if free {
+				s.bus.Object(bluez, a).SetProperty("org.bluez.Adapter1.Powered", v(false))
+			}
+		}
+	}
+	s.bus.Close()
+}
+
 // State says whether phones can find the device, and why not.
 func (s *Server) State() (bool, string) {
 	s.mu.Lock()
@@ -146,8 +175,13 @@ func (s *Server) loop(sig chan *dbus.Signal) {
 		}
 		o := s.bus.Object(bluez, a)
 		if powerOn {
+			p, _ := o.GetProperty("org.bluez.Adapter1.Powered")
 			if err := o.SetProperty("org.bluez.Adapter1.Powered", v(true)); err != nil {
 				log.Printf("bluetooth: power on: %v", err)
+			} else if p.Value() == false {
+				s.mu.Lock()
+				s.switched = a
+				s.mu.Unlock()
 			}
 		}
 		if p, err := o.GetProperty("org.bluez.Adapter1.Powered"); err != nil || p.Value() != true {

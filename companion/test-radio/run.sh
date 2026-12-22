@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests the installed service with the real BlueZ, NetworkManager, polkit, sudo and apt, and with
+# Tests the installed service with the real BlueZ, NetworkManager, systemd, sudo and apt, and with
 # simulated radios: the kernel's hci_vhci with a virtual phone (bumble), and mac80211_hwsim with a
 # hostapd access point. Changes the machine a lot, so only for a throw-away Ubuntu (CI).
 # Needs root, a user with uid 1000, and python3 with bumble. Usage: sudo test-radio/run.sh <log folder>
@@ -86,4 +86,31 @@ ZEROLINK_RADIO="$LINK" ./dist/radio.test -test.run TestRadio -test.v
 test -z "$(dpkg --audit)"
 test ! -e /var/log/apt/history.log # these packages need nothing else, so apt must not have run
 ! dpkg -s zl-hello 2>/dev/null | grep -q "ok installed"
+
+echo "== close and open"
+SCREEN() { sudo -u "$USERNAME" $ZL "$1"; }
+bluetoothctl show | grep Powered
+SCREEN close
+for _ in $(seq 20); do [ "$(systemctl is-active zerolink)" = inactive ] && break; sleep 0.5; done
+test "$(systemctl is-active zerolink)" = inactive
+systemctl start zerolink # as at the next boot: it must end by itself
+sleep 2
+test "$(systemctl is-active zerolink)" = inactive
+! pgrep -x zerolink
+apt-get install -y -qq --reinstall ./dist/zerolink_*_amd64.deb # an update keeps it closed and the phones paired
+sleep 2
+test "$(systemctl is-active zerolink)" = inactive
+! sudo -u nobody $ZL link # only the device's user may wake it
+test "$(systemctl is-active zerolink)" = inactive
+SCREEN open
+test "$(systemctl is-active zerolink)" = active
+grep -q "Virtual phone" /var/lib/zerolink/*.json
+systemctl restart zerolink
+sleep 2
+test "$(systemctl is-active zerolink)" = active
+
+echo "== remove"
+apt-get remove -y -qq zerolink
+test ! -e /var/lib/zerolink
+test ! -e /run/zerolink.sock
 echo "PASS"
