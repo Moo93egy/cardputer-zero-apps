@@ -151,7 +151,7 @@ func serve(dir, sock string, port int, mock, noBLE bool, regURL string) error {
 	}
 	var bt *ble.Server
 	if !noBLE {
-		bt, err = ble.Start("ZeroLink-"+strings.ToUpper(st.ID[len(st.ID)-4:]), func(c secure.Conn) { s.serve(c, nil) })
+		bt, err = ble.Start(st.ID, func(c secure.Conn) { s.serve(c, nil) })
 		if err != nil {
 			log.Printf("bluetooth: %v", err)
 		}

@@ -37,9 +37,10 @@ private val CCCD = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
 
 fun bluetoothOn(context: Context) = context.getSystemService(BluetoothManager::class.java)?.adapter?.isEnabled == true
 
-/** Finds the device that calls itself [name] and connects to it. The caller has checked the permissions. */
+/** Finds the device with this [id] and connects to it. The caller has checked the permissions. */
 @SuppressLint("MissingPermission")
-suspend fun openBluetooth(context: Context, name: String): BleTransport {
+suspend fun openBluetooth(context: Context, id: String): BleTransport {
+    val tail = id.takeLast(8).chunked(2).map { it.toInt(16).toByte() }.toByteArray()
     val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter
     if (adapter == null || !adapter.isEnabled) throw UserException(R.string.error_bluetooth_off)
     val scanner = adapter.bluetoothLeScanner ?: throw UserException(R.string.error_bluetooth_off)
@@ -47,7 +48,7 @@ suspend fun openBluetooth(context: Context, name: String): BleTransport {
         callbackFlow {
             val callback = object : ScanCallback() {
                 override fun onScanResult(type: Int, result: ScanResult) {
-                    if ((result.scanRecord?.deviceName ?: result.device.name) == name) trySend(result.device)
+                    if (tail.contentEquals(result.scanRecord?.getManufacturerSpecificData(0xFFFF))) trySend(result.device)
                 }
 
                 override fun onScanFailed(code: Int) {

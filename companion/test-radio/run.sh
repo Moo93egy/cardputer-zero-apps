@@ -58,8 +58,7 @@ LINK=$(sudo -u "$USERNAME" $ZL link -dir /var/lib/zerolink)
 ID=$(sed -E 's/.*[?&]i=([0-9a-f]+).*/\1/' <<< "$LINK")
 
 echo "== bluetooth"
-NAME="ZeroLink-$(tail -c 5 <<< "$ID" | tr a-f A-F)"
-$PY test-radio/bridge.py "$NAME" > "$LOGS/bridge.log" 2>&1 &
+$PY test-radio/bridge.py "$(tail -c 9 <<< "$ID")" > "$LOGS/bridge.log" 2>&1 &
 for _ in $(seq 20); do grep -q ready "$LOGS/bridge.log" && break; sleep 0.5; done
 systemctl start bluetooth
 sleep 4

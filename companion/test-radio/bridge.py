@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """A Bluetooth controller for the kernel (through /dev/vhci) and a virtual phone next to it.
 
-Everyone who connects to TCP port 9637 gets a Bluetooth LE connection to the device named in
-argv[1], made by the virtual phone. Whole messages with a 4-byte length go in and out, so a
+Everyone who connects to TCP port 9637 gets a Bluetooth LE connection to the device whose id
+ends in argv[1], made by the virtual phone. Whole messages with a 4-byte length go in and out, so a
 client for the Wi-Fi transport of PROTOCOL.md can also test the Bluetooth one.
 """
 import asyncio
@@ -23,14 +23,12 @@ RX = UUID("7a65726f-6c69-4e6b-8002-00805f9b34fb")
 TX = UUID("7a65726f-6c69-4e6b-8003-00805f9b34fb")
 
 
-async def find(phone, name):
+async def find(phone, device):
     found = asyncio.get_running_loop().create_future()
 
     def seen(adv):
-        names = [adv.data.get(t) for t in (AdvertisingData.COMPLETE_LOCAL_NAME, AdvertisingData.SHORTENED_LOCAL_NAME)]
-        services = adv.data.get(AdvertisingData.COMPLETE_LIST_OF_128_BIT_SERVICE_CLASS_UUIDS) or []
-        print("seen", adv.address, names, services, flush=True)
-        if name in names and not found.done():
+        print("seen", adv.address, adv.data, flush=True)
+        if adv.data.get(AdvertisingData.MANUFACTURER_SPECIFIC_DATA) == (0xFFFF, bytes.fromhex(device)) and not found.done():
             found.set_result(adv.address)
 
     phone.on("advertisement", seen)
@@ -42,10 +40,10 @@ async def find(phone, name):
         phone.remove_listener("advertisement", seen)
 
 
-async def serve(phone, name, reader, writer):
+async def serve(phone, device, reader, writer):
     connection = None
     try:
-        connection = await phone.connect(await find(phone, name))
+        connection = await phone.connect(await find(phone, device))
         peer = Peer(connection)
         mtu = await peer.request_mtu(247)
         service = (await peer.discover_service(SERVICE))[0]

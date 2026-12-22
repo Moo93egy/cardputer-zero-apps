@@ -173,11 +173,11 @@ class Link(private val context: Context, private val scope: CoroutineScope) {
 
     private suspend fun connect(d: Device): Client {
         val key = vault.open(d.key) ?: throw UnknownKeyException()
-        return open(d.host, d.port, d.bluetoothName, d.phone, key)
+        return open(d.host, d.port, d.id, d.phone, key)
     }
 
     /** Wi-Fi first because it is faster, then Bluetooth. */
-    private suspend fun open(host: String, port: Int, bluetooth: String, id: String, key: ByteArray): Client {
+    private suspend fun open(host: String, port: Int, device: String, id: String, key: ByteArray): Client {
         var wifi: IOException? = null
         if (host.isNotEmpty()) {
             try {
@@ -189,7 +189,7 @@ class Link(private val context: Context, private val scope: CoroutineScope) {
             }
         }
         if (!hasBluetoothPermission(context)) throw UserException(if (wifi != null) R.string.error_wifi_no_bluetooth_permission else R.string.error_bluetooth_permission)
-        return secure(openBluetooth(context, bluetooth), id, key)
+        return secure(openBluetooth(context, device), id, key)
     }
 
     private suspend fun secure(t: Transport, id: String, key: ByteArray): Client = withContext(Dispatchers.IO) {
@@ -205,7 +205,7 @@ class Link(private val context: Context, private val scope: CoroutineScope) {
     suspend fun pair(link: PairLink) {
         val name = Build.MODEL.let { if (it.startsWith(Build.MANUFACTURER, true)) it else "${Build.MANUFACTURER} $it" }
         val p = try {
-            open(link.host, link.port, link.bluetoothName, "pair", link.secret).use { c ->
+            open(link.host, link.port, link.device, "pair", link.secret).use { c ->
                 try {
                     c.pair(name)
                 } catch (_: IOException) { // a code works once; after that the device hangs up

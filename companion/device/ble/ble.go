@@ -2,6 +2,7 @@
 package ble
 
 import (
+	"encoding/hex"
 	"errors"
 	"log"
 	"strings"
@@ -51,7 +52,12 @@ type Server struct {
 }
 
 // Start registers with BlueZ and keeps trying, so Bluetooth may be switched on later.
-func Start(name string, handle func(secure.Conn)) (*Server, error) {
+func Start(id string, handle func(secure.Conn)) (*Server, error) {
+	tail, err := hex.DecodeString(id[len(id)-8:])
+	if err != nil {
+		return nil, err
+	}
+	name := "ZeroLink-" + strings.ToUpper(id[len(id)-4:])
 	bus, err := dbus.ConnectSystemBus()
 	if err != nil {
 		return nil, err
@@ -61,7 +67,9 @@ func Start(name string, handle func(secure.Conn)) (*Server, error) {
 		svcPath: {svcIf: {"UUID": v(ServiceUUID), "Primary": v(true)}},
 		rxPath:  {chrIf: {"UUID": v(rxUUID), "Service": v(svcPath), "Flags": v([]string{"write"})}},
 		txPath:  {chrIf: {"UUID": v(txUUID), "Service": v(svcPath), "Flags": v([]string{"notify"})}},
-		advPath: {advIf: {"Type": v("peripheral"), "ServiceUUIDs": v([]string{ServiceUUID}), "LocalName": v(name)}},
+		advPath: {advIf: {"Type": v("peripheral"), "ServiceUUIDs": v([]string{ServiceUUID}), "LocalName": v(name),
+			// The name only fits into the scan response, which phones may miss; this is in every packet.
+			"ManufacturerData": v(map[uint16]dbus.Variant{0xffff: v(tail)})}},
 	}
 	managed := map[dbus.ObjectPath]map[string]props{}
 	for p, o := range objects {

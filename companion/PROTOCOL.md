@@ -10,7 +10,8 @@ The device shows a QR code with this link. It is valid while the pairing screen 
 
     zerolink://pair?v=1&i=<device id>&n=<name>&s=<secret>&h=<IPv4>&p=<TCP port>
 
-- `i`: 16 hex digits. The Bluetooth name is `ZeroLink-` and the last 4 digits in upper case.
+- `i`: 16 hex digits. The Bluetooth name is `ZeroLink-` and the last 4 digits in upper case. Advertisements also carry
+  manufacturer data for company 0xFFFF with the last 4 bytes of `i`; the phone finds the device by these.
 - `s`: 16 random bytes, base64url without padding. It never travels over the air.
 - `h`: empty when the device has no network. The phone then uses Bluetooth LE.
 
