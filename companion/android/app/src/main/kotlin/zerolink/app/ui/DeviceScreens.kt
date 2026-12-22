@@ -220,6 +220,7 @@ fun BadgeScreen() {
     var badge by remember { mutableStateOf(Pictures.badge(context)) }
     var style by remember { mutableIntStateOf(Pictures.style(context)) }
     var photo by remember { mutableIntStateOf(0) } // counts changes of the photo
+    val unreadable = s(R.string.error_picture)
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
             scope.launch {
@@ -227,7 +228,7 @@ fun BadgeScreen() {
                     Pictures.setPhoto(context, uri)
                     photo++
                 } catch (_: IOException) {
-                    env.nav.notice = context.getString(R.string.error_picture)
+                    env.nav.notice = unreadable
                 }
             }
         }
