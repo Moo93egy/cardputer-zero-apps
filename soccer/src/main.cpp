@@ -93,6 +93,7 @@ int main() {
     game.set_pad(keyboard.pad());
     game.update(static_cast<float>(t - last), [&keyboard](unsigned code) { return keyboard.held(code); });
     last = t;
+    if (const Rumble shake = game.take_rumble(); shake.ms > 0) keyboard.rumble(shake.force, shake.ms);
     tv.poll(t, game.settings().tv);
     game.set_tv(tv.status());
     audio::monitor(tv.on() && game.settings().tv_sound);
@@ -115,11 +116,14 @@ int main() {
       display.show(renderer.finish());
     }
 
-    if (const std::string text = game.settings().save(); text != saved) {
+    // Twice a second is enough, and before leaving.
+    if (frames % 32 != 0 && !game.quit()) {
+    } else if (const std::string text = game.settings().save(); text != saved) {
       saved = text;
       std::error_code ec;
       std::filesystem::create_directories(settings_file().parent_path(), ec);
-      std::ofstream(settings_file()) << text;
+      const std::filesystem::path file = settings_file(), fresh = file.string() + ".new";
+      if (std::ofstream(fresh) << text << std::flush) std::filesystem::rename(fresh, file, ec);  // whole or not at all
     }
 
     const double done = now();

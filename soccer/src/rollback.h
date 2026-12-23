@@ -15,7 +15,7 @@ class Rollback {
  public:
   static constexpr int kDelay = 2;      // steps between a key and its effect: most guesses become unnecessary
   static constexpr int kMaxAhead = 12;  // steps to run on guesses before waiting for the other device
-  static constexpr size_t kMaxPacket = 128;
+  static constexpr size_t kMaxPacket = 256;
 
   void start(const Match& first, int me);
   // Runs one step with my keys. False: it had to wait, call again later.

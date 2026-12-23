@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 #include <set>
 #include <string>
 
@@ -12,6 +13,7 @@
 #include "audio.h"
 #include "bot.h"
 #include "device.h"
+#include "buttons.h"
 #include "game.h"
 #include "sim.h"
 #include "teams.h"
@@ -137,22 +139,35 @@ static void test_keys() {
   Match m;
   set_up(m);
   Input in[2];
-  in[0].mx = 1, in[0].high = true;
+  in[0].mx = kStick, in[0].high = true;
   float top = 0;
   step(m, in), in[0] = {};
   CHECK(m.sel[0] == 4 && m.ball.owner < 0);
   for (int i = 0; i < 150 && m.ball.owner < 0; ++i) step(m, in), top = std::max(top, m.ball.z);
   CHECK(top > 1.8f);
-  CHECK(m.ball.owner == 4);
+  // Three opponents run for it as well, so not every one arrives.
+  int arrived[2] = {};
+  for (int level = 0; level < 2; ++level)
+    for (uint32_t k = 1; k <= 40; ++k) {
+      set_up(m);
+      m.level[1] = static_cast<Level>(level), m.rng = k * 991;
+      in[0].mx = kStick, in[0].my = 0, in[0].high = true;
+      step(m, in), in[0].high = false;  // the direction stays pressed
+      for (int i = 0; i < 150 && m.phase == Phase::Play && m.ball.owner < 0; ++i) step(m, in);
+      arrived[level] += m.ball.owner >= 0 && side_of(m.ball.owner) == 0;
+    }
+  std::printf("high balls between three opponents: %d and %d of 40\n", arrived[0], arrived[1]);
+  CHECK(arrived[0] >= 28 && arrived[1] >= 16);
+  in[0] = {};
 
   set_up(m);
   m.pl[4].p = {-7, 9}, m.pl[5].p = {2, 9};  // a triangle: first across, then forward without stopping
-  in[0].my = 1, in[0].pass = true;
+  in[0].my = kStick, in[0].pass = true;
   step(m, in), in[0] = {};
   CHECK(m.sel[0] == 4);
   for (int i = 0; i < 12; ++i) step(m, in);
   CHECK(m.ball.owner < 0);
-  in[0].mx = 1, in[0].pass = true;
+  in[0].mx = kStick, in[0].pass = true;
   step(m, in), in[0].pass = false;
   CHECK(m.sel[0] == 4);  // still the same player
   bool on = false;
@@ -205,6 +220,111 @@ static void test_settings() {
   CHECK(b.team == 34 && b.rival == 0 && b.level == 2 && b.weather == 1 && !b.sound);
   b.load("team 99 rival -4 nonsense 3 level x");
   CHECK(b.team == 34 && b.rival == 0 && b.level == 2);
+}
+
+static void test_cup() {
+  int titles[2] = {}, through = 0;
+  for (uint32_t k = 1; k <= 300; ++k) {
+    Settings set;
+    Cup& cup = set.cup;
+    const int team = static_cast<int>(k * 7 % kTeamCount);
+    cup.start(team, static_cast<int>(k % 3), k * 977);
+    CHECK(cup.team[cup.me] == team && cup.my_rival() != team);
+    std::set<int> teams(cup.team, cup.team + kCupTeams);
+    CHECK(teams.size() == kCupTeams);
+    int matches = 0;
+    while (cup.round < kCupRounds) {
+      const int round = cup.round, rival = cup.my_rival();
+      CHECK(cup.my_game() >= first_game(round) && rival >= 0 && rival != team);
+      // Every place plays at most once in a round.
+      std::set<int> playing;
+      for (int g = first_game(round); g < first_game(round) + game_count(round); ++g) {
+        const auto [a, b] = cup.pairing(g);
+        CHECK(a >= 0 && b >= 0 && playing.insert(a).second && playing.insert(b).second);
+        if (round < 3) CHECK(a / 4 == b / 4);
+      }
+      ++matches;
+      const int mine = static_cast<int>((k + static_cast<uint32_t>(round) * 5) % 4);
+      if (k % 2) cup.finish(3, 0, 0, 0);
+      else if (cup.knockout() && mine == 1) cup.finish(1, 1, k % 4 ? 5 : 3, 4);
+      else cup.finish(mine, 1, 0, 0);
+      // The same after saving and loading
+      Settings again;
+      again.load(set.save());
+      CHECK(again.save() == set.save() && again.cup.running && again.cup.my_rival() == cup.my_rival());
+    }
+    CHECK(cup.champion() >= 0 && cup.my_game() < 0);
+    if (k % 2) CHECK(cup.champion() == cup.me && matches == kCupRounds);
+    else titles[0] += cup.champion() == cup.me, ++titles[1], through += matches > 3;
+    int points = 0, difference = 0;
+    for (int g = 0; g < kCupGroups; ++g) {
+      CupRow rows[4];
+      cup.table(g, rows);
+      for (int i = 0; i < 4; ++i) {
+        CHECK(rows[i].played == 3 && rows[i].won + rows[i].drawn + rows[i].lost == 3);
+        CHECK(i == 0 || rows[i].points <= rows[i - 1].points);
+        points += rows[i].points, difference += rows[i].scored - rows[i].conceded;
+      }
+    }
+    CHECK(points >= 48 && points <= 72 && difference == 0);
+    // Files that somebody changed: a cup that makes no sense is dropped.
+    Settings bad;
+    bad.load(set.save() + "cup_round 2\n");
+    CHECK(!bad.cup.running);
+    bad.load(set.save() + "cup_team3 " + std::to_string(cup.team[4]) + "\n");
+    CHECK(!bad.cup.running);
+    bad.load(set.save() + "cup_me 16\n");
+    CHECK(!bad.cup.running);
+  }
+  std::printf("cups: %d of %d won, %d past the groups\n", titles[0], titles[1], through);
+
+  // A match that may end level does.
+  int level = 0;
+  for (uint32_t k = 1; k <= 12; ++k) {
+    Match m;
+    m.cpu[0] = m.cpu[1] = m.draws = true;
+    start_match(m, k * 31);
+    const Input in[2];
+    for (int i = 0; i < 60 * 60 * 10 && m.phase != Phase::FullTime; ++i) step(m, in);
+    CHECK(m.phase == Phase::FullTime && m.half == 1 && m.kicks[0] == 0);
+    CHECK((winner(m) < 0) == (m.score[0] == m.score[1]));
+    level += winner(m) < 0;
+  }
+  CHECK(level > 0);
+
+  // From the menu: choose, leave, go on, play one match.
+  const Game::Held none = [](unsigned) { return false; };
+  Game g(5, Settings{});
+  const auto keys = [&](std::initializer_list<unsigned> codes) { for (const unsigned k : codes) g.key(k); };
+  keys({key::kDown, key::kEnter});
+  CHECK(g.screen() == Screen::Mine);
+  keys({key::kX, key::kEnter});
+  CHECK(g.screen() == Screen::Options && !g.settings().cup.running);
+  keys({key::kDown, key::kEnter});
+  CHECK(g.screen() == Screen::Cup && g.settings().cup.running && g.settings().cup.round == 0);
+  keys({key::kEsc});
+  CHECK(g.screen() == Screen::Title);
+  keys({key::kEnter});
+  CHECK(g.screen() == Screen::Cup);
+  keys({key::kL, key::kEsc});  // not given up after all
+  CHECK(g.screen() == Screen::Cup && g.settings().cup.running);
+  keys({key::kEnter});
+  CHECK(g.screen() == Screen::Match && g.match().draws);
+  keys({key::kEsc, key::kUp, key::kEnter});  // leaving does not count
+  CHECK(g.screen() == Screen::Cup && g.settings().cup.round == 0);
+  keys({key::kEnter});
+  for (int i = 0; i < 60 * 60 * 15 && g.screen() == Screen::Match; ++i) g.update(1.f / 60, none);
+  CHECK(g.screen() == Screen::Result && g.settings().cup.round >= 1);
+  const Cup& cup = g.settings().cup;
+  for (int i = 0; i < 8; ++i)
+    if (const auto [a, b] = cup.pairing(i); a == cup.me || b == cup.me) CHECK(cup.games[i].goals[a == cup.me ? 0 : 1] == g.match().score[0] && cup.games[i].goals[a == cup.me ? 1 : 0] == g.match().score[1]);
+  for (int i = 0; i < 60; ++i) g.update(1.f / 60, none);
+  keys({key::kEnter});
+  CHECK(g.screen() == Screen::Cup);
+  keys({key::kL, key::kL});
+  CHECK(g.screen() == Screen::Mine && !g.settings().cup.running);
+  keys({key::kEsc, key::kEnter, key::kEnter});
+  CHECK(g.screen() == Screen::Theirs);  // a single match again
 }
 
 static void test_menus() {
@@ -266,7 +386,7 @@ static void test_pads() {
   pad.start(0x045e, 0, xbox);
   CHECK(pad.held() == 0 && pad.style() == Pad::Style::Letters);
   pad.event(EV_KEY, BTN_SOUTH, 1), pad.event(EV_ABS, ABS_RZ, 1000);
-  CHECK(pad.held() == (Pad::South | Pad::Shoulder));
+  CHECK(pad.held() == (Pad::South | Pad::R2));
   pad.event(EV_KEY, BTN_SOUTH, 0), pad.event(EV_ABS, ABS_RZ, 0);
   pad.event(EV_ABS, ABS_X, 5000);  // a worn stick
   CHECK(pad.held() == 0);
@@ -282,10 +402,14 @@ static void test_pads() {
   pad.start(0x054c, 0, sticks);
   CHECK(pad.held() == 0 && pad.style() == Pad::Style::Shapes);
   pad.event(EV_ABS, ABS_RZ, 255);
-  CHECK(pad.held() == 0);
-  // Two shoulder buttons with one meaning
+  CHECK(pad.held() == Pad::AimDown);
+  pad.event(EV_ABS, ABS_RZ, 128);
+  // The left button has different codes: Sony's go by the place, Xbox drivers by the letter.
+  pad.event(EV_KEY, BTN_WEST, 1);
+  CHECK(pad.held() == Pad::West);
+  pad.event(EV_KEY, BTN_WEST, 0);
   pad.event(EV_KEY, BTN_TL, 1), pad.event(EV_KEY, BTN_TR, 1), pad.event(EV_KEY, BTN_TL, 0);
-  CHECK(pad.held() == Pad::Shoulder);
+  CHECK(pad.held() == Pad::R1);
   pad.event(EV_KEY, BTN_TR, 0);
   CHECK(pad.held() == 0);
   // A simple USB controller with numbered buttons
@@ -298,12 +422,12 @@ static void test_pads() {
   pad.start(0x081f, 0xe401, cross);
   CHECK(pad.held() == 0 && pad.style() == Pad::Style::Retro);
   pad.event(EV_KEY, BTN_BASE3, 1);
-  CHECK(pad.held() == Pad::West);
+  CHECK(pad.held() == Pad::Select);
   pad.event(EV_KEY, BTN_BASE3, 0);
   const auto push = [&pad](int x, double now) { return pad.event(EV_ABS, ABS_X, x), pad.held(now); };
   CHECK(push(255, 1) == Pad::Right && push(127, 1.1) == 0);
-  CHECK(push(255, 1.2) == (Pad::Right | Pad::Shoulder));  // twice: sprint until the direction is let go
-  CHECK(push(255, 4) == (Pad::Right | Pad::Shoulder) && push(127, 4.1) == 0);
+  CHECK(push(255, 1.2) == (Pad::Right | Pad::Twice));  // twice: sprint until the direction is let go
+  CHECK(push(255, 4) == (Pad::Right | Pad::Twice) && push(127, 4.1) == 0);
   CHECK(push(255, 5) == Pad::Right && push(127, 5.1) == 0 && push(0, 5.2) == Pad::Left);  // another direction
   Settings settings;
   Game game(3, settings);
@@ -318,7 +442,124 @@ static void test_pads() {
   CHECK(pad.held() == (Pad::South | Pad::Left));
 }
 
+static void test_buttons() {
+  Buttons b = preset(0, 0);
+  CHECK(buttons_for(b, 0, Action::Sprint) == "RB, RT" && buttons_for(b, 0, Action::Pass) == "A");
+  assign(b, kTop, Action::Pass);  // the two change places
+  CHECK(buttons_for(b, 0, Action::Pass) == "Y" && buttons_for(b, 0, Action::Through) == "A");
+  CHECK(to_buttons(to_number(b)) == b);
+  CHECK(button_for(preset(kRetroStyle, 0), kRetroStyle, Action::High) == "Select");
+
+  // Through the menus: Settings, Controller, the second row (Pass), then the upper button
+  Settings settings;
+  Game game(3, settings);
+  Axis hat[Pad::kAxes];
+  hat[ABS_HAT0X] = hat[ABS_HAT0Y] = {0, -1, 1}, hat[ABS_X] = hat[ABS_Y] = {0, -32768, 32767};
+  Pad pad;
+  pad.start(0x045e, 0, hat);
+  game.set_pad(&pad);
+  for (const unsigned k : {key::kDown, key::kDown, key::kDown, key::kDown, key::kSouth, key::kDown, key::kDown, key::kDown, key::kSouth}) game.key(k);
+  CHECK(game.screen() == Screen::Buttons);
+  for (const unsigned k : {key::kDown, key::kSouth, key::kNorth}) game.key(k);
+  CHECK(game.settings().preset[0] == kOwn && game.settings().buttons(0) == b);
+  Settings again;
+  again.load(game.settings().save());
+  CHECK(again.buttons(0) == b && again.buttons(1) == preset(1, 0));
+  for (const unsigned k : {key::kEast, key::kEast}) game.key(k);
+  CHECK(game.screen() == Screen::Title);
+
+  // In the match: the chosen buttons, and the stick in every direction
+  for (const unsigned k : {key::kUp, key::kUp, key::kUp, key::kSouth, key::kSouth, key::kSouth, key::kSouth}) game.key(k);
+  CHECK(game.screen() == Screen::Match);
+  pad.event(EV_ABS, ABS_X, 30000), pad.event(EV_ABS, ABS_Y, -8000);
+  game.set_pad(&pad);
+  const auto input = [&game](unsigned key) {
+    for (int i = 0; i < 3; ++i) game.update(kDt, [key](unsigned c) { return c == key; });
+    return game.match().before[0];
+  };
+  CHECK(input(key::kNorth).pass && !input(key::kNorth).through && input(key::kSouth).through && input(key::kL1).change && input(key::kL2).close);
+  CHECK(input(key::kAimUp).ay == 1 && input(key::kJ).pass);
+  CHECK(input(0).mx == kStick && input(0).my > 0 && input(0).my < kStick / 2);
+}
+
+// Moves that only controllers have
+static void test_moves() {
+  int chips = 0, arrived = 0;
+  float won = 0;
+  for (unsigned n = 0; n < 40; ++n) {
+    Match m;
+    m.cpu[0] = false;
+    start_match(m, n + 1);
+    m.phase = Phase::Play;
+    for (int i = 0; i < kPlayers; ++i)
+      if (i != 5 && i != 6) m.pl[i].p = {-15.f + static_cast<float>(i % 6), static_cast<float>(i - 6) * 2};
+    m.pl[6].p = {18, 0};  // the goalkeeper has come out
+    m.pl[5].p = {12, 0};
+    m.ball.owner = m.ball.last = m.sel[0] = 5;
+    m.ball.x = 12.5f, m.ball.y = 0;
+    kick_chip(m, 5, 0, 1);
+    const Input none[2] = {};
+    for (int i = 0; i < 90 && m.phase == Phase::Play; ++i) step(m, none);
+    chips += m.phase == Phase::Goal;
+
+    start_match(m, n + 1);
+    m.phase = Phase::Play;
+    for (int i = kTeam; i < kPlayers; ++i) m.pl[i].p.x = -10;  // nobody in the way
+    m.ball.owner = m.ball.last = m.sel[0] = 3;
+    m.pl[3].p = {-6, 0}, m.pl[4].p = {2, 3};
+    m.ball.x = -5.5f, m.ball.y = 0;
+    kick_through(m, 3, 4, .5f);
+    for (int i = 0; i < 150 && m.ball.owner < 0; ++i) step(m, none);
+    if (m.ball.owner == 4) ++arrived, won += m.pl[4].p.x - 2;
+  }
+  std::printf("chips over the goalkeeper: %d of 40; through balls: %d of 40, %.1f m gained\n", chips, arrived, won / static_cast<float>(std::max(1, arrived)));
+  CHECK(chips >= 14 && arrived >= 34 && won / static_cast<float>(std::max(1, arrived)) > 3);
+}
+
 // A tap on sprint keeps running until the player stops; a longer press ends with the key.
+// The receiver comes for a pass, whatever direction is still held.
+static void test_receiving() {
+  int arrived[3] = {}, passes[3] = {};
+  for (int l = 0; l < 3; ++l)
+    for (uint32_t k = 1; k <= 25; ++k) {
+      Match m;
+      m.cpu[0] = false, m.cpu[1] = true, m.level[1] = static_cast<Level>(l);
+      start_match(m, k * 77);
+      Bot bot;
+      Input in[2];
+      bool coming = false;
+      for (int i = 0; i < 60 * 60 * 3 && m.phase != Phase::FullTime; ++i) {
+        in[0] = bot.play(m, 0);
+        if (coming) in[0].mx = static_cast<int8_t>(m.dir[0] * kStick), in[0].my = 0;
+        const int before = m.passes[0];
+        step(m, in);
+        if (m.phase != Phase::Play) coming = false;
+        else if (m.passes[0] != before) coming = true, ++passes[l];
+        else if (coming && m.ball.owner >= 0) coming = false, arrived[l] += side_of(m.ball.owner) == 0;
+      }
+    }
+  std::printf("passes that arrive: %d%%, %d%%, %d%%\n", arrived[0] * 100 / passes[0], arrived[1] * 100 / passes[1], arrived[2] * 100 / passes[2]);
+  CHECK(arrived[0] * 100 > passes[0] * 82 && arrived[1] * 100 > passes[1] * 65 && arrived[2] * 100 > passes[2] * 55);
+
+  // Holding the pass key without the ball closes the opponent down, without a direction.
+  int won = 0;
+  for (uint32_t k = 1; k <= 20; ++k) {
+    Match m;
+    m.cpu[0] = false, m.cpu[1] = true, m.level[1] = Level::Easy;
+    start_match(m, k * 13);
+    m.phase = Phase::Play;
+    m.pl[10].p = {4, 2}, m.ball.owner = m.ball.last = 10, m.ball.x = 3.5f, m.ball.y = 2;
+    m.sel[0] = 1;  // far away: the closest one takes over
+    Input in[2];
+    in[0].pass = true;
+    float close = 99;
+    for (int i = 0; i < 300 && m.phase == Phase::Play && m.ball.owner == 10; ++i) step(m, in), close = std::min(close, len(m.pl[m.sel[0]].p - ball2(m)));
+    won += close < 1.5f;
+  }
+  std::printf("closing down: %d of 20\n", won);
+  CHECK(won >= 14);
+}
+
 static void test_sprint() {
   Settings settings;
   Game game(3, settings);
@@ -338,7 +579,7 @@ static void test_sprint() {
   CHECK(run(20));
   down = {};
   CHECK(!run(5));
-  down = {key::kRight, key::kShoulder};
+  down = {key::kRight, key::kR1};
   CHECK(run(30));
   down = {key::kRight};
   CHECK(!run(5));
@@ -364,9 +605,13 @@ int main() {
   test_same_again();
   test_shootout();
   test_settings();
+  test_cup();
   test_menus();
   test_sounds();
   test_pads();
+  test_buttons();
+  test_moves();
+  test_receiving();
   test_sprint();
   std::printf(g_failed ? "%d checks failed\n" : "all checks passed\n", g_failed);
   return g_failed != 0;

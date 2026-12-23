@@ -5,9 +5,11 @@
 #include <string>
 #include <vector>
 
+#include "body.h"
 #include "gl.h"
 #include "sim.h"
 #include "teams.h"
+#include "v3.h"
 
 namespace zk {
 
@@ -22,9 +24,6 @@ struct Look {
   int me = 0;            // whose player gets the golden ring
 };
 
-struct V3 {
-  float x = 0, y = 0, z = 0;
-};
 struct Camera {
   V3 eye, at;
   float focal = 430;  // pixels
@@ -83,7 +82,8 @@ class Renderer {
   void figure_mesh();
   void world_mesh();
   void draw_figure(const Part* parts, int n, bool shadow);
-  int pose(const Player& p, int index, const Look& look, float time, Part* parts) const;
+  void body_mesh();
+  void draw_players(const Match& m, const Look& look, V3 light, float time, uint32_t show, bool near);
   void draw_ball(const Match& m);
   void draw_solids();
   void ribbon(const Match& m);
@@ -92,6 +92,9 @@ class Renderer {
 
   GLuint figure_ = 0, world_ = 0, flat_ = 0, solid_ = 0, copy_ = 0;
   GLint fm_ = 0, fa_ = 0, fb_ = 0, fc_ = 0, fs_ = 0, fl_ = 0, wm_ = 0, wt_ = 0, wo_ = 0, sm_ = 0;
+  GLuint body_ = 0, body_vbo_ = 0, body_ibo_ = 0;
+  GLint bm_ = 0, bb_ = 0, bc_ = 0, bs_ = 0, bl_ = 0;
+  Range body_figure_, body_face_, body_hair_[kHairStyles], body_shadow_;
   GLuint figure_vbo_ = 0, figure_ibo_ = 0, world_vbo_ = 0, flat_vbo_ = 0, copy_vbo_ = 0;
   GLuint ground_ = 0, crowd_ = 0, boards_ = 0, sharp_boards_ = 0, white_ = 0, atlas_ = 0;
   Target small_, big_, out_;  // out_.fbo is 0 for the LCD

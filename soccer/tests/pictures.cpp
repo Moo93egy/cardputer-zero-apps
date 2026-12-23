@@ -66,8 +66,9 @@ int main(int argc, char** argv) {
     for (size_t i = 0; i < px.size(); i += 4) std::fwrite(&px[i], 1, 3, f);
     std::fclose(f);
   };
+  Game* shown = &game;
   const auto save = [&](const std::string& name) {
-    game.draw(renderer);
+    shown->draw(renderer);
     char path[512];
     if (big) {
       std::snprintf(path, sizeof path, "%s/%02d-%s.ppm", argv[1], count++, name.c_str());
@@ -97,10 +98,40 @@ int main(int argc, char** argv) {
     const Axis axes[Pad::kAxes]{};
     std::getenv("ZEROKICK_RETRO") ? pad.start(0x081f, 0xe401, axes) : pad.start(0x054c, 0x0268, axes);
     game.set_pad(style > 0 ? &pad : nullptr);
-    keys(key::kDown, 3), keys(key::kEnter, 1), run(20), save("settings");
+    keys(key::kDown, 4), keys(key::kEnter, 1), run(20), save("settings");
+    keys(key::kDown, 3), keys(key::kEnter, 1), run(4), save("buttons");
+    if (style > 0) keys(key::kDown, 1), keys(key::kEnter, 1), save("buttons-ask"), keys(key::kEsc, 1);
+    keys(key::kEsc, 1);
     keys(key::kEsc, 1), keys(key::kUp, 1), keys(key::kEnter, 1), run(20), save("help");
     keys(key::kRight, 1), run(10), save("help2");
-    keys(key::kEsc, 1), keys(key::kUp, 2);
+    keys(key::kEsc, 1), keys(key::kUp, 3);
+  }
+  // A cup from the first match to its end
+  {
+    Settings with = settings;
+    with.cup.start(settings.team, 1, 7);
+    for (const char* name : {"cup-start", "cup-groups", "cup-quarters", "cup-end"}) {
+      Game other(1, with);
+      shown = &other;
+      other.key(key::kDown), other.key(key::kEnter), save(name);
+      if (with.cup.round == 2) other.key(key::kC), save("cup-other-group"), other.key(key::kL), save("cup-give-up");
+      const int target = with.cup.round == 0 ? 2 : with.cup.round == 2 ? 3 : kCupRounds;
+      while (with.cup.round < target) with.cup.round == 4 ? with.cup.finish(1, 1, 5, 4) : with.cup.finish(2, 1, 0, 0);
+    }
+    // Its start, and the result of the last match
+    Game other(1, settings);
+    shown = &other;
+    for (const unsigned k : {key::kDown, key::kEnter, key::kEnter}) other.key(k);
+    save("cup-options");
+    with.cup.start(settings.team, 0, 7);
+    while (with.cup.round < kCupRounds - 1) with.cup.finish(2, 1, 0, 0);
+    Game last(1, with);
+    shown = &last;
+    last.key(key::kDown), last.key(key::kEnter), last.key(key::kEnter), last.update(kDt, held), save("cup-final");
+    last.match().score[0] = 2, last.match().phase = Phase::FullTime, last.match().timer = 3;
+    for (int i = 0; i < 90; ++i) last.update(kDt, held);
+    save("cup-result");
+    shown = &game;
   }
   game.key(key::kEnter), run(20), save("team");
   game.key(key::kEnter), run(20), save("opponent");

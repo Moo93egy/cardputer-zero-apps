@@ -23,12 +23,12 @@ struct Bot {
     for (int i = (1 - s) * kTeam; i < (1 - s) * kTeam + kTeam; ++i) press = std::min(press, len(m.pl[i].p - p.p));
     auto stick = [&](V2 d) {
       d = unit(d, {0, 0});
-      held.mx = static_cast<int8_t>(d.x > .38f ? 1 : d.x < -.38f ? -1 : 0);
-      held.my = static_cast<int8_t>(d.y > .38f ? 1 : d.y < -.38f ? -1 : 0);
+      held.mx = static_cast<int8_t>(d.x > .38f ? zk::kStick : d.x < -.38f ? -zk::kStick : 0);
+      held.my = static_cast<int8_t>(d.y > .38f ? zk::kStick : d.y < -.38f ? -zk::kStick : 0);
     };
     held.sprint = false;
     if (m.phase == Phase::Shootout || (m.phase == Phase::Restart && m.kind == Kind::Penalty)) {
-      held.my = static_cast<int8_t>((m.kicks[0] + m.kicks[1]) % 3 - 1);
+      held.my = static_cast<int8_t>(((m.kicks[0] + m.kicks[1]) % 3 - 1) * kStick);
       if (m.side == s) held.shoot = true, shooting = 20;
       return held;
     }
@@ -43,7 +43,7 @@ struct Bot {
       }
       stick(way);
       if (len(to) < 10.5f) {
-        held.my = static_cast<int8_t>(m.pl[(1 - s) * kTeam].p.y > 0 ? -1 : 1);
+        held.my = static_cast<int8_t>(m.pl[(1 - s) * kTeam].p.y > 0 ? -kStick : kStick);
         held.shoot = true;
         shooting = 18;
       } else if (press < 1.7f || m.phase == Phase::Restart) {

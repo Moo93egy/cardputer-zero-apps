@@ -7,6 +7,8 @@
 namespace zk {
 namespace {
 
+float reading(Level l) { return l == Level::Easy ? .7f : l == Level::Normal ? .4f : .2f; }
+
 struct Mind {
   float think;     // seconds between decisions with the ball
   float error;     // of passes and shots
@@ -18,8 +20,8 @@ Mind mind(const Match& m, int s) {
   if (!m.cpu[s]) return {.3f, .8f, .8f, .68f, .19f};  // a person's team-mates
   switch (m.level[s]) {
     case Level::Easy: return {.9f, 2.1f, .1f, .4f, .27f};
-    case Level::Normal: return {.6f, 1.3f, .5f, .66f, .2f};
-    default: return {.32f, .7f, 1.f, .86f, .15f};
+    case Level::Normal: return {.72f, 1.6f, .3f, .58f, .22f};
+    default: return {.45f, 1.f, .75f, .8f, .17f};
   }
 }
 
@@ -53,6 +55,8 @@ int chaser(const Match& m, int s, int skip) {
   return best;
 }
 
+}  // namespace
+
 // Where a moving free ball can be met.
 V2 meet(const Match& m, const Player& p) {
   V2 at = ball2(m), v{m.ball.vx, m.ball.vy};
@@ -60,16 +64,14 @@ V2 meet(const Match& m, const Player& p) {
   for (float t = 0; t < 1.8f; t += .06f) {
     if (z < 2.2f && len(at - p.p) < 6.4f * t + .5f) break;
     at = at + v * .06f;
-    v = v * .965f;
+    v = v * (z > kBallR + .05f ? .993f : .965f);  // it only slows down on the grass
     z = std::max(kBallR, z + vz * .06f);
-    vz -= .9f;
+    vz -= kGravity * .06f;
   }
   at.x = std::clamp(at.x, -kHalfX, kHalfX);
   at.y = std::clamp(at.y, -kHalfY, kHalfY);
   return at;
 }
-
-}  // namespace
 
 float keeper_skill(const Match& m, int s) { return std::clamp(mind(m, s).keeper * m.stats[s].defence, 0.f, 1.f); }
 
@@ -125,9 +127,14 @@ V2 ai_move(Match& m, int i, bool& sprint) {
     const bool receiver = b.last >= 0 && side_of(b.last) == s && i == m.sel[s] && !b.shot;
     const int first = chaser(m, s, person);
     // With a person near the ball the others leave it to him.
-    const bool his = person >= 0 && !m.before[s].high && len(m.pl[person].p - ball2(m)) < 5;
-    if (receiver || (i == first && !his)) {
+    const bool his = person >= 0 && !m.before[s].high && (len(m.pl[person].p - ball2(m)) < 5 || pass_coming(m, s));
+    // The computer needs a moment to read a pass of a person.
+    const bool late = m.cpu[s] && !m.cpu[1 - s] && b.last >= 0 && side_of(b.last) != s && !b.shot && b.loose < reading(m.level[s]);
+    if (receiver || (i == first && !his && !late)) {
       to = meet(m, p);
+      // Under a high ball of a person the weaker levels stay on the side of their goal instead of stepping in front.
+      if (m.cpu[s] && !m.cpu[1 - s] && b.last >= 0 && side_of(b.last) != s && !b.shot && b.z > 1)
+        to = to + unit(V2{-d * kHalfX, 0} - to) * (m.level[s] == Level::Easy ? 1.6f : m.level[s] == Level::Normal ? .55f : .2f);
       sprint = p.stamina > .25f;
       return unit(to - p.p) * std::min(1.f, len(to - p.p) * 2 + .3f);
     }
@@ -246,6 +253,16 @@ void ai_with_ball(Match& m, int i, V2& want, bool& sprint) {
       kick_shot(m, i, power, side, mi.error);
       return;
     }
+    // From the wing to a team-mate in front of the goal
+    const float deep = (goal.x - here.x) * d;
+    if (m.cpu[s] && m.level[s] != Level::Easy && std::fabs(here.y) > 5 && deep < 8 && rnd(m) < .6f) {
+      for (int j = s * kTeam + 1; j < s * kTeam + kTeam; ++j) {
+        const V2 q = m.pl[j].p;
+        if (j == i || std::fabs(q.y) > 4.5f || (goal.x - q.x) * d > 8 || closest_opponent(m, q, s) < 1.2f) continue;
+        kick_high(m, i, j, mi.error);
+        return;
+      }
+    }
     // Pass?
     int best = -1;
     float score = 2.7f + (press > 2.5f ? 1.6f : press > 1.5f ? .8f : -.2f) - std::min(1.5f, b_held(m) * .45f);
@@ -260,7 +277,10 @@ void ai_with_ball(Match& m, int i, V2& want, bool& sprint) {
       if (v > score + .75f) score = v - .75f, best = j;
     }
     if (best >= 0) {
-      kick_pass(m, i, best, mi.error);
+      const V2 q = m.pl[best].p;
+      const bool ahead = (q.x - here.x) * d > 3 && deep > 9 && closest_opponent(m, q + V2{d * 5, 0}, s) > 3.2f;
+      if (m.cpu[s] && m.level[s] != Level::Easy && ahead && rnd(m) < .5f) kick_through(m, i, best, mi.error);
+      else kick_pass(m, i, best, mi.error);
       return;
     }
     // Run: towards the goal, around opponents.
@@ -296,6 +316,8 @@ V2 ai_keeper(Match& m, int i) {
     const float y = b.y + b.vy * t, goal_y = b.y + b.vy * at_goal;
     if (t > 0 && t < 1.3f && std::fabs(goal_y) < kGoalY + .9f) {
       const float dy = y - p.p.y;
+      if (b.shot && b.z + b.vz * t - 7.5f * t * t > 2.5f && std::fabs(gx - p.p.x) > .35f)  // over him: back to the line
+        return unit(V2{gx + d * .2f - p.p.x, goal_y - p.p.y}) * (1.8f + 1.8f * mi.keeper);
       if (t < .4f && std::fabs(dy) > .62f && std::fabs(dy) < 3.4f && b.shot) {
         p.act = Act::Dive;
         p.t = 0;
@@ -320,10 +342,10 @@ V2 ai_keeper(Match& m, int i) {
   const V2 mid{gx, 0};
   const float away = len(at - mid);
   float out = std::clamp(.7f + (14 - away) * .16f, .6f, 1.9f);
-  if (b.owner >= 0 && side_of(b.owner) != s && away < 8) {
+  if (b.owner >= 0 && side_of(b.owner) != s && away < 10) {
     bool alone = true;
     for (int j = s * kTeam + 1; j < s * kTeam + kTeam; ++j) alone = alone && len(m.pl[j].p - mid) > away - .5f;
-    if (alone) out = std::min(away - 1.2f, 2.8f);
+    if (alone) out = std::min(away - 1.6f, 4.f);
   }
   const V2 to = mid + unit(at - mid) * out;
   const V2 off{to.x - p.p.x, std::clamp(to.y, -kGoalY + .4f, kGoalY - .4f) - p.p.y};
