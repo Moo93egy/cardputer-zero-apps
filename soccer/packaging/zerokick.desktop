@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=ZeroKick
+Comment=Six-a-side football in 3D
+Exec=/usr/share/APPLaunch/bin/zerokick
+Terminal=false
+Icon=share/images/zerokick.png
+Type=Application
+Categories=Game;
