@@ -24,6 +24,15 @@ Package `zerokick`, share code `KICK`.
 
 A pass or shot asked for shortly before the ball arrives is played first time.
 
+## The cup
+
+**Cup** in the menu: choose a team and how good the computer plays. 16 teams play in four groups; countries meet
+countries, and a club also meets the other clubs. Every team plays three group matches, which may end level. The first
+two of each group go on to the quarter-finals, then come the semi-finals and the final. Level on points, the goal
+difference counts, then the goals scored, then the draw. The other matches are drawn by lot, better teams win more often.
+
+The cup is saved after every match. Leaving a match does not count, it is played again from the start.
+
 ## Controllers
 
 The keyboard stays simple; a controller can do more. The buttons are named as on the connected one, here Xbox:
@@ -89,7 +98,7 @@ from the system besides `sqrt` (`src/angles.h`), and both sides compare a finger
 ## Install
 
 ```sh
-curl -fLo /tmp/zerokick.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/main/dist/zerokick_0.4.0_arm64.deb && sudo apt install -y /tmp/zerokick.deb
+curl -fLo /tmp/zerokick.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/main/dist/zerokick_0.5.0_arm64.deb && sudo apt install -y /tmp/zerokick.deb
 ```
 
 ## How it is built
@@ -103,6 +112,7 @@ curl -fLo /tmp/zerokick.deb https://raw.githubusercontent.com/Moo93egy/cardputer
 | `src/pad.*`, `src/buttons.*`, `src/device.*` | Controllers, what their buttons do, keyboard and built-in screen |
 | `src/net.*`, `src/link.*`, `src/rollback.*` | UDP, finding an opponent, and one match on two devices |
 | `src/game.*` | Menus, camera, score display, replays |
+| `src/cup.*` | The cup: draw, tables, knockout rounds, saving |
 | `src/audio.*` | Sounds and the crowd, mixed in a thread, through ALSA or, for the monitor, PulseAudio |
 | `src/font_data.cpp`, `src/font_sharp.cpp` | Inter as a texture, for the built-in screen and for monitors, from `tools/make_fonts.py` |
 

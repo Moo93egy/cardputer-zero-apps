@@ -158,9 +158,10 @@ void end_of_half(Match& m) {
   m.ball.shot = false;
   if (m.half == 0) {
     m.phase = Phase::HalfTime;
-  } else if (m.score[0] != m.score[1]) {
+  } else if (m.score[0] != m.score[1] || m.draws) {
     m.phase = Phase::FullTime;
     m.events |= kEvEnd;
+    if (m.score[0] == m.score[1]) return;
     for (int i = 0; i < kPlayers; ++i) set_act(m.pl[i], m.score[side_of(i)] > m.score[1 - side_of(i)] ? Act::Cheer : Act::Sad);
   } else if (m.half == 1) {
     m.phase = Phase::HalfTime;  // then the golden goal
@@ -893,7 +894,7 @@ int pick_receiver(const Match& m, int player, V2 direction, bool high) {
 void start_match(Match& m, uint32_t seed) {
   Match fresh;
   for (int s = 0; s < 2; ++s) fresh.cpu[s] = m.cpu[s], fresh.level[s] = m.level[s], fresh.stats[s] = m.stats[s];
-  fresh.goal_time = m.goal_time;
+  fresh.goal_time = m.goal_time, fresh.draws = m.draws;
   m = fresh;
   m.rng = seed ? seed : 1;
   for (int i = 0; i < 4; ++i) rnd(m);

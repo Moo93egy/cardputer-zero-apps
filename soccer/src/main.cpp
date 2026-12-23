@@ -116,11 +116,14 @@ int main() {
       display.show(renderer.finish());
     }
 
-    if (const std::string text = game.settings().save(); text != saved) {
+    // Twice a second is enough, and before leaving.
+    if (frames % 32 != 0 && !game.quit()) {
+    } else if (const std::string text = game.settings().save(); text != saved) {
       saved = text;
       std::error_code ec;
       std::filesystem::create_directories(settings_file().parent_path(), ec);
-      std::ofstream(settings_file()) << text;
+      const std::filesystem::path file = settings_file(), fresh = file.string() + ".new";
+      if (std::ofstream(fresh) << text << std::flush) std::filesystem::rename(fresh, file, ec);  // whole or not at all
     }
 
     const double done = now();

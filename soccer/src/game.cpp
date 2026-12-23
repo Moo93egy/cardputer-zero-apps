@@ -39,14 +39,16 @@ std::string Settings::save() const {
   out << "team " << team << "\nrival " << rival << "\nlevel " << level << "\nweather " << weather << "\nsound " << sound << "\ntv " << tv
       << "\ntv_sound " << tv_sound << "\nrumble " << rumble << "\n";
   for (int i = 0; i < kStyles; ++i) out << "preset" << i << " " << preset[i] << "\nown" << i << " " << to_number(own[i]) << "\n";
-  return out.str();
+  return out.str() + cup.save();
 }
 
 void Settings::load(const std::string& text) {
   std::istringstream in(text);
   std::string name;
   int value = 0;
+  cup = {};
   while (in >> name >> value) {
+    cup.load(name, value);
     if (name == "team" && value >= 0 && value < kTeamCount) team = value;
     if (name == "rival" && value >= 0 && value < kTeamCount) rival = value;
     if (name == "level" && value >= 0 && value < 3) level = value;
@@ -61,6 +63,7 @@ void Settings::load(const std::string& text) {
     }
   }
   if (rival == team) rival = turn(team, 1, kTeamCount);
+  cup.check();
 }
 
 Game::Game(uint32_t seed, const Settings& settings, Link* link) : set_(settings), seed_(seed), link_(link) {
@@ -129,6 +132,7 @@ void Game::reset_match() {
 // The computer plays both sides behind the menus.
 void Game::demo() {
   demo_ = true;
+  cup_match_ = false;
   online_ = false;
   me_ = 0;
   teams_[0] = set_.team, teams_[1] = set_.rival;
@@ -142,21 +146,61 @@ void Game::demo() {
 }
 
 void Game::kick_off() {
-  demo_ = online_ = false;
+  begin(set_.team, set_.rival, set_.level, set_.weather, false);
+  announce("", kTeams[teams_[0]].name + std::string("  -  ") + kTeams[teams_[1]].name, kWhite, 2.2f);
+}
+
+// A match against the computer.
+void Game::begin(int mine, int theirs, int level, int weather, bool draws) {
+  demo_ = online_ = cup_match_ = false;
   me_ = 0;
-  teams_[0] = set_.team, teams_[1] = set_.rival;
-  look_.weather = static_cast<Weather>(set_.weather);
+  teams_[0] = mine, teams_[1] = theirs;
+  look_.weather = static_cast<Weather>(weather);
   m_ = Match{};
   m_.cpu[0] = false, m_.cpu[1] = true;
   m_.level[0] = Level::Normal;
-  m_.level[1] = static_cast<Level>(set_.level);
+  m_.level[1] = static_cast<Level>(level);
+  m_.draws = draws;
   dress();
   start_match(m_, seed_ = seed_ * 1664525u + 1013904223u);
   reset_match();
   hint_ = 7;
   cheer_ = .6f;
   go(Screen::Match);
-  announce("", kTeams[teams_[0]].name + std::string("  -  ") + kTeams[teams_[1]].name, kWhite, 2.2f);
+}
+
+// --- The cup ------------------------------------------------------------------------
+
+void Game::open_cup() {
+  if (!demo_) demo();
+  for_cup_ = true, giving_up_ = false;
+  cup_page_ = set_.cup.knockout() ? kCupGroups : set_.cup.me / 4;
+  go(set_.cup.running ? Screen::Cup : Screen::Mine);
+}
+
+void Game::cup_kick_off() {
+  const Cup& cup = set_.cup;
+  // The sky changes from match to match; the final is at night.
+  const int weather = cup.round == kCupRounds - 1 ? static_cast<int>(Weather::Night) : (cup.round + cup.me) % 3;
+  begin(cup.team[cup.me], cup.my_rival(), cup.level, weather, !cup.knockout());
+  cup_match_ = true;
+  announce(cup.knockout() ? round_name(cup.round) : "", kTeams[teams_[0]].name + std::string("  -  ") + kTeams[teams_[1]].name, kWhite, 2.6f);
+}
+
+void Game::key_cup(int dx, bool ok, bool esc, bool give_up) {
+  const bool sure = giving_up_;
+  giving_up_ = false;
+  if (dx) cup_page_ = turn(cup_page_, dx, kCupGroups + 1);
+  if (esc) {
+    if (!sure) go(Screen::Title), item_ = 1;
+  } else if (set_.cup.round >= kCupRounds) {
+    if (ok) set_.cup = {}, open_cup();
+  } else if (give_up) {
+    if (sure) set_.cup = {}, open_cup();
+    else giving_up_ = true;
+  } else if (ok && !sure) {
+    cup_kick_off();
+  }
 }
 
 // --- Two devices --------------------------------------------------------------------
@@ -263,7 +307,7 @@ void Game::key(unsigned code) {
     case key::kL: case key::kWest: weather = true; break;
     default: return;
   }
-  if (weather && screen_ != Screen::Room) return;
+  if (weather && screen_ != Screen::Room && screen_ != Screen::Cup) return;
   if (screen_ == Screen::Result && since_ < .8f) return;  // still playing in the fingers
   if (screen_ == Screen::Match) {
     if (replay_ >= 0) {
@@ -277,13 +321,14 @@ void Game::key(unsigned code) {
   audio::play(ok || esc ? Sfx::Ok : Sfx::Move);
   switch (screen_) {
     case Screen::Title:
-      item_ = turn(item_, dy, 5);
+      item_ = turn(item_, dy, 6);
       if (!ok) break;
-      if (item_ == 0) go(Screen::Mine);
-      else if (item_ == 1 && link_) notice_.clear(), open_lobby();
-      else if (item_ == 2) back_ = Screen::Title, page_ = pad_ >= 0, go(Screen::Help);
-      else if (item_ == 3) back_ = Screen::Title, go(Screen::Setup);
-      else if (item_ == 4) quit_ = true;
+      if (item_ == 0) for_cup_ = false, go(Screen::Mine);
+      else if (item_ == 1) open_cup();
+      else if (item_ == 2 && link_) notice_.clear(), open_lobby();
+      else if (item_ == 3) back_ = Screen::Title, page_ = pad_ >= 0, go(Screen::Help);
+      else if (item_ == 4) back_ = Screen::Title, go(Screen::Setup);
+      else if (item_ == 5) quit_ = true;
       break;
     case Screen::Mine:
     case Screen::Theirs: {
@@ -302,14 +347,22 @@ void Game::key(unsigned code) {
         teams_[0] = set_.team, teams_[1] = set_.rival;
         dress();
       }
-      if (ok) go(mine ? Screen::Theirs : Screen::Options);
+      if (ok) go(mine && !for_cup_ ? Screen::Theirs : Screen::Options);
       break;
     }
     case Screen::Options:
-      if (esc) go(Screen::Theirs);
-      item_ = turn(item_, dy, 3);
+      if (esc) {
+        go(for_cup_ ? Screen::Mine : Screen::Theirs);
+        break;
+      }
+      item_ = turn(item_, dy, for_cup_ ? 2 : 3);
       if (item_ == 0) set_.level = turn(set_.level, dx, 3);
-      if (item_ == 1) set_.weather = turn(set_.weather, dx, 3), look_.weather = static_cast<Weather>(set_.weather);
+      if (ok && for_cup_) {
+        set_.cup.start(set_.team, set_.level, seed_ = seed_ * 1664525u + 1013904223u);
+        open_cup();
+        break;
+      }
+      if (item_ == 1 && !for_cup_) set_.weather = turn(set_.weather, dx, 3), look_.weather = static_cast<Weather>(set_.weather);
       if (ok) kick_off();
       break;
     case Screen::Pause:
@@ -324,10 +377,15 @@ void Game::key(unsigned code) {
       else if (item_ == 2) back_ = Screen::Pause, go(Screen::Setup);
       else {
         if (online_) link_->leave();
-        demo(), go(Screen::Title);
+        if (cup_match_) open_cup();  // it can be played again
+        else demo(), go(Screen::Title);
       }
       break;
     case Screen::Result:
+      if (cup_match_) {
+        if (ok || esc) open_cup();
+        break;
+      }
       item_ = turn(item_, dy, online_ ? 2 : 3);
       if (esc) item_ = online_ ? 1 : 2, ok = true;
       if (!ok) break;
@@ -344,16 +402,16 @@ void Game::key(unsigned code) {
         break;
       }
       if (item_ == 0) kick_off();
-      else if (item_ == 1) demo(), go(Screen::Mine);
+      else if (item_ == 1) demo(), for_cup_ = false, go(Screen::Mine);
       else demo(), go(Screen::Title);
       break;
     case Screen::Help:
       if (dx) page_ = !page_;
-      if (ok || esc) go(back_), item_ = back_ == Screen::Title ? 2 : 1;
+      if (ok || esc) go(back_), item_ = back_ == Screen::Title ? 3 : 1;
       break;
     case Screen::Setup:
       item_ = turn(item_, dy, 4);
-      if (esc) go(back_), item_ = back_ == Screen::Title ? 3 : 2;
+      if (esc) go(back_), item_ = back_ == Screen::Title ? 4 : 2;
       else if (item_ == 3 && ok) go(Screen::Buttons);
       else if (dx || ok) choose_setting(item_);
       break;
@@ -396,6 +454,7 @@ void Game::key(unsigned code) {
       link_->choose(set_.team, ok ? !ready : ready);
       break;
     }
+    case Screen::Cup: key_cup(dx, ok, esc, weather); break;
     case Screen::Match: break;
   }
 }
@@ -555,6 +614,7 @@ void Game::solo(float dt, const Held& held) {
   }
   if (demo_ && m_.phase == Phase::FullTime) demo();
   if (!demo_ && m_.phase == Phase::FullTime && m_.timer > 2.5f) {
+    if (cup_match_) set_.cup.finish(m_.score[0], m_.score[1], m_.pens[0], m_.pens[1]);
     go(Screen::Result);
     banner_.t = 99;
   }
@@ -626,7 +686,7 @@ void Game::draw(Renderer& r) {
   switch (screen_) {
     case Screen::Title: draw_title(r); break;
     case Screen::Mine:
-      draw_choice(r, 0, set_.team, -1, "Your team", "", hint("Z C: continent   F X: team", "Left, right: continent"), hint("Enter: next   Esc: back", "A: next   B: back"));
+      draw_choice(r, 0, set_.team, -1, "Your team", for_cup_ ? "for the cup" : "", hint("Z C: continent   F X: team", "Left, right: continent"), hint("Enter: next   Esc: back", "A: next   B: back"));
       break;
     case Screen::Theirs:
       draw_choice(r, 1, set_.rival, set_.team, "Your opponent", std::string("against ") + kTeams[set_.team].name,
@@ -641,15 +701,16 @@ void Game::draw(Renderer& r) {
     case Screen::Help: draw_help(r); break;
     case Screen::Setup: draw_setup(r); break;
     case Screen::Buttons: draw_buttons(r); break;
+    case Screen::Cup: draw_cup(r); break;
   }
 }
 
-void Game::draw_menu(Renderer& r, const std::vector<std::string>& items, float x, float y, float w) {
+void Game::draw_menu(Renderer& r, const std::vector<std::string>& items, float x, float y, float w, float step) {
   for (size_t i = 0; i < items.size(); ++i) {
-    const float top = y + 19 * static_cast<float>(i);
+    const float top = y + step * static_cast<float>(i);
     const bool on = static_cast<int>(i) == item_;
-    if (on) r.rect(x, top, w, 18, kGold);
-    r.text(1, x + 8, top + 14, items[i], on ? rgb(0x0A1226) : kWhite);
+    if (on) r.rect(x, top, w, step - 1, kGold);
+    r.text(1, x + 8, top + step - 5 + (step < 19 ? 1.f : 0.f), items[i], on ? rgb(0x0A1226) : kWhite);
   }
 }
 
@@ -658,7 +719,7 @@ void Game::draw_title(Renderer& r) {
   r.shadow_text(2, 14, 44, "ZERO", kWhite);
   r.shadow_text(2, 14 + Renderer::width(2, "ZERO"), 44, "KICK", kGold);
   r.shadow_text(0, 16, 59, "Six-a-side football", kSoft);
-  draw_menu(r, {"Play", "Wi-Fi match", "Controls", "Settings", "Quit"}, 10, 69, 122);
+  draw_menu(r, {"Play", "Cup", "Wi-Fi match", "Controls", "Settings", "Quit"}, 10, 66, 122, 17);
   r.shadow_text(0, 312, 163, hint("F X: choose   Enter: select", "A: select"), kSoft, Align::Right);
 }
 
@@ -759,19 +820,25 @@ void Game::draw_room(Renderer& r) {
 void Game::draw_options(Renderer& r) {
   r.rect(0, 0, kScreenW, kScreenH, rgb(0x08102A, 110));
   const Team &a = kTeams[set_.team], &b = kTeams[set_.rival];
+  const int count = for_cup_ ? 2 : 3;
   r.rect(20, 16, 280, 34, kPanel);
   r.rect(20, 16, 5, 34, rgb(look_.kits[0].shirt));
-  r.rect(295, 16, 5, 34, rgb(look_.kits[1].shirt));
   r.text(1, 32, 38, a.name, kWhite);
-  r.text(1, 288, 38, b.name, kWhite, Align::Right);
-  r.rect(60, 62, 200, 80, kPanel);
-  const std::string labels[] = {"Computer", "Stadium", "Kick off"}, values[] = {kLevels[set_.level], kSkies[set_.weather], ""};
-  for (int i = 0; i < 3; ++i) {
+  if (for_cup_) {
+    r.text(0, 288, 30, "16 teams in four groups,", kSoft, Align::Right);
+    r.text(0, 288, 43, "then three knockout rounds", kSoft, Align::Right);
+  } else {
+    r.rect(295, 16, 5, 34, rgb(look_.kits[1].shirt));
+    r.text(1, 288, 38, b.name, kWhite, Align::Right);
+  }
+  r.rect(60, 62, 200, 8 + 24 * static_cast<float>(count), kPanel);
+  const std::string labels[] = {"Computer", for_cup_ ? "Start the cup" : "Stadium", "Kick off"}, values[] = {kLevels[set_.level], kSkies[set_.weather], ""};
+  for (int i = 0; i < count; ++i) {
     const float y = 66 + 24 * static_cast<float>(i);
     const bool on = i == item_;
     const Color c = on ? rgb(0x0A1226) : kWhite;
     if (on) r.rect(64, y, 192, 21, kGold);
-    if (i == 2) {
+    if (i == count - 1) {
       r.text(1, 160, y + 16, labels[i], c, Align::Center);
       continue;
     }
@@ -784,7 +851,7 @@ void Game::draw_options(Renderer& r) {
   }
   r.rect(0, 153, kScreenW, 17, kPanel);
   r.text(0, 8, 165, hint("Z C: change   F X: choose", ""), kSoft);
-  r.text(0, 312, 165, hint("Enter: kick off   Esc: back", "A: kick off   B: back"), kSoft, Align::Right);
+  r.text(0, 312, 165, for_cup_ ? hint("Enter: start   Esc: back", "A: start   B: back") : hint("Enter: kick off   Esc: back", "A: kick off   B: back"), kSoft, Align::Right);
 }
 
 void Game::draw_radar(Renderer& r) {
@@ -903,14 +970,14 @@ void Game::draw_pause(Renderer& r) {
   r.rect(0, 0, kScreenW, kScreenH, rgb(0x08102A, 140));
   r.rect(90, 30, 140, 108, kPanel);
   r.text(1, 160, 48, online_ ? "Match goes on" : "Paused", kGold, Align::Center);
-  draw_menu(r, {"Go on", "Controls", "Settings", online_ ? "Leave match" : "End match"}, 96, 56, 128);
+  draw_menu(r, {"Go on", "Controls", "Settings", online_ || cup_match_ ? "Leave match" : "End match"}, 96, 56, 128);
 }
 
 void Game::draw_result(Renderer& r) {
   const Team &a = kTeams[teams_[0]], &b = kTeams[teams_[1]];
   const int won = winner(m_);
   r.rect(0, 0, kScreenW, kScreenH, rgb(0x08102A, 150));
-  r.shadow_text(2, 160, 34, won == me_ ? "YOU WIN!" : won >= 0 ? "YOU LOSE" : "DRAW", won == me_ ? kGold : kWhite, Align::Center);
+  r.shadow_text(2, 160, 34, won == me_ && cup_match_ && set_.cup.champion() == set_.cup.me ? "CHAMPIONS!" : won == me_ ? "YOU WIN!" : won >= 0 ? "YOU LOSE" : "DRAW", won == me_ ? kGold : kWhite, Align::Center);
   r.rect(20, 42, 280, 26, kPanel);
   r.rect(20, 42, 5, 26, rgb(look_.kits[0].shirt)), r.rect(295, 42, 5, 26, rgb(look_.kits[1].shirt));
   std::string score = number(m_.score[0]) + " - " + number(m_.score[1]);
@@ -932,9 +999,105 @@ void Game::draw_result(Renderer& r) {
   }
   r.rect(168, 74, 132, 60, kPanel);
   if (online_) draw_menu(r, {"Play again", "Main menu"}, 170, 76, 128);
+  else if (cup_match_) draw_menu(r, {"Go on"}, 170, 76, 128);
   else draw_menu(r, {"Play again", "New teams", "Main menu"}, 170, 76, 128);
   if (online_) r.shadow_text(0, 20, 148, link_->state() == Link::State::Playing ? "Against " + link_->theirs().name : notice_, kGold);
   r.shadow_text(0, 312, 163, hint("F X: choose   Enter: select", "A: select"), kSoft, Align::Right);
+}
+
+void Game::draw_cup(Renderer& r) {
+  const Cup& cup = set_.cup;
+  const bool over = cup.round >= kCupRounds;
+  r.rect(0, 0, kScreenW, kScreenH, rgb(0x08102A, 150));
+  r.rect(0, 0, kScreenW, 22, kPanel);
+  r.text(1, 8, 16, cup_page_ < kCupGroups ? std::string("Group ") + static_cast<char>('A' + cup_page_) : "Knockout", kWhite);
+  r.text(0, 292, 15, over ? kTeams[cup.team[cup.champion()]].name + std::string(cup.champion() == cup.me ? ": you won the cup!" : " won the cup") :
+                       std::string(round_name(cup.round)) + ": " + kTeams[cup.my_rival()].name, kGold, Align::Right);
+  r.triangle(302, 6, 302, 16, 297, 11, kWhite), r.triangle(309, 6, 309, 16, 314, 11, kWhite);
+  if (cup_page_ < kCupGroups) draw_group(r, cup_page_);
+  else draw_knockout(r);
+  r.rect(0, 153, kScreenW, 17, kPanel);
+  if (giving_up_) {
+    r.text(0, 160, 165, hint("Give up this cup?   L: yes   Esc: no", "Give up this cup?   X: yes   B: no"), kGold, Align::Center);
+    return;
+  }
+  r.text(0, 8, 165, over ? hint("Z C: page", "") : hint("Z C: page   L: give up", "X: give up"), kSoft);
+  r.text(0, 312, 165, over ? hint("Enter: new cup   Esc: back", "A: new cup   B: back") : hint("Enter: play   Esc: back", "A: play   B: back"), kSoft, Align::Right);
+}
+
+void Game::draw_group(Renderer& r, int group) {
+  const Cup& cup = set_.cup;
+  CupRow rows[4];
+  cup.table(group, rows);
+  r.rect(6, 26, 308, 76, kPanel);
+  constexpr float kColumns[] = {172, 194, 214, 234, 268, 302};
+  const char* const heads[] = {"P", "W", "D", "L", "Goals", "Pts"};
+  for (int i = 0; i < 6; ++i) r.text(0, kColumns[i], 37, heads[i], kSoft, Align::Right);
+  for (int i = 0; i < 4; ++i) {
+    const CupRow& row = rows[i];
+    const float y = 41 + 15 * static_cast<float>(i);
+    const Team& t = kTeams[cup.team[row.place]];
+    const bool mine = row.place == cup.me;
+    if (mine) r.rect(8, y, 304, 14, kGold);
+    const Color c = mine ? rgb(0x0A1226) : kWhite;
+    r.text(0, 13, y + 11, number(i + 1), c);
+    r.rect(25, y + 3, 4, 8, rgb(t.home.shirt)), r.rect(29, y + 3, 4, 8, rgb(t.home.shorts));
+    r.text(0, 39, y + 11, t.name, c);
+    const std::string values[] = {number(row.played), number(row.won), number(row.drawn), number(row.lost), number(row.scored) + ":" + number(row.conceded), number(row.points)};
+    for (int k = 0; k < 6; ++k) r.text(0, kColumns[k], y + 11, values[k], c, Align::Right);
+  }
+  r.rect(8, 70, 304, 1, kGreen);  // the first two go on
+  r.rect(6, 105, 308, 45, kPanel);
+  for (int i = 0; i < 6; ++i) {
+    const int game = i / 2 * 8 + group * 2 + i % 2;
+    const auto [a, b] = cup.pairing(game);
+    const CupScore& s = cup.games[game];
+    const float x = i % 2 ? 237 : 83, y = 117 + 14 * static_cast<float>(i / 2);
+    const Color c = a == cup.me || b == cup.me ? kGold : kWhite;
+    r.text(0, x - 22, y, kTeams[cup.team[a]].code, c, Align::Right);
+    r.text(0, x + 22, y, kTeams[cup.team[b]].code, c);
+    r.text(0, x, y, s.played ? number(s.goals[0]) + " - " + number(s.goals[1]) : "-", c, Align::Center);
+  }
+}
+
+void Game::draw_knockout(Renderer& r) {
+  const Cup& cup = set_.cup;
+  const auto match = [&](int game, float x, float y) {
+    const auto [a, b] = cup.pairing(game);
+    const CupScore& s = cup.games[game];
+    r.rect(x, y, 88, 27, kPanel);
+    for (int side = 0; side < 2; ++side) {
+      const int place = side ? b : a;
+      const float line = y + 11 + 13 * static_cast<float>(side);
+      if (place < 0) {
+        const int q = game - kCupGroupGames;
+        constexpr const char* kFrom[4][2] = {{"Winner A", "Second B"}, {"Winner C", "Second D"}, {"Winner B", "Second A"}, {"Winner D", "Second C"}};
+        r.text(0, x + 6, line, q < 4 ? kFrom[q][side] : "-", kSoft);
+        continue;
+      }
+      const Color c = place == cup.me ? kGold : s.played && cup.winner_of(game) != place ? rgb(0x7C8BA1) : kWhite;
+      r.text(0, x + 6, line, kTeams[cup.team[place]].code, c);
+      if (!s.played) continue;
+      if (s.pens[0] != s.pens[1]) r.text(0, x + 62, line, "(" + number(s.pens[side]) + ")", c, Align::Right);
+      r.text(0, x + 80, line, number(s.goals[side]), c, Align::Right);
+    }
+  };
+  const Color line = rgb(0x94A3B8, 170);
+  for (int i = 0; i < 4; ++i) {
+    const float y = 27 + 31 * static_cast<float>(i);
+    match(kCupGroupGames + i, 6, y);
+    r.rect(94, y + 13, 10, 1, line);
+  }
+  for (int i = 0; i < 2; ++i) {
+    const float y = 42.5f + 62 * static_cast<float>(i);
+    r.rect(104, y - 2, 1, 31, line), r.rect(104, y + 13, 12, 1, line);
+    match(28 + i, 116, y);
+    r.rect(204, y + 13, 10, 1, line);
+  }
+  r.rect(214, 55.5f, 1, 63, line), r.rect(214, 86.5f, 12, 1, line);
+  r.shadow_text(0, 270, 68, "Final", kSoft, Align::Center);
+  match(kCupGames - 1, 226, 73.5f);
+  if (const int best = cup.champion(); best >= 0) r.shadow_text(1, 270, 119, kTeams[cup.team[best]].code, kGold, Align::Center), r.shadow_text(0, 270, 132, "Champions", kGold, Align::Center);
 }
 
 void Game::draw_help(Renderer& r) {

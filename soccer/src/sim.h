@@ -106,6 +106,7 @@ struct Match {
   bool cpu[2] = {false, true};
   Level level[2] = {Level::Normal, Level::Normal};  // how good the computer plays for this side
   Stats stats[2];
+  bool draws = false;      // may end level; otherwise golden goal and penalties
   float goal_time = 4.2f;  // how long the celebration takes; longer over Wi-Fi, where the match runs on behind the replay
   float power[2] = {0, 0};
   bool charging[2] = {false, false};
@@ -136,7 +137,7 @@ inline V2 ball2(const Match& m) { return {m.ball.x, m.ball.y}; }
 
 void start_match(Match& m, uint32_t seed);
 void step(Match& m, const Input in[2]);
-// 0 or 1 once the match is over, -1 for a draw (which cannot happen after penalties).
+// 0 or 1 once the match is over, -1 for a draw (only with Match::draws).
 int winner(const Match& m);
 
 // Shared by the rules (sim.cpp) and the computer players (ai.cpp).

@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 #include <set>
 #include <string>
 
@@ -208,6 +209,111 @@ static void test_settings() {
   CHECK(b.team == 34 && b.rival == 0 && b.level == 2);
 }
 
+static void test_cup() {
+  int titles[2] = {}, through = 0;
+  for (uint32_t k = 1; k <= 300; ++k) {
+    Settings set;
+    Cup& cup = set.cup;
+    const int team = static_cast<int>(k * 7 % kTeamCount);
+    cup.start(team, static_cast<int>(k % 3), k * 977);
+    CHECK(cup.team[cup.me] == team && cup.my_rival() != team);
+    std::set<int> teams(cup.team, cup.team + kCupTeams);
+    CHECK(teams.size() == kCupTeams);
+    int matches = 0;
+    while (cup.round < kCupRounds) {
+      const int round = cup.round, rival = cup.my_rival();
+      CHECK(cup.my_game() >= first_game(round) && rival >= 0 && rival != team);
+      // Every place plays at most once in a round.
+      std::set<int> playing;
+      for (int g = first_game(round); g < first_game(round) + game_count(round); ++g) {
+        const auto [a, b] = cup.pairing(g);
+        CHECK(a >= 0 && b >= 0 && playing.insert(a).second && playing.insert(b).second);
+        if (round < 3) CHECK(a / 4 == b / 4);
+      }
+      ++matches;
+      const int mine = static_cast<int>((k + static_cast<uint32_t>(round) * 5) % 4);
+      if (k % 2) cup.finish(3, 0, 0, 0);
+      else if (cup.knockout() && mine == 1) cup.finish(1, 1, k % 4 ? 5 : 3, 4);
+      else cup.finish(mine, 1, 0, 0);
+      // The same after saving and loading
+      Settings again;
+      again.load(set.save());
+      CHECK(again.save() == set.save() && again.cup.running && again.cup.my_rival() == cup.my_rival());
+    }
+    CHECK(cup.champion() >= 0 && cup.my_game() < 0);
+    if (k % 2) CHECK(cup.champion() == cup.me && matches == kCupRounds);
+    else titles[0] += cup.champion() == cup.me, ++titles[1], through += matches > 3;
+    int points = 0, difference = 0;
+    for (int g = 0; g < kCupGroups; ++g) {
+      CupRow rows[4];
+      cup.table(g, rows);
+      for (int i = 0; i < 4; ++i) {
+        CHECK(rows[i].played == 3 && rows[i].won + rows[i].drawn + rows[i].lost == 3);
+        CHECK(i == 0 || rows[i].points <= rows[i - 1].points);
+        points += rows[i].points, difference += rows[i].scored - rows[i].conceded;
+      }
+    }
+    CHECK(points >= 48 && points <= 72 && difference == 0);
+    // Files that somebody changed: a cup that makes no sense is dropped.
+    Settings bad;
+    bad.load(set.save() + "cup_round 2\n");
+    CHECK(!bad.cup.running);
+    bad.load(set.save() + "cup_team3 " + std::to_string(cup.team[4]) + "\n");
+    CHECK(!bad.cup.running);
+    bad.load(set.save() + "cup_me 16\n");
+    CHECK(!bad.cup.running);
+  }
+  std::printf("cups: %d of %d won, %d past the groups\n", titles[0], titles[1], through);
+
+  // A match that may end level does.
+  int level = 0;
+  for (uint32_t k = 1; k <= 12; ++k) {
+    Match m;
+    m.cpu[0] = m.cpu[1] = m.draws = true;
+    start_match(m, k * 31);
+    const Input in[2];
+    for (int i = 0; i < 60 * 60 * 10 && m.phase != Phase::FullTime; ++i) step(m, in);
+    CHECK(m.phase == Phase::FullTime && m.half == 1 && m.kicks[0] == 0);
+    CHECK((winner(m) < 0) == (m.score[0] == m.score[1]));
+    level += winner(m) < 0;
+  }
+  CHECK(level > 0);
+
+  // From the menu: choose, leave, go on, play one match.
+  const Game::Held none = [](unsigned) { return false; };
+  Game g(5, Settings{});
+  const auto keys = [&](std::initializer_list<unsigned> codes) { for (const unsigned k : codes) g.key(k); };
+  keys({key::kDown, key::kEnter});
+  CHECK(g.screen() == Screen::Mine);
+  keys({key::kX, key::kEnter});
+  CHECK(g.screen() == Screen::Options && !g.settings().cup.running);
+  keys({key::kDown, key::kEnter});
+  CHECK(g.screen() == Screen::Cup && g.settings().cup.running && g.settings().cup.round == 0);
+  keys({key::kEsc});
+  CHECK(g.screen() == Screen::Title);
+  keys({key::kEnter});
+  CHECK(g.screen() == Screen::Cup);
+  keys({key::kL, key::kEsc});  // not given up after all
+  CHECK(g.screen() == Screen::Cup && g.settings().cup.running);
+  keys({key::kEnter});
+  CHECK(g.screen() == Screen::Match && g.match().draws);
+  keys({key::kEsc, key::kUp, key::kEnter});  // leaving does not count
+  CHECK(g.screen() == Screen::Cup && g.settings().cup.round == 0);
+  keys({key::kEnter});
+  for (int i = 0; i < 60 * 60 * 15 && g.screen() == Screen::Match; ++i) g.update(1.f / 60, none);
+  CHECK(g.screen() == Screen::Result && g.settings().cup.round >= 1);
+  const Cup& cup = g.settings().cup;
+  for (int i = 0; i < 8; ++i)
+    if (const auto [a, b] = cup.pairing(i); a == cup.me || b == cup.me) CHECK(cup.games[i].goals[a == cup.me ? 0 : 1] == g.match().score[0] && cup.games[i].goals[a == cup.me ? 1 : 0] == g.match().score[1]);
+  for (int i = 0; i < 60; ++i) g.update(1.f / 60, none);
+  keys({key::kEnter});
+  CHECK(g.screen() == Screen::Cup);
+  keys({key::kL, key::kL});
+  CHECK(g.screen() == Screen::Mine && !g.settings().cup.running);
+  keys({key::kEsc, key::kEnter, key::kEnter});
+  CHECK(g.screen() == Screen::Theirs);  // a single match again
+}
+
 static void test_menus() {
   const Game::Held none = [](unsigned) { return false; };
   Game g(1, Settings{});
@@ -339,7 +445,7 @@ static void test_buttons() {
   Pad pad;
   pad.start(0x045e, 0, hat);
   game.set_pad(&pad);
-  for (const unsigned k : {key::kDown, key::kDown, key::kDown, key::kSouth, key::kDown, key::kDown, key::kDown, key::kSouth}) game.key(k);
+  for (const unsigned k : {key::kDown, key::kDown, key::kDown, key::kDown, key::kSouth, key::kDown, key::kDown, key::kDown, key::kSouth}) game.key(k);
   CHECK(game.screen() == Screen::Buttons);
   for (const unsigned k : {key::kDown, key::kSouth, key::kNorth}) game.key(k);
   CHECK(game.settings().preset[0] == kOwn && game.settings().buttons(0) == b);
@@ -443,6 +549,7 @@ int main() {
   test_same_again();
   test_shootout();
   test_settings();
+  test_cup();
   test_menus();
   test_sounds();
   test_pads();

@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "buttons.h"
+#include "cup.h"
 #include "link.h"
 #include "pad.h"
 #include "render.h"
@@ -16,7 +17,7 @@
 
 namespace zk {
 
-enum class Screen : uint8_t { Title, Mine, Theirs, Options, Match, Pause, Result, Help, Lobby, Room, Setup, Buttons };
+enum class Screen : uint8_t { Title, Mine, Theirs, Options, Match, Pause, Result, Help, Lobby, Room, Setup, Buttons, Cup };
 
 struct Settings {
   int team = 2, rival = 13;  // Egypt against Germany
@@ -28,6 +29,7 @@ struct Settings {
   int preset[kStyles] = {};
   Buttons own[kStyles] = {zk::preset(0, 0), zk::preset(1, 0), zk::preset(2, 0), zk::preset(3, 0)};
   Buttons buttons(int style) const { return preset[style] == kOwn ? own[style] : zk::preset(style, preset[style]); }
+  zk::Cup cup;  // the one that is being played
   std::string save() const;
   void load(const std::string& text);  // ignores what it does not understand
 };
@@ -86,6 +88,10 @@ class Game {
   void watch_link();
   void open_lobby();
   void online_kick_off();
+  void open_cup();
+  void cup_kick_off();
+  void begin(int mine, int theirs, int level, int weather, bool draws);
+  void key_cup(int dx, bool ok, bool esc, bool give_up);
   void reset_match();
   const char* player_name(int player) const;
   void announce(const std::string& big, const std::string& small, Color c, float seconds);
@@ -104,9 +110,13 @@ class Game {
   void draw_help(Renderer& r);
   void draw_setup(Renderer& r);
   void draw_buttons(Renderer& r);
+  void draw_cup(Renderer& r);
+  void draw_group(Renderer& r, int group);
+  void draw_knockout(Renderer& r);
   // For the keyboard, or for a controller, where "A: ", "B: " and "X: " turn into the names of its buttons.
   std::string hint(const char* keys, const char* buttons) const;
-  void draw_menu(Renderer& r, const std::vector<std::string>& items, float x, float y, float w);
+  void draw_menu(Renderer& r, const std::vector<std::string>& items, float x, float y, float w,
+                 float step = 19);
   void draw_radar(Renderer& r);
   void draw_marker(Renderer& r);
   void draw_shootout(Renderer& r);
@@ -120,6 +130,10 @@ class Game {
   bool found_any_ = false;
   bool online_ = false;       // this match runs on two devices
   int me_ = 0;                // my side in it
+  bool for_cup_ = false;      // the team is being chosen for a cup
+  bool cup_match_ = false;    // this match belongs to the cup
+  bool giving_up_ = false;    // asked once
+  int cup_page_ = 0;          // the four groups, then the knockout rounds
   int teams_[2] = {0, 0};     // of the match on the screen
   std::string network_, notice_, tv_;
   int pad_ = -1, page_ = 0;

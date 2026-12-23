@@ -252,7 +252,7 @@ static void test_screens() {
     }
   };
   const auto both = [&](Screen s) { return games[0].screen() == s && games[1].screen() == s; };
-  for (Game& g : games) g.key(key::kX), g.key(key::kEnter);
+  for (Game& g : games) g.key(key::kX), g.key(key::kX), g.key(key::kEnter);
   CHECK(both(Screen::Lobby));
   games[0].key(key::kEnter);
   run(2);
