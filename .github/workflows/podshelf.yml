@@ -26,7 +26,7 @@ jobs:
         working-directory: podshelf
     steps:
       - uses: actions/checkout@v4
-      - run: tools/build-deb.sh dist
+      - run: scripts/build-deb.sh dist
       - uses: actions/upload-artifact@v4
         with:
           name: podshelf-deb

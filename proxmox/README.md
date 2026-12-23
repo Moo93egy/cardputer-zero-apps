@@ -142,5 +142,5 @@ screenshots (see `src/ui/script.h`).
 
 ## Status
 
-Version 0.1.0 was tested with the simulator, the unit tests and the demo cluster. It has **not yet been tested on a
-real Proxmox server or on the device**; please report what breaks (the log is `~/.config/proxzero/proxzero.log`).
+Version 0.1.0 was tested with the simulator, the unit tests and the demo cluster, and runs on the device. It has **not
+been confirmed on a real Proxmox server yet**; please report what breaks (the log is `~/.config/proxzero/proxzero.log`).

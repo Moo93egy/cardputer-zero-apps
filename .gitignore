@@ -1,0 +1,12 @@
+# Editors and systems
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+__pycache__/
+
+# Secrets never belong here
+*.pem
+*.p12
+.env

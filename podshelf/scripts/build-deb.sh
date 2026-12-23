@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds dist/podshelf_<version>_arm64.deb for the Cardputer Zero in a Debian 13 container.
-# Cross compiles on an amd64 host (fast). Needs Docker.  Usage: tools/build-deb.sh [output-dir]
+# Cross compiles on an amd64 host (fast). Needs Docker.  Usage: scripts/build-deb.sh [output-dir]
 set -eu
 cd "$(dirname "$0")/.."
 OUT="${1:-dist}"

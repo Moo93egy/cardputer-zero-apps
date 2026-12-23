@@ -114,7 +114,7 @@ python3 tools/mock_server.py &                 # fake services over real HTTP an
 Device package (arm64 Debian 13, in Docker):
 
 ```sh
-tools/build-deb.sh dist      # -> dist/labdash_0.2.0_arm64.deb
+scripts/build-deb.sh dist      # -> dist/labdash_0.2.0_arm64.deb
 ```
 
 Store screenshots: `LABDASH_HEADLESS=1 ./build/sim/labdash --screenshots out/` writes 320x170

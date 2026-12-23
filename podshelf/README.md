@@ -92,7 +92,7 @@ PODSHELF_MPV_AO=null ./build-sim/abs_check 192.168.1.5:13378 user password   # l
 ## Build the .deb for the device
 
 ```sh
-tools/build-deb.sh        # Docker, Debian 13 container, cross compiles to arm64; writes dist/podshelf_<version>_arm64.deb
+scripts/build-deb.sh        # Docker, Debian 13 container, cross compiles to arm64; writes dist/podshelf_<version>_arm64.deb
 ```
 
 Or cross compile directly on Debian/Ubuntu with `g++-aarch64-linux-gnu` and the arm64 `libcurl` and

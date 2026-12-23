@@ -66,4 +66,4 @@ Variables: `BEYOND_HOME` (data folder), `BEYOND_FB` (framebuffer), `BEYOND_ALSA`
 
 ## Status
 
-Tested in the simulator and the VM, not yet on a real Cardputer Zero.
+Version 0.6.0 runs well on a real Cardputer Zero.
