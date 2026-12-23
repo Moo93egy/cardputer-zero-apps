@@ -31,7 +31,11 @@ constexpr int kMaxScore = 7;
 
 enum class Role { None, Host, Client };
 enum class Level { Easy, Normal, Hard };
-enum class Screen { NameEntry, Menu, SoloSetup, HostWaiting, Searching, Lobby, Playing, GameOver, Error };
+enum class Screen { NameEntry, Menu, Settings, SoloSetup, HostWaiting, Searching, Lobby, Playing, GameOver, Error };
+
+// The ball speed setting, in percent of the original game's. It is the host's that counts: the host
+// moves the ball and sends its velocity along, so any opponent follows, whatever version it runs.
+constexpr int kSpeedMin = 50, kSpeedMax = 200, kSpeedStep = 10, kSpeedDefault = 100;
 
 struct Match {
   float ball_x = field::kW / 2, ball_y = field::kH / 2;
@@ -44,7 +48,7 @@ struct Match {
 
 class Game {
  public:
-  Game(Transport& net, uint32_t seed, std::string name);
+  Game(Transport& net, uint32_t seed, std::string name, int ball_speed = kSpeedDefault);
 
   void key(const ui::KeyEvent& key);
   void set_paddle(int direction) { paddle_ = direction; }  // -1 up, 0, +1 down
@@ -56,6 +60,7 @@ class Game {
   bool quit() const { return quit_; }
   Screen screen() const { return screen_; }
   Role role() const { return role_; }
+  int ball_speed() const { return ball_speed_; }  // percent
   bool solo() const { return solo_; }  // against the computer; role() is then Host
   Level level() const { return level_; }
   const Match& match() const { return m_; }
@@ -106,6 +111,7 @@ class Game {
   Peer peer_;
   int paddle_ = 0;
   bool quit_ = false;
+  int ball_speed_;
   bool solo_ = false;
   Level level_ = Level::Normal;
   float aim_ = 0;           // how far the computer will be off at the next ball, in field units

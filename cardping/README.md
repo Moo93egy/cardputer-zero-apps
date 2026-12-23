@@ -24,6 +24,14 @@ It plays Zero against Zero, and Zero against a Cardputer or ADV running the orig
 | Esc | pause and resume (host); back in menus |
 | Q | leave the match, back |
 | N | change your name (menu) |
+| T | settings: ball speed (menu) |
+
+## Ball speed
+
+Press **T** in the menu to set the ball speed from 50% to 200% of the original's; Z and C change it, R resets it.
+It applies to solo matches and to matches you host. The host moves the ball and sends its velocity along, so every
+opponent follows, a Cardputer or ADV with the original firmware and older CardPing versions included. When
+you join, the host's speed counts; an ADV always hosts at 100%.
 
 ## How it works
 
