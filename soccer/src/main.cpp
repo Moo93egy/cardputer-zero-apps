@@ -87,6 +87,7 @@ int main() {
       const NetStatus status = net_status();
       game.set_network(status.connected ? status.link : "");
     }
+    game.set_pad(keyboard.pad());
     game.update(static_cast<float>(t - last), [&keyboard](unsigned code) { return keyboard.held(code); });
     last = t;
     game.draw(renderer);

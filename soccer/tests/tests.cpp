@@ -1,4 +1,6 @@
 // Checks of the rules, the teams and the way through the menus. Needs no 3D chip.
+#include <linux/input.h>
+
 #include <array>
 #include <cmath>
 #include <cstdio>
@@ -120,6 +122,55 @@ static void test_matches() {
 }
 
 // The same inputs give the same match: replays and network play depend on it.
+// The four keys: a long ball over everybody, a pass asked for before the ball arrives, a shot past the goalkeeper.
+static void test_keys() {
+  const auto set_up = [](Match& m) {
+    m = Match{};
+    m.cpu[0] = false, m.cpu[1] = true;
+    start_match(m, 5);
+    m.phase = Phase::Play;
+    for (int i = 0; i < kPlayers; ++i) m.pl[i].p = {i < kTeam ? -18.f : 18.f, static_cast<float>(i % kTeam) * 2 - 5}, m.pl[i].v = {};
+    m.pl[2].p = {-8, 0}, m.pl[4].p = {5, 0};
+    for (int i : {8, 9, 10}) m.pl[i].p = {-3 + 2.f * static_cast<float>(i - 8), 0};
+    m.sel[0] = 2, m.ball.owner = m.ball.last = 2, m.ball.x = -7.5f, m.ball.y = 0;
+  };
+  Match m;
+  set_up(m);
+  Input in[2];
+  in[0].mx = 1, in[0].high = true;
+  float top = 0;
+  step(m, in), in[0] = {};
+  CHECK(m.sel[0] == 4 && m.ball.owner < 0);
+  for (int i = 0; i < 150 && m.ball.owner < 0; ++i) step(m, in), top = std::max(top, m.ball.z);
+  CHECK(top > 1.8f);
+  CHECK(m.ball.owner == 4);
+
+  set_up(m);
+  m.pl[4].p = {-7, 9}, m.pl[5].p = {2, 9};  // a triangle: first across, then forward without stopping
+  in[0].my = 1, in[0].pass = true;
+  step(m, in), in[0] = {};
+  CHECK(m.sel[0] == 4);
+  for (int i = 0; i < 12; ++i) step(m, in);
+  CHECK(m.ball.owner < 0);
+  in[0].mx = 1, in[0].pass = true;
+  step(m, in), in[0].pass = false;
+  CHECK(m.sel[0] == 4);  // still the same player
+  bool on = false;
+  for (int i = 0; i < 90 && !on; ++i) step(m, in), on = m.ball.last == 4 && m.ball.owner < 0;
+  CHECK(on && m.sel[0] == 5);
+
+  for (float keeper : {-1.f, 1.f}) {  // no direction pressed: away from the goalkeeper
+    set_up(m);
+    for (int i = kTeam; i < kPlayers; ++i) m.pl[i].p = {-15, 8};
+    m.pl[2].p = {12, 0}, m.ball.x = 12.5f, m.pl[6].p = {21, keeper};
+    in[0] = {}, in[0].shoot = true;
+    for (int i = 0; i < 12; ++i) step(m, in);
+    in[0] = {};
+    step(m, in);
+    CHECK(m.ball.shot && m.ball.vy * keeper < 0);
+  }
+}
+
 static void test_same_again() {
   Match a, b;
   start_match(a, 11), start_match(b, 11);
@@ -206,6 +257,69 @@ static void test_menus() {
   CHECK(g.quit());
 }
 
+static void test_pads() {
+  Axis none[Pad::kAxes];
+  Pad pad;
+  // Xbox: sticks -32768..32767, analogue triggers on Z and RZ.
+  Axis xbox[Pad::kAxes];
+  xbox[ABS_X] = xbox[ABS_Y] = {0, -32768, 32767}, xbox[ABS_Z] = xbox[ABS_RZ] = {0, 0, 1023}, xbox[ABS_HAT0X] = xbox[ABS_HAT0Y] = {0, -1, 1};
+  pad.start(0x045e, xbox);
+  CHECK(pad.held() == 0 && pad.style() == Pad::Style::Letters);
+  pad.event(EV_KEY, BTN_SOUTH, 1), pad.event(EV_ABS, ABS_RZ, 1000);
+  CHECK(pad.held() == (Pad::South | Pad::Shoulder));
+  pad.event(EV_KEY, BTN_SOUTH, 0), pad.event(EV_ABS, ABS_RZ, 0);
+  pad.event(EV_ABS, ABS_X, 5000);  // a worn stick
+  CHECK(pad.held() == 0);
+  pad.event(EV_ABS, ABS_X, 30000);
+  CHECK(pad.held() == Pad::Right);
+  pad.event(EV_ABS, ABS_Y, -30000);
+  CHECK(pad.held() == (Pad::Right | Pad::Up));
+  pad.event(EV_ABS, ABS_X, 0), pad.event(EV_ABS, ABS_Y, 0), pad.event(EV_ABS, ABS_HAT0Y, 1);
+  CHECK(pad.held() == Pad::Down);
+  // PlayStation: 0..255, and the right stick is not mistaken for shoulder buttons on others.
+  Axis sticks[Pad::kAxes];
+  for (int i : {ABS_X, ABS_Y, ABS_Z, ABS_RZ}) sticks[i] = {128, 0, 255};
+  pad.start(0x054c, sticks);
+  CHECK(pad.held() == 0 && pad.style() == Pad::Style::Shapes);
+  pad.event(EV_ABS, ABS_RZ, 255);
+  CHECK(pad.held() == 0);
+  // Two shoulder buttons with one meaning
+  pad.event(EV_KEY, BTN_TL, 1), pad.event(EV_KEY, BTN_TR, 1), pad.event(EV_KEY, BTN_TL, 0);
+  CHECK(pad.held() == Pad::Shoulder);
+  pad.event(EV_KEY, BTN_TR, 0);
+  CHECK(pad.held() == 0);
+  // A simple USB controller with numbered buttons
+  pad.start(0x0079, none);
+  pad.event(EV_KEY, BTN_THUMB2, 1), pad.event(EV_KEY, BTN_BASE4, 1);
+  CHECK(pad.held() == (Pad::South | Pad::Start));
+}
+
+// A tap on sprint keeps running until the player stops; a longer press ends with the key.
+static void test_sprint() {
+  Settings settings;
+  Game game(3, settings);
+  for (int i = 0; i < 4; ++i) game.key(key::kEnter);
+  CHECK(game.screen() == Screen::Match);
+  std::vector<unsigned> down;
+  const auto run = [&](int steps) {
+    for (int i = 0; i < steps; ++i)
+      game.update(kDt, [&down](unsigned c) { return std::find(down.begin(), down.end(), c) != down.end(); });
+    return game.match().before[0].sprint;
+  };
+  down = {key::kC};
+  CHECK(!run(5));
+  down = {key::kC, key::kL};
+  CHECK(run(5));
+  down = {key::kC};
+  CHECK(run(20));
+  down = {};
+  CHECK(!run(5));
+  down = {key::kRight, key::kShoulder};
+  CHECK(run(30));
+  down = {key::kRight};
+  CHECK(!run(5));
+}
+
 static void test_sounds() {
   for (int i = 0; i < static_cast<int>(Sfx::kCount); ++i) {
     float peak = 0;
@@ -222,11 +336,14 @@ int main() {
   test_goal();
   test_out_of_play();
   test_matches();
+  test_keys();
   test_same_again();
   test_shootout();
   test_settings();
   test_menus();
   test_sounds();
+  test_pads();
+  test_sprint();
   std::printf(g_failed ? "%d checks failed\n" : "all checks passed\n", g_failed);
   return g_failed != 0;
 }

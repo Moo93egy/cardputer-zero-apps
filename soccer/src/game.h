@@ -7,18 +7,20 @@
 #include <vector>
 
 #include "link.h"
+#include "pad.h"
 #include "render.h"
 #include "sim.h"
 #include "teams.h"
 
 namespace zk {
 
-enum class Screen : uint8_t { Title, Mine, Theirs, Options, Match, Pause, Result, Help, Lobby, Room };
+enum class Screen : uint8_t { Title, Mine, Theirs, Options, Match, Pause, Result, Help, Lobby, Room, Setup };
 
 struct Settings {
   int team = 2, rival = 13;  // Egypt against Germany
   int level = 0, weather = 0;
   bool sound = true;
+  bool tv = true, tv_sound = true;  // use a connected HDMI monitor, and its speakers
   std::string save() const;
   void load(const std::string& text);  // ignores what it does not understand
 };
@@ -35,6 +37,13 @@ class Game {
 
   // What the lobby says about the network; empty name: not connected.
   void set_network(const std::string& name) { network_ = name; }
+  // The controller in use, for the names of the keys; null: the keyboard.
+  void set_pad(const Pad* pad) { pad_ = pad ? static_cast<int>(pad->style()) : -1; }
+  // What the settings say about the HDMI output.
+  void set_tv(const std::string& text) { tv_ = text; }
+  // The Zero's own screen while the picture is on a monitor. The text changes rarely; draw it only then.
+  std::string remote_text() const;
+  void draw_remote(Renderer& r) const;
 
   bool quit() const { return quit_; }
   Screen screen() const { return screen_; }
@@ -54,7 +63,8 @@ class Game {
   void kick_off();
   void tick(const Input& in);
   void listen(const Match& m);
-  Input read_keys(const Held& held) const;
+  Input read_keys(const Held& held);
+  void choose_setting(int by);
   void solo(float dt, const Held& held);
   void online(float dt, const Held& held);
   void watch_link();
@@ -76,6 +86,8 @@ class Game {
   void draw_pause(Renderer& r);
   void draw_result(Renderer& r);
   void draw_help(Renderer& r);
+  void draw_setup(Renderer& r);
+  std::string hint(const char* keys, const char* buttons) const { return pad_ < 0 ? keys : buttons; }
   void draw_menu(Renderer& r, const std::vector<std::string>& items, float x, float y, float w);
   void draw_radar(Renderer& r);
   void draw_marker(Renderer& r);
@@ -91,7 +103,10 @@ class Game {
   bool online_ = false;       // this match runs on two devices
   int me_ = 0;                // my side in it
   int teams_[2] = {0, 0};     // of the match on the screen
-  std::string network_, notice_;
+  std::string network_, notice_, tv_;
+  int pad_ = -1, page_ = 0;
+  bool sprint_down_ = false, running_ = false;  // a short tap on sprint keeps running
+  double sprint_since_ = 0;
   double clock_ = 0;
   Match m_;
   Look look_;

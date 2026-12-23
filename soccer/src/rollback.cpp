@@ -7,14 +7,14 @@ namespace zk {
 namespace {
 
 uint8_t pack(const Input& i) {
-  return static_cast<uint8_t>((i.mx + 1) | (i.my + 1) << 2 | i.pass << 4 | i.shoot << 5 | i.sprint << 6);
+  return static_cast<uint8_t>((i.mx + 1) | (i.my + 1) << 2 | i.pass << 4 | i.shoot << 5 | i.sprint << 6 | i.high << 7);
 }
 
 Input unpack(uint8_t b) {
   Input i;
   i.mx = static_cast<int8_t>(std::min(b & 3, 2) - 1);
   i.my = static_cast<int8_t>(std::min(b >> 2 & 3, 2) - 1);
-  i.pass = b >> 4 & 1, i.shoot = b >> 5 & 1, i.sprint = b >> 6 & 1;
+  i.pass = b >> 4 & 1, i.shoot = b >> 5 & 1, i.sprint = b >> 6 & 1, i.high = b >> 7 & 1;
   return i;
 }
 

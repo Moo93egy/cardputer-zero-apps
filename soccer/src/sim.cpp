@@ -438,7 +438,7 @@ float top_speed(const Match& m, int i, bool sprint) {
 }
 
 // Kicks of a person: hold to charge, release to shoot, tap to pass.
-void human_ball(Match& m, int s, const Input& in, bool pass_edge, bool shoot_edge) {
+void human_ball(Match& m, int s, const Input& in, bool pass_edge, bool shoot_edge, bool high_edge) {
   const int o = m.ball.owner;
   Player& p = m.pl[o];
   const V2 stick{static_cast<float>(in.mx), static_cast<float>(in.my)};
@@ -459,9 +459,11 @@ void human_ball(Match& m, int s, const Input& in, bool pass_edge, bool shoot_edg
       return;
     }
   }
-  if (pass_edge || (throwing && shoot_edge)) {
-    const int to = pick_receiver(m, o, d);
-    if (to >= 0) kick_pass(m, o, to, .5f);
+  if (m.asked[s] > 0 && m.phase == Phase::Play) (m.asked_high[s] ? high_edge : pass_edge) = true;
+  if (pass_edge || high_edge || (throwing && shoot_edge)) {
+    const int to = pick_receiver(m, o, d, high_edge);
+    if (to >= 0 && high_edge && !throwing) kick_high(m, o, to, .5f);
+    else if (to >= 0) kick_pass(m, o, to, .5f);
     else kick_clear(m, o, d);
   }
 }
@@ -584,7 +586,7 @@ void step_shootout(Match& m, const Input in[2], const bool shoot_edge[2]) {
   }
 }
 
-void step_restart(Match& m, const Input in[2], const bool pass_edge[2], const bool shoot_edge[2]) {
+void step_restart(Match& m, const Input in[2], const bool pass_edge[2], const bool shoot_edge[2], const bool high_edge[2]) {
   constexpr float kSetup = 1.25f;
   Ball& b = m.ball;
   const int s = m.side;
@@ -647,7 +649,7 @@ void step_restart(Match& m, const Input in[2], const bool pass_edge[2], const bo
   carry(m);
   if (t.act == Act::Run) b.x = m.spot.x, b.y = m.spot.y, b.z = kBallR;
   t.think -= kDt;
-  if (!m.cpu[s]) human_ball(m, s, c, pass_edge[s], shoot_edge[s]);
+  if (!m.cpu[s]) human_ball(m, s, c, pass_edge[s], shoot_edge[s], high_edge[s]);
   if (b.owner >= 0 && t.think <= 0) {
     if (m.cpu[s] && m.kind == Kind::FreeKick && std::fabs(m.dir[s] * kHalfX - m.spot.x) < 13 && rnd(m) < .6f) {
       kick_shot(m, m.taker, .55f + .25f * rnd(m), rnd(m) < .5f ? -1.f : 1.f, 1);
@@ -698,7 +700,10 @@ void kick_shot(Match& m, int player, float power, float aim, float error) {
   const float gx = m.dir[s] * kHalfX;
   const float dist = std::max(1.f, len(V2{gx, 0} - from));
   float ty = aim * 2.35f;
-  if (aim == 0) ty = std::clamp(from.y * .25f, -1.2f, 1.2f);
+  if (aim == 0) {  // no direction pressed: a person's shot goes past the goalkeeper by itself
+    const float keeper = m.pl[(1 - s) * kTeam].p.y;
+    ty = m.cpu[s] || m.phase != Phase::Play ? std::clamp(from.y * .25f, -1.2f, 1.2f) : keeper > .1f || (keeper > -.1f && from.y > 0) ? -1.7f : 1.7f;
+  }
   float pressure = 0;
   for (int i = (1 - s) * kTeam + 1; i < (1 - s) * kTeam + kTeam; ++i)
     if (len(m.pl[i].p - p.p) < 1.6f) pressure = 1;
@@ -748,7 +753,35 @@ void kick_pass(Match& m, int player, int to, float error) {
   face_to(m.pl[player], way);
   m.sel[s] = static_cast<int8_t>(to);
   m.charging[s] = false;
-  m.power[s] = 0;
+  m.power[s] = m.asked[s] = 0;
+  ++m.passes[s];
+}
+
+// Over everybody, a little ahead of the receiver. From the wing it becomes a cross.
+void kick_high(Match& m, int player, int to, float error) {
+  const int s = side_of(player);
+  Ball& b = m.ball;
+  const Player& r = m.pl[to];
+  const V2 from = ball2(m);
+  float time = .75f + len(r.p - from) / 24;
+  const float room = m.dir[s] * (kHalfX - 3.5f) - r.p.x;  // run on towards the goal, but not into the goalkeeper
+  V2 target = r.p + r.v * (time * .7f) + V2{std::clamp(room * .3f, -2.f, 2.f), 0};
+  target.x = std::clamp(target.x, -kHalfX + 1.5f, kHalfX - 1.5f);
+  target.y = std::clamp(target.y, -kHalfY + 1, kHalfY - 1);
+  const float d = len(target - from);
+  const V2 off{rnd2(m) * error * d * .07f, rnd2(m) * error * d * .07f};
+  const V2 way = unit(target + off - from);
+  time = .75f + d / 24;
+  release(m, player);
+  const float speed = d / time * .95f;
+  b.vx = way.x * speed;
+  b.vy = way.y * speed;
+  b.vz = .5f * kGravity * time;
+  b.shot = false;
+  face_to(m.pl[player], way);
+  m.sel[s] = static_cast<int8_t>(to);
+  m.charging[s] = false;
+  m.power[s] = m.asked[s] = 0;
   ++m.passes[s];
 }
 
@@ -764,7 +797,7 @@ void kick_clear(Match& m, int player, V2 direction) {
   face_to(m.pl[player], d);
 }
 
-int pick_receiver(const Match& m, int player, V2 direction) {
+int pick_receiver(const Match& m, int player, V2 direction, bool high) {
   const int s = side_of(player);
   int best = -1;
   float cost = 1e9f;
@@ -774,7 +807,8 @@ int pick_receiver(const Match& m, int player, V2 direction) {
     const float d = len(to), angle = std::fabs(angle_of(to.x * direction.y - to.y * direction.x, dot(to, direction)));
     if (angle > 1.15f || d < 1.5f) continue;
     // A little help: of two in the same direction, the one with a free way.
-    const float c = angle * 9 + std::fabs(d - 8) * .35f + 2.5f * std::max(0.f, 1.3f - lane(m, m.pl[player].p, m.pl[i].p, 1 - s));
+    const float c = high ? angle * 9 + std::fabs(d - 14) * .35f :
+                    angle * 9 + std::fabs(d - 8) * .35f + 2.5f * std::max(0.f, 1.3f - lane(m, m.pl[player].p, m.pl[i].p, 1 - s));
     if (c < cost) cost = c, best = i;
   }
   return best;
@@ -802,10 +836,11 @@ int winner(const Match& m) {
 }
 
 void step(Match& m, const Input in[2]) {
-  bool pass_edge[2], shoot_edge[2];
+  bool pass_edge[2], shoot_edge[2], high_edge[2];
   for (int s = 0; s < 2; ++s) {
     pass_edge[s] = in[s].pass && !m.before[s].pass;
     shoot_edge[s] = in[s].shoot && !m.before[s].shoot;
+    high_edge[s] = in[s].high && !m.before[s].high;
     m.before[s] = in[s];
   }
   m.timer += kDt;
@@ -881,7 +916,7 @@ void step(Match& m, const Input in[2]) {
           move(p, len(d) > .3f ? unit(d) * std::min(4.5f, len(d) * 3) : V2{}, kDt);
         }
       }
-      step_restart(m, in, pass_edge, shoot_edge);
+      step_restart(m, in, pass_edge, shoot_edge, high_edge);
       return;
     case Phase::Play:
       break;
@@ -896,7 +931,11 @@ void step(Match& m, const Input in[2]) {
       continue;
     }
     const bool have = b.owner >= 0 && side_of(b.owner) == s;
-    choose(m, s, pass_edge[s] && !have);
+    // A pass is on its way to the player under control: the key means what he does with it, not another player.
+    const bool coming = b.owner < 0 && b.last >= 0 && b.last != m.sel[s] && side_of(b.last) == s && !b.shot && b.loose < 1.6f;
+    m.asked[s] = have || b.owner < 0 ? std::max(0.f, m.asked[s] - kDt) : 0;
+    if (coming && (pass_edge[s] || high_edge[s])) m.asked[s] = .7f, m.asked_high[s] = high_edge[s];
+    choose(m, s, pass_edge[s] && !have && !coming);
   }
 
   // Moves
@@ -938,14 +977,15 @@ void step(Match& m, const Input in[2]) {
       if (len(stick) > 0) want = unit(stick);
       sprint = c.sprint && p.stamina > .02f && len(stick) > 0;
       const bool coming = b.owner < 0 && b.last >= 0 && side_of(b.last) == s && b.loose < 2;
-      if (len(stick) == 0 && coming && b.last != i) {  // walk into a pass by itself
+      // Walk into a pass by itself. With a pass or shot already asked for, the direction is where that should go.
+      if ((len(stick) == 0 || m.asked[s] > 0 || m.buffered[s] > 0) && coming && b.last != i) {
         const V2 d = ball2(m) + V2{b.vx, b.vy} * .25f - p.p;
         if (len(d) < 7) want = unit(d) * .9f;
       }
       if (shoot_edge[s] && b.owner != i) {
         const float d = len(ball2(m) - p.p);
         if (b.owner >= 0 && side_of(b.owner) != s) {
-          if (p.cool <= 0 && !is_keeper(b.owner)) {
+          if (p.cool <= 0 && !is_keeper(b.owner) && b.held > .15f) {  // not when the shot came just too late
             // The slide helps a little with the direction.
             const V2 to = ball2(m) + V2{b.vx, b.vy} * .2f - p.p;
             const V2 f = len(stick) > 0 ? unit(stick) : V2{cosine(p.face), sine(p.face)};
@@ -985,7 +1025,7 @@ void step(Match& m, const Input in[2]) {
     ++m.ball_time[s];
     carry(m);
     if (!m.cpu[s] && (o == m.sel[s])) {
-      human_ball(m, s, in[s], pass_edge[s], shoot_edge[s]);
+      human_ball(m, s, in[s], pass_edge[s], shoot_edge[s], high_edge[s]);
       if (b.owner == o && is_keeper(o) && b.held > 4) ai_with_ball(m, o, m.pl[o].plan, pass_edge[s]);
     } else if (is_keeper(o)) {
       bool ignored = false;

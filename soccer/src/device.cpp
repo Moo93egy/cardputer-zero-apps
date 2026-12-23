@@ -93,13 +93,38 @@ void Display::show(const std::vector<uint16_t>& picture) {
 
 namespace {
 
-bool is_keyboard(int fd) {
+enum class Source { Other, Keyboard, Pad };
+
+Source source_of(int fd) {
   constexpr int kBits = static_cast<int>(sizeof(unsigned long) * 8);
   unsigned long bits[KEY_MAX / kBits + 1] = {};
-  if (ioctl(fd, EVIOCGBIT(EV_KEY, sizeof bits), bits) < 0) return false;
+  if (ioctl(fd, EVIOCGBIT(EV_KEY, sizeof bits), bits) < 0) return Source::Other;
   const auto has = [&bits](int code) { return (bits[code / kBits] >> (code % kBits) & 1) != 0; };
-  return has(KEY_ENTER) || has(KEY_A);
+  if (has(KEY_ENTER) || has(KEY_A)) return Source::Keyboard;
+  unsigned long axes[ABS_MAX / kBits + 1] = {};
+  if (ioctl(fd, EVIOCGBIT(EV_ABS, sizeof axes), axes) < 0) axes[0] = 0;
+  const bool moves = (axes[0] >> ABS_X & 1) || (axes[0] >> ABS_HAT0X & 1) || has(BTN_DPAD_UP);
+  return moves && (has(BTN_GAMEPAD) || has(BTN_JOYSTICK)) ? Source::Pad : Source::Other;
 }
+
+Pad open_pad(int fd) {
+  input_id id{};
+  ioctl(fd, EVIOCGID, &id);
+  Axis axes[Pad::kAxes];
+  for (unsigned i = 0; i < Pad::kAxes; ++i) {
+    input_absinfo a{};
+    if (ioctl(fd, EVIOCGABS(i), &a) == 0) axes[i] = {a.value, a.minimum, a.maximum};
+  }
+  Pad pad;
+  pad.start(id.vendor, axes);
+  return pad;
+}
+
+constexpr struct {
+  uint32_t button;
+  unsigned code;
+} kPadCodes[] = {{Pad::Up, key::kUp}, {Pad::Down, key::kDown}, {Pad::Left, key::kLeft}, {Pad::Right, key::kRight}, {Pad::South, key::kSouth},
+                 {Pad::East, key::kEast}, {Pad::West, key::kWest}, {Pad::Shoulder, key::kShoulder}, {Pad::Start, key::kStart}};
 
 bool is_arrow(unsigned code) {
   for (const unsigned k : {key::kF, key::kZ, key::kX, key::kC, key::kUp, key::kLeft, key::kRight, key::kDown})
@@ -129,13 +154,18 @@ void Keyboard::scan() {
     if (std::any_of(devices_.begin(), devices_.end(), [&](const Device& d) { return d.path == path; })) continue;
     const int fd = ::open(path.c_str(), O_RDONLY | O_NONBLOCK | O_CLOEXEC);
     if (fd < 0) continue;
-    if (env || is_keyboard(fd)) devices_.push_back({fd, path, {}});
-    else close(fd);
+    const Source source = env ? Source::Keyboard : source_of(fd);
+    if (source == Source::Other) {
+      close(fd);
+      continue;
+    }
+    devices_.push_back({fd, path, {}, source == Source::Pad, {}, 0});
+    if (source == Source::Pad) devices_.back().pad = open_pad(fd);
   }
 }
 
 void Keyboard::poll(double now, std::vector<unsigned>& pressed) {
-  if (now - scanned_ > 3) {  // a USB keyboard may have been plugged in
+  if (now - scanned_ > 2) {  // a keyboard or controller may have been connected
     scanned_ = now;
     scan();
   }
@@ -145,19 +175,56 @@ void Keyboard::poll(double now, std::vector<unsigned>& pressed) {
     input_event ev{};
     ssize_t n;
     while ((n = read(d.fd, &ev, sizeof ev)) == static_cast<ssize_t>(sizeof ev)) {
+      if (d.is_pad) {
+        if (ev.type == EV_SYN && ev.code == SYN_DROPPED) d.pad = open_pad(d.fd);
+        d.pad.event(ev.type, ev.code, ev.value);
+        read_pad(d, now, pressed);
+        continue;
+      }
       if (ev.type == EV_SYN && ev.code == SYN_DROPPED) d.held.clear();
       if (ev.type != EV_KEY) continue;
       if (ev.value == 1 || (ev.value == 2 && is_arrow(ev.code))) pressed.push_back(ev.code);
-      if (ev.value == 1) d.held.push_back(ev.code), tapped_.push_back(ev.code);
+      if (ev.value == 1) d.held.push_back(ev.code), tapped_.push_back(ev.code), last_ = d.path;
       if (ev.value == 0) d.held.erase(std::remove(d.held.begin(), d.held.end(), ev.code), d.held.end());
     }
     if (n < 0 && errno == ENODEV) {  // unplugged
       close(d.fd);
       devices_.erase(devices_.begin() + static_cast<long>(i));
     } else {
+      if (d.is_pad) read_pad(d, now, pressed);
       ++i;
     }
   }
+}
+
+// Turns the controller's buttons into key codes. Held directions repeat, like the arrow keys of a keyboard.
+void Keyboard::read_pad(Device& d, double now, std::vector<unsigned>& pressed) {
+  const uint32_t held = d.pad.held();
+  bool direction = false;
+  for (const auto& [button, code] : kPadCodes) {
+    const auto at = std::find(d.held.begin(), d.held.end(), code);
+    if (!(held & button)) {
+      if (at != d.held.end()) d.held.erase(at);
+      continue;
+    }
+    if (at == d.held.end()) {
+      d.held.push_back(code);
+      tapped_.push_back(code);
+      pressed.push_back(code);
+      last_ = d.path;
+      if (is_arrow(code)) d.repeat = now + .4;
+    } else if (is_arrow(code) && now >= d.repeat) {
+      pressed.push_back(code);
+      direction = true;
+    }
+  }
+  if (direction) d.repeat = now + .12;
+}
+
+const Pad* Keyboard::pad() const {
+  for (const Device& d : devices_)
+    if (d.is_pad && d.path == last_) return &d.pad;
+  return nullptr;
 }
 
 bool Keyboard::held(unsigned code) const {

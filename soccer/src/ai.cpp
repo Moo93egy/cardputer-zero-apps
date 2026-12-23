@@ -125,7 +125,7 @@ V2 ai_move(Match& m, int i, bool& sprint) {
     const bool receiver = b.last >= 0 && side_of(b.last) == s && i == m.sel[s] && !b.shot;
     const int first = chaser(m, s, person);
     // With a person near the ball the others leave it to him.
-    const bool his = person >= 0 && len(m.pl[person].p - ball2(m)) < 5;
+    const bool his = person >= 0 && !m.before[s].high && len(m.pl[person].p - ball2(m)) < 5;
     if (receiver || (i == first && !his)) {
       to = meet(m, p);
       sprint = p.stamina > .25f;
@@ -137,7 +137,8 @@ V2 ai_move(Match& m, int i, bool& sprint) {
     const int first = chaser(m, s, person);
     if (i == first) {
       const float gap = len(q.p - p.p), danger = len(q.p - goal);
-      const bool helped = person >= 0 && len(m.pl[person].p - q.p) < 4.5f;
+      // Unless the person calls for help, then both go for the ball.
+      const bool helped = person >= 0 && !m.before[s].high && len(m.pl[person].p - q.p) < 4.5f;
       if (helped || (m.cpu[s] && m.level[s] == Level::Easy && danger > 14)) {
         // Hold him up: stay between him and the goal, attack only near the box.
         const float room = helped && danger > 10 ? 2.4f : m.cpu[s] ? 1.6f : .8f;
