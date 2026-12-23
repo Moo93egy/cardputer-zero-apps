@@ -71,6 +71,8 @@ APPLaunch first, as the launcher does when it starts an app.
   ```
 
   Each key step takes a screenshot. `sleep:N` waits without one.
+- `<app>/vm-test.sh` (optional) runs on the host after the smoke test, while the VM still runs. It gets the results
+  folder and drives the VM with `cz.py ssh`, `key` and `screenshot`. It must exit with 0.
 
 ## Checks
 
