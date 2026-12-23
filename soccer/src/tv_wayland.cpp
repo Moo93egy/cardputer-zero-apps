@@ -115,14 +115,14 @@ class Wayland : public Output {
     }
     if (screen_w_ <= 0 || screen_h_ <= 0) screen_w_ = 1280, screen_h_ = 720;
     level_ = 0;
-    if (dmabuf_ && share_buffers()) {
+    if (dmabuf_ && fitting(&Wayland::share_buffers)) {
       if (round_trip()) return true;
       error = "the desktop refused the picture: " + problem_;  // it hangs up after an error; the caller tries again without
       refused_ = true;
       return false;
     }
     level_ = 1;  // these pictures are copied twice, so start smaller
-    if (shm_ && copy_buffers()) return true;
+    if (shm_ && fitting(&Wayland::copy_buffers)) return true;
     error = "no memory for the picture";
     return false;
   }
@@ -324,6 +324,17 @@ class Wayland : public Output {
     w = std::min(1920, static_cast<int>(std::lround(static_cast<double>(h) * screen_w_ / screen_h_ / 2)) * 2);
   }
 
+  // With too little graphics memory a smaller picture is better than none.
+  bool fitting(bool (Wayland::*make_buffers)()) {
+    const int first = level_;
+    for (;; ++level_) {
+      if ((this->*make_buffers)()) return true;
+      if (!viewport_ || level_ + 1 >= static_cast<int>(std::size(kHeights))) break;
+    }
+    level_ = first;
+    return false;
+  }
+
   bool share_buffers() {
     int w = 0, h = 0;
     picture_size(w, h);
@@ -395,7 +406,7 @@ class Wayland : public Output {
     resized_ = false;
     const bool shared = frames_.shared;
     drop_buffers();
-    if ((shared && share_buffers()) || (shm_ && copy_buffers())) return true;
+    if ((shared && fitting(&Wayland::share_buffers)) || (shm_ && fitting(&Wayland::copy_buffers))) return true;
     alive_ = false;
     return false;
   }

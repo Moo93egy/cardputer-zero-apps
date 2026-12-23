@@ -104,7 +104,7 @@ from the system besides `sqrt` (`src/angles.h`), and both sides compare a finger
 ## Install
 
 ```sh
-curl -fLo /tmp/zerokick.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/main/dist/zerokick_0.7.0_arm64.deb && sudo apt install -y /tmp/zerokick.deb
+curl -fLo /tmp/zerokick.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/main/dist/zerokick_0.7.1_arm64.deb && sudo apt install -y /tmp/zerokick.deb
 ```
 
 ## How it is built

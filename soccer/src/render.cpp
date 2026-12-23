@@ -143,11 +143,17 @@ struct Image {
   }
 };
 
+// Two bytes for each point: graphics memory is short when a monitor is connected.
 GLuint upload(const Image& im) {
+  std::vector<uint16_t> small(im.px.size() / 4);
+  for (size_t i = 0; i < small.size(); ++i) {
+    const uint8_t* p = &im.px[i * 4];
+    small[i] = static_cast<uint16_t>((p[0] * 31 + 127) / 255 << 11 | (p[1] * 63 + 127) / 255 << 5 | (p[2] * 31 + 127) / 255);
+  }
   GLuint t = 0;
   glGenTextures(1, &t);
   glBindTexture(GL_TEXTURE_2D, t);
-  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, im.w, im.h, 0, GL_RGBA, GL_UNSIGNED_BYTE, im.px.data());
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, im.w, im.h, 0, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, small.data());
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
   glGenerateMipmap(GL_TEXTURE_2D);
