@@ -34,8 +34,10 @@ scripts/build-deb.sh                          # dist/zerolink_<version>_arm64.de
 cd android && ./gradlew :app:assembleRelease  # needs the Android SDK
 ```
 
-`android/app/sideload.keystore` is public on purpose, so that every build installs over the last one.
-A Play Store release needs a private key: set `ZEROLINK_KEYSTORE` and `ZEROLINK_KEYSTORE_PASSWORD` (alias `zerolink`).
+`android/app/sideload.keystore` is public and only for test builds. The APK people install, `dist/ZeroLink.apk`,
+is signed with a private key: `scripts/make-signing-key.sh` made it once and put it in the repository's secrets, and
+`.github/workflows/zerolink-apk.yml` builds with it. A test build does not install over it. To sign locally, set
+`ZEROLINK_KEYSTORE` and `ZEROLINK_KEYSTORE_PASSWORD` (alias `zerolink`).
 
 ## Test
 
