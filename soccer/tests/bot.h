@@ -7,14 +7,17 @@
 
 struct Bot {
   zk::Input held;
-  int wait = 0, shooting = 0;
+  int wait = 0, shooting = 0, passing = 0;
   zk::Input play(const zk::Match& m, int s) {
     using namespace zk;
     if (shooting > 0) {
       if (--shooting == 0) held.shoot = false;
       return held;
     }
-    held.pass = false;
+    if (passing > 0) {
+      if (--passing == 0) held.pass = false;
+      return held;
+    }
     if (--wait > 0) return held;
     wait = 12;
     const Player& p = m.pl[m.sel[s]];
@@ -55,7 +58,11 @@ struct Bot {
           float open = std::min(2.5f, lane(m, p.p, q, 1 - s)) + (q.x - p.p.x) * m.dir[s] * .08f;
           if (open > most) most = open, best = i;
         }
-        if (best >= 0) stick(m.pl[best].p - p.p), held.pass = true;
+        if (best >= 0) {
+          const V2 way = m.pl[best].p - p.p;
+          stick(way), held.pass = true;
+          passing = 5 + static_cast<int>(std::clamp((len(way) - 7) / 15, 0.f, 1.f) * 24);  // longer for the ones far away
+        }
       }
     } else {
       V2 to = ball2(m) + V2{m.ball.vx, m.ball.vy} * .3f;

@@ -34,6 +34,7 @@ inline V2 unit(V2 a, V2 fallback = {1, 0}) {
   return l > 1e-4f ? a * (1 / l) : fallback;
 }
 
+constexpr float kTap = .1f, kWind = .5f;  // pass keys: this short is the shortest pass, this long the longest
 constexpr int kStick = 7;  // the stick pushed all the way
 
 struct Input {
@@ -46,6 +47,11 @@ struct Input {
   int8_t ax = 0, ay = 0;  // -1, 0, 1: pass to, or change to, the player over there
 };
 
+// 0 for a tap, 1 for the longest press
+inline float strength(float hold) {
+  const float k = (hold - kTap) / (kWind - kTap);
+  return k < 0 ? 0 : k > 1 ? 1 : k;
+}
 inline V2 stick_of(const Input& in) {  // up to length 1
   const V2 v{static_cast<float>(in.mx) / kStick, static_cast<float>(in.my) / kStick};
   const float l = len(v);
@@ -57,7 +63,8 @@ inline float aim_of(const Input& in) {
   return in.my == 0 ? 0 : static_cast<float>(in.my) / static_cast<float>(most > side ? most : side);
 }
 
-enum class Act : uint8_t { Run, Kick, Slide, Fall, Dive, Hold, Throw, Cheer, Sad };
+// Touch: bringing the ball under control; Toss: the end of a throw-in
+enum class Act : uint8_t { Run, Kick, Volley, Header, Toss, Touch, Slide, Fall, Dive, Hold, Throw, Cheer, Sad };
 enum class Phase : uint8_t { Restart, Play, Goal, HalfTime, Shootout, FullTime };
 enum class Kind : uint8_t { Kickoff, Throw, Corner, GoalKick, FreeKick, Penalty };
 enum class Pass : uint8_t { Short, High, Through };
@@ -83,6 +90,22 @@ struct Player {
   float side = 0;       // Dive: -1 or 1, towards which y
   float think = 0;      // the computer decides again at 0
   V2 plan;              // where the computer wants to run with the ball
+  // Only for the picture: the action before this one, where it stopped, how fast he turns, how far he swings back.
+  Act from = Act::Run;
+  float from_t = 0, turn = 0, wind = 0;
+};
+
+inline void set_act(Player& p, Act act) {
+  if (p.act != act) p.from = p.act, p.from_t = p.t;
+  p.act = act;
+  p.t = 0;
+}
+
+// A run to be played into: behind the defence, or on after a pass (one-two).
+struct Offer {
+  int8_t who = -1;
+  float t = 0, rest = 0;  // still running; until the next one
+  V2 to;
 };
 
 struct Ball {
@@ -113,11 +136,14 @@ struct Match {
   bool charging[2] = {false, false};
   float buffered[2] = {0, 0};  // a shot asked for before the ball arrives
   float asked[2] = {0, 0};     // the same for a pass
+  bool winding[2] = {false, false};  // a pass key is down and the ball is there: it goes when the key comes up
+  float hold[2] = {0, 0};            // how long that key was held: how far the pass goes
   Pass asked_kind[2] = {Pass::Short, Pass::Short};
   V2 asked_way[2];             // where to; nothing: where the stick points when the ball comes
   float run[2] = {0, 0};       // the receiver of a through ball runs on with it instead of coming back for it
   float pressing[2] = {0, 0};  // how long the pass key is held without the ball: closes the opponent down
   float settle[2] = {0, 0};    // changed to this player by itself: he first goes on as he was
+  Offer offer[2];
   Input before[2];
   // Restart
   int8_t side = 0, taker = -1, scorer = -1;
@@ -153,9 +179,9 @@ void kick_shot(Match& m, int player, float power, float aim, float error);
 void kick_chip(Match& m, int player, float aim, float error);  // over the goalkeeper
 void kick_pass(Match& m, int player, int to, float error);
 void kick_high(Match& m, int player, int to, float error);
-void kick_through(Match& m, int player, int to, float error);
+void kick_through(Match& m, int player, int to, float error, float lead = 6);
 void kick_clear(Match& m, int player, V2 direction);
-int pick_receiver(const Match& m, int player, V2 direction, bool high = false);
+int pick_receiver(const Match& m, int player, V2 direction, Pass kind, float hold);
 float lane(const Match& m, V2 a, V2 b, int against);  // distance of the closest opponent to a line
 V2 home(const Match& m, int player);                  // where a player without a job stands
 V2 ai_move(Match& m, int player, bool& sprint);

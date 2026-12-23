@@ -123,6 +123,12 @@ V2 ai_move(Match& m, int i, bool& sprint) {
   const int person = m.cpu[s] ? -1 : m.sel[s];
   V2 to = home(m, i);
 
+  const Offer& offer = m.offer[s];
+  if (offer.who == i && offer.t > 0 && !(b.owner < 0 && i == m.sel[s])) {
+    const V2 off = offer.to - p.p;
+    sprint = p.stamina > .15f && len(off) > 2;
+    return unit(off) * std::min(1.f, len(off));
+  }
   if (b.owner < 0) {
     const bool receiver = b.last >= 0 && side_of(b.last) == s && i == m.sel[s] && !b.shot;
     const int first = chaser(m, s, person);
@@ -159,8 +165,7 @@ V2 ai_move(Match& m, int i, bool& sprint) {
       if (m.cpu[s] && gap < 1.9f && gap > .9f && p.cool <= 0 && len(q.v) > 5 && danger < 16 &&
           rnd(m) < (m.level[s] == Level::Hard ? .5f : .3f) * kDt && dot(unit(q.v), unit(q.p - p.p)) < .75f) {
         p.face = angle_of(b.y + q.v.y * .2f - p.p.y, b.x + q.v.x * .2f - p.p.x);
-        p.act = Act::Slide;
-        p.t = 0;
+        set_act(p, Act::Slide);
         p.side = 0;
         return {};
       }
@@ -189,6 +194,14 @@ V2 ai_move(Match& m, int i, bool& sprint) {
     if (mark >= 0) {
       const V2 guard = m.pl[mark].p + unit(goal - m.pl[mark].p) * 1.6f;
       to = to * .5f + guard * .5f;
+    }
+    // The two defenders keep one line, just behind the forwards, so that nobody waits alone at the goal.
+    if (i % kTeam <= 2 && (!m.cpu[s] || m.level[s] != Level::Easy)) {
+      float line = std::clamp(b.x * d - 6, -17.5f, -6.f);
+      for (int j = (1 - s) * kTeam + 1; j < (1 - s) * kTeam + kTeam; ++j)
+        if (j != b.owner) line = std::min(line, m.pl[j].p.x * d - .8f);
+      to.x = d * std::max(-18.f, line);
+      sprint = (p.p.x - to.x) * d > 2.5f && p.stamina > .3f;
     }
   } else if (side_of(b.owner) == s) {
     // Make space: away from opponents and out of the shadow behind them.
@@ -319,8 +332,7 @@ V2 ai_keeper(Match& m, int i) {
       if (b.shot && b.z + b.vz * t - 7.5f * t * t > 2.5f && std::fabs(gx - p.p.x) > .35f)  // over him: back to the line
         return unit(V2{gx + d * .2f - p.p.x, goal_y - p.p.y}) * (1.8f + 1.8f * mi.keeper);
       if (t < .4f && std::fabs(dy) > .62f && std::fabs(dy) < 3.4f && b.shot) {
-        p.act = Act::Dive;
-        p.t = 0;
+        set_act(p, Act::Dive);
         p.side = dy > 0 ? 1.f : -1.f;
         const float most = 4.6f + 2.6f * mi.keeper;
         const float need = (std::fabs(dy) - .9f) / std::max(.12f, t);
