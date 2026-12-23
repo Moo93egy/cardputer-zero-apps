@@ -22,6 +22,7 @@ python3 "$HERE/lint.py" "$APP" "$DEB" | tee "$OUT/lint.txt"
 lint_rc=${PIPESTATUS[0]}
 
 echo "==> smoke $NAME"
+after=""; [ -x "$APP/vm-test.sh" ] && after=$APP/vm-test.sh
 args=()
 if [ -f "$APP/smoke.json" ]; then
   mapfile -t args < <(python3 - "$APP/smoke.json" <<'PY'
@@ -36,7 +37,7 @@ if c.get("keys"):
 PY
 )
 fi
-python3 "$HERE/cz.py" smoke "$DEB" --out "$OUT" ${CZ_SMOKE_ARGS:-} "${args[@]}"
+python3 "$HERE/cz.py" smoke "$DEB" --out "$OUT" ${after:+--after "$after"} ${CZ_SMOKE_ARGS:-} "${args[@]}"
 smoke_rc=$?
 echo "lint: $([ $lint_rc = 0 ] && echo pass || echo FAIL)  smoke: $([ $smoke_rc = 0 ] && echo pass || echo FAIL)  -> $OUT"
 [ $lint_rc = 0 ] && [ $smoke_rc = 0 ]

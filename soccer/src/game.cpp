@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <sstream>
 
 #include "audio.h"
@@ -68,6 +69,18 @@ void Game::go(Screen s) {
   screen_ = s;
   item_ = 0;
   since_ = 0;
+}
+
+std::string Game::hint(const char* keys, const char* buttons) const {
+  static constexpr char kLetters[] = "ABX";
+  if (pad_ < 0) return keys;
+  std::string out;
+  for (const char* p = buttons; *p; ++p) {
+    const char* const found = p[1] == ':' && (p == buttons || p[-1] == ' ') ? std::strchr(kLetters, *p) : nullptr;
+    if (found) out += kButtons[pad_][found - kLetters];
+    else out += *p;
+  }
+  return out;
 }
 
 // Shirts for the chosen teams. The second team changes if both look alike.
@@ -314,7 +327,7 @@ void Game::key(unsigned code) {
       break;
     case Screen::Help:
       if (dx) page_ = !page_;
-      if (ok || esc) go(back_);
+      if (ok || esc) go(back_), item_ = back_ == Screen::Title ? 2 : 1;
       break;
     case Screen::Setup:
       item_ = turn(item_, dy, 3);
@@ -615,7 +628,7 @@ void Game::draw_choice(Renderer& r, int side, int chosen, int taken, const std::
     for (int k = 0; k < 5; ++k) r.rect(238 + 14 * static_cast<float>(k), y + 2, 12, 6, k < values[i] ? kGreen : rgb(0x334155));
   }
   for (int i = 0; i < kTeam; ++i)
-    r.text(0, i % 2 ? 241 : 175, 112 + 13 * static_cast<float>(i / 2), t.players[i], kWhite);
+    r.text(0, i % 2 ? 246 : 175, 112 + 13 * static_cast<float>(i / 2), t.players[i], kWhite);
   r.rect(0, 153, kScreenW, 17, kPanel);
   r.text(0, 8, 165, keys, kSoft);
   r.text(0, 312, 165, more, kSoft, Align::Right);
@@ -790,8 +803,9 @@ void Game::draw_match(Renderer& r) {
     const auto& b = kButtons[std::max(pad_, 0)];
     const std::string keys = pad_ < 0 ? "J pass  K shoot  I high ball  L sprint" : std::string(b[0]) + " pass  " + b[1] + " shoot  " + b[2] + " high  " + b[3] + " sprint";
     const float w = Renderer::width(0, keys) + 14;
-    r.rect(140 - w / 2, 131, w, 17, kPanel);
-    r.text(0, 140, 143, keys, kWhite, Align::Center);
+    const float y = 140 + w / 2 > 246 ? 113 : 131;  // beside the map, or above it
+    r.rect(140 - w / 2, y, w, 17, kPanel);
+    r.text(0, 140, y + 12, keys, kWhite, Align::Center);
   }
   if (banner_.t < banner_.length && screen_ == Screen::Match) {
     const float in = std::clamp(banner_.t / .18f, 0.f, 1.f), out = std::clamp((banner_.length - banner_.t) / .25f, 0.f, 1.f);

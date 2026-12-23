@@ -426,6 +426,8 @@ def cmd_smoke(a):
             report["checks"]["running_after_keys"] = ssh(
                 "kill -0 $(cat /tmp/cz-app.pid) 2>/dev/null", check=False).returncode == 0
         scp_from("/tmp/cz-app.log", out / "app.log")
+        if a.after:
+            report["checks"]["vm_test"] = subprocess.run([a.after, str(out)]).returncode == 0
     finally:
         if fresh and not a.keep_vm:
             cmd_stop(None)
@@ -495,6 +497,7 @@ def main():
     sm.add_argument("--key-wait", type=float, default=2.0)
     sm.add_argument("--user", default="root")
     sm.add_argument("--keep-vm", action="store_true")
+    sm.add_argument("--after", help="program to run while the VM is up; gets the results folder, must exit with 0")
     sm.add_argument("--force-depends", action="store_true",
                     help="install even if Depends can't be met (stand-in images only)")
     sm.set_defaults(fn=cmd_smoke, boot=None)

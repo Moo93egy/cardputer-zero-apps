@@ -10,6 +10,7 @@
 #include "bot.h"
 #include "device.h"
 #include "game.h"
+#include "pad.h"
 #include "render.h"
 
 using namespace zk;
@@ -87,6 +88,20 @@ int main(int argc, char** argv) {
   };
 
   run(300), save("title");
+  const auto keys = [&](int key, int times) {
+    while (times-- > 0) game.key(key), run(4);
+  };
+  game.set_tv("960x540, 55 pictures/s, desktop, copied");
+  for (const int style : {-1, 1}) {
+    Pad pad;
+    const Axis axes[Pad::kAxes]{};
+    pad.start(0x054c, axes);
+    game.set_pad(style > 0 ? &pad : nullptr);
+    keys(key::kDown, 3), keys(key::kEnter, 1), run(20), save("settings");
+    keys(key::kEsc, 1), keys(key::kUp, 1), keys(key::kEnter, 1), run(20), save("help");
+    keys(key::kRight, 1), run(10), save("help2");
+    keys(key::kEsc, 1), keys(key::kUp, 2);
+  }
   game.key(key::kEnter), run(20), save("team");
   game.key(key::kEnter), run(20), save("opponent");
   game.key(key::kEnter), run(20), save("options");

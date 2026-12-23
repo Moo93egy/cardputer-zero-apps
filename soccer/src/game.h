@@ -87,7 +87,8 @@ class Game {
   void draw_result(Renderer& r);
   void draw_help(Renderer& r);
   void draw_setup(Renderer& r);
-  std::string hint(const char* keys, const char* buttons) const { return pad_ < 0 ? keys : buttons; }
+  // For the keyboard, or for a controller, where "A: ", "B: " and "X: " turn into the names of its buttons.
+  std::string hint(const char* keys, const char* buttons) const;
   void draw_menu(Renderer& r, const std::vector<std::string>& items, float x, float y, float w);
   void draw_radar(Renderer& r);
   void draw_marker(Renderer& r);
