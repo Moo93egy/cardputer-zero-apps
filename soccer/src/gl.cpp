@@ -7,6 +7,7 @@
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
+#include <type_traits>
 
 namespace zk {
 
@@ -19,6 +20,27 @@ namespace {
 
 EGLDisplay g_display = EGL_NO_DISPLAY;
 EGLContext g_context = EGL_NO_CONTEXT;
+
+struct {
+  void* device = nullptr;
+  void* (*create)(void*, uint32_t, uint32_t, uint32_t, uint32_t) = nullptr;
+  void (*destroy)(void*) = nullptr;
+  int (*fd)(void*) = nullptr;
+  uint32_t (*stride)(void*) = nullptr;
+  uint64_t (*modifier)(void*) = nullptr;
+  PFNEGLCREATEIMAGEKHRPROC image = nullptr;
+  PFNEGLDESTROYIMAGEKHRPROC drop_image = nullptr;
+  void (*to_texture)(GLenum, void*) = nullptr;
+} g_share;
+
+void find_sharing(void* gbm, void* device) {
+  const auto sym = [gbm](auto& f, const char* name) { return (f = reinterpret_cast<std::decay_t<decltype(f)>>(dlsym(gbm, name))) != nullptr; };
+  const auto ext = [](auto& f, const char* name) { return (f = reinterpret_cast<std::decay_t<decltype(f)>>(eglGetProcAddress(name))) != nullptr; };
+  if (sym(g_share.create, "gbm_bo_create") && sym(g_share.destroy, "gbm_bo_destroy") && sym(g_share.fd, "gbm_bo_get_fd") &&
+      sym(g_share.stride, "gbm_bo_get_stride") && sym(g_share.modifier, "gbm_bo_get_modifier") && ext(g_share.image, "eglCreateImageKHR") &&
+      ext(g_share.drop_image, "eglDestroyImageKHR") && ext(g_share.to_texture, "glEGLImageTargetTexture2DOES"))
+    g_share.device = device;
+}
 
 EGLDisplay try_display(EGLenum platform, void* native) {
   auto get = reinterpret_cast<PFNEGLGETPLATFORMDISPLAYEXTPROC>(eglGetProcAddress("eglGetPlatformDisplayEXT"));
@@ -76,7 +98,9 @@ bool start_gl(std::string& error) {
         if (errno != ENOENT) std::fprintf(stderr, "zerokick: %s: %s\n", node.c_str(), std::strerror(errno));
         continue;
       }
-      if (void* device = create(fd)) g_display = try_display(EGL_PLATFORM_GBM_KHR, device);
+      void* device = create(fd);
+      if (device) g_display = try_display(EGL_PLATFORM_GBM_KHR, device);
+      if (g_display != EGL_NO_DISPLAY) find_sharing(gbm, device);
     }
   }
   if (g_display == EGL_NO_DISPLAY) g_display = try_display(EGL_PLATFORM_SURFACELESS_MESA, nullptr);
@@ -109,6 +133,48 @@ void stop_gl() {
 bool software_gl() {
   const char* name = reinterpret_cast<const char*>(glGetString(GL_RENDERER));
   return name && (std::strstr(name, "llvmpipe") || std::strstr(name, "softpipe"));
+}
+
+bool make_shared(SharedPicture& p, int w, int h, bool plain) {
+  p = {};
+  if (!g_share.device || software_gl()) return false;
+  constexpr uint32_t kXrgb = 0x34325258, kScanout = 1, kRendering = 4, kLinear = 16;
+  const auto size_w = static_cast<uint32_t>(w), size_h = static_cast<uint32_t>(h);
+  p.w = w, p.h = h;
+  p.memory = g_share.create(g_share.device, size_w, size_h, kXrgb, kScanout | kRendering | (plain ? kLinear : 0u));
+  if (!p.memory) return false;
+  p.fd = g_share.fd(p.memory);
+  p.stride = g_share.stride(p.memory);
+  p.modifier = g_share.modifier(p.memory);
+  const EGLint want[] = {EGL_WIDTH, w, EGL_HEIGHT, h, EGL_LINUX_DRM_FOURCC_EXT, static_cast<EGLint>(kXrgb), EGL_DMA_BUF_PLANE0_FD_EXT, p.fd,
+                         EGL_DMA_BUF_PLANE0_OFFSET_EXT, 0, EGL_DMA_BUF_PLANE0_PITCH_EXT, static_cast<EGLint>(p.stride),
+                         EGL_DMA_BUF_PLANE0_MODIFIER_LO_EXT, static_cast<EGLint>(p.modifier & 0xffffffffu),
+                         EGL_DMA_BUF_PLANE0_MODIFIER_HI_EXT, static_cast<EGLint>(p.modifier >> 32), EGL_NONE};
+  EGLint attribs[sizeof want / sizeof *want];
+  std::memcpy(attribs, want, sizeof want);
+  if (p.modifier == 0x00ffffffffffffffull) attribs[12] = EGL_NONE;  // unknown: the driver knows by itself
+  if (p.fd >= 0) p.image = g_share.image(g_display, EGL_NO_CONTEXT, EGL_LINUX_DMA_BUF_EXT, nullptr, attribs);
+  if (!p.image) {
+    drop_shared(p);
+    return false;
+  }
+  while (glGetError()) {}
+  glGenTextures(1, &p.texture);
+  glBindTexture(GL_TEXTURE_2D, p.texture);
+  g_share.to_texture(GL_TEXTURE_2D, p.image);
+  if (glGetError()) {
+    drop_shared(p);
+    return false;
+  }
+  return true;
+}
+
+void drop_shared(SharedPicture& p) {
+  if (p.texture) glDeleteTextures(1, &p.texture);
+  if (p.image) g_share.drop_image(g_display, p.image);
+  if (p.fd >= 0) close(p.fd);
+  if (p.memory) g_share.destroy(p.memory);
+  p = {};
 }
 
 GLuint make_program(const char* vertex, const char* fragment) {

@@ -35,7 +35,7 @@ inline V2 unit(V2 a, V2 fallback = {1, 0}) {
 
 struct Input {
   int8_t mx = 0, my = 0;  // -1, 0, 1; my = 1 is away from the camera
-  bool pass = false, shoot = false, sprint = false;
+  bool pass = false, shoot = false, high = false, sprint = false;  // high: a long ball over the opponents
 };
 
 enum class Act : uint8_t { Run, Kick, Slide, Fall, Dive, Hold, Throw, Cheer, Sad };
@@ -87,9 +87,12 @@ struct Match {
   bool cpu[2] = {false, true};
   Level level[2] = {Level::Normal, Level::Normal};  // how good the computer plays for this side
   Stats stats[2];
+  float goal_time = 4.2f;  // how long the celebration takes; longer over Wi-Fi, where the match runs on behind the replay
   float power[2] = {0, 0};
   bool charging[2] = {false, false};
   float buffered[2] = {0, 0};  // a shot asked for before the ball arrives
+  float asked[2] = {0, 0};     // the same for a pass
+  bool asked_high[2] = {false, false};
   Input before[2];
   // Restart
   int8_t side = 0, taker = -1, scorer = -1;
@@ -120,8 +123,9 @@ float rnd(Match& m);                   // 0..1
 float rnd2(Match& m);                  // -1..1, more often near 0
 void kick_shot(Match& m, int player, float power, float aim, float error);
 void kick_pass(Match& m, int player, int to, float error);
+void kick_high(Match& m, int player, int to, float error);
 void kick_clear(Match& m, int player, V2 direction);
-int pick_receiver(const Match& m, int player, V2 direction);
+int pick_receiver(const Match& m, int player, V2 direction, bool high = false);
 float lane(const Match& m, V2 a, V2 b, int against);  // distance of the closest opponent to a line
 V2 home(const Match& m, int player);                  // where a player without a job stands
 V2 ai_move(Match& m, int player, bool& sprint);

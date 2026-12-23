@@ -1,4 +1,5 @@
 // Plays a match with the stand-in for a person and saves pictures of the screens and the match (PPM, 320x170).
+// ZEROKICK_SIZE=1280x720 saves them as a monitor would show them.
 // Usage: zerokick_pictures <folder> [weather 0-2] [seed] [first team] [second team]
 #include <algorithm>
 #include <cstdio>
@@ -9,6 +10,7 @@
 #include "bot.h"
 #include "device.h"
 #include "game.h"
+#include "pad.h"
 #include "render.h"
 
 using namespace zk;
@@ -38,10 +40,40 @@ int main(int argc, char** argv) {
       game.update(kDt, held);
     }
   };
+  int w = 0, h = 0;
+  GLuint big = 0;
+  if (const char* size = std::getenv("ZEROKICK_SIZE"); size && std::sscanf(size, "%dx%d", &w, &h) == 2) {
+    GLuint parts[2];
+    glGenFramebuffers(1, &big);
+    glBindFramebuffer(GL_FRAMEBUFFER, big);
+    glGenTextures(1, &parts[0]);
+    glBindTexture(GL_TEXTURE_2D, parts[0]);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, parts[0], 0);
+    glGenRenderbuffers(1, &parts[1]);
+    glBindRenderbuffer(GL_RENDERBUFFER, parts[1]);
+    glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT16, w, h);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, parts[1]);
+    renderer.output(big, w, h);
+  }
+  const auto save_big = [&](const char* path) {
+    renderer.compose();
+    std::vector<uint8_t> px(static_cast<size_t>(w) * static_cast<size_t>(h) * 4);
+    glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
+    FILE* f = std::fopen(path, "wb");
+    if (!f) std::exit(1);
+    std::fprintf(f, "P6\n%d %d\n255\n", w, h);
+    for (size_t i = 0; i < px.size(); i += 4) std::fwrite(&px[i], 1, 3, f);
+    std::fclose(f);
+  };
   const auto save = [&](const std::string& name) {
     game.draw(renderer);
-    const std::vector<uint16_t>& px = renderer.finish();
     char path[512];
+    if (big) {
+      std::snprintf(path, sizeof path, "%s/%02d-%s.ppm", argv[1], count++, name.c_str());
+      return save_big(path);
+    }
+    const std::vector<uint16_t>& px = renderer.finish();
     std::snprintf(path, sizeof path, "%s/%02d-%s.ppm", argv[1], count++, name.c_str());
     FILE* f = std::fopen(path, "wb");
     if (!f) std::exit(1);
@@ -56,6 +88,20 @@ int main(int argc, char** argv) {
   };
 
   run(300), save("title");
+  const auto keys = [&](int key, int times) {
+    while (times-- > 0) game.key(key), run(4);
+  };
+  game.set_tv("960x540, 55 pictures/s, desktop, copied");
+  for (const int style : {-1, 1}) {
+    Pad pad;
+    const Axis axes[Pad::kAxes]{};
+    std::getenv("ZEROKICK_RETRO") ? pad.start(0x081f, 0xe401, axes) : pad.start(0x054c, 0x0268, axes);
+    game.set_pad(style > 0 ? &pad : nullptr);
+    keys(key::kDown, 3), keys(key::kEnter, 1), run(20), save("settings");
+    keys(key::kEsc, 1), keys(key::kUp, 1), keys(key::kEnter, 1), run(20), save("help");
+    keys(key::kRight, 1), run(10), save("help2");
+    keys(key::kEsc, 1), keys(key::kUp, 2);
+  }
   game.key(key::kEnter), run(20), save("team");
   game.key(key::kEnter), run(20), save("opponent");
   game.key(key::kEnter), run(20), save("options");

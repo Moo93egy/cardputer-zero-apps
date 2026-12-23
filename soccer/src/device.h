@@ -1,10 +1,12 @@
-// The Cardputer Zero's LCD (framebuffer) and keyboards (evdev).
+// The Cardputer Zero's LCD (framebuffer), keyboards and game controllers (evdev).
 #pragma once
 
 #include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
+
+#include "pad.h"
 
 namespace zk {
 
@@ -28,7 +30,9 @@ namespace key {
 constexpr unsigned kEsc = 1, kBackspace = 14, kEnter = 28, kSpace = 57;
 constexpr unsigned kF = 33, kZ = 44, kX = 45, kC = 46;  // the Zero's arrow keys without fn
 constexpr unsigned kUp = 103, kLeft = 105, kRight = 106, kDown = 108;
-constexpr unsigned kJ = 36, kK = 37, kL = 38;
+constexpr unsigned kI = 23, kJ = 36, kK = 37, kL = 38;
+// Buttons of a game controller, by their place; its directions arrive as the arrow keys. Outside the range of real keys.
+constexpr unsigned kSouth = 0x301, kEast = 0x302, kWest = 0x303, kShoulder = 0x304, kStart = 0x305;
 }  // namespace key
 
 class Keyboard {
@@ -39,18 +43,25 @@ class Keyboard {
   void poll(double now, std::vector<unsigned>& pressed);
   // True while the key is held, and for at least one poll after a short tap.
   bool held(unsigned code) const;
+  // The controller in use, or null if the last key came from a keyboard.
+  const Pad* pad() const;
 
  private:
   struct Device {
     int fd;
     std::string path;
     std::vector<unsigned> held;
+    bool is_pad = false;
+    Pad pad;
+    double repeat = 0;  // when a held direction counts again
   };
   void scan();
+  void read_pad(Device& d, double now, std::vector<unsigned>& pressed);
 
   std::vector<Device> devices_;
   std::vector<unsigned> tapped_;
   double scanned_ = 0;
+  std::string last_;  // the device that was used last
 };
 
 }  // namespace zk

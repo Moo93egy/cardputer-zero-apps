@@ -8,21 +8,70 @@ Package `zerokick`, share code `KICK`.
 - 30 countries, five from each continent, and 5 big clubs. All clubs and players are invented.
 - Two halves of two minutes against the computer (easy, normal, hard), with throw-ins, corners, free kicks,
   penalties, extra time ("the next goal wins") and a penalty shootout.
+- Zero against Zero over Wi-Fi, see below.
 - A replay of every goal, day, night or rain, and sound that is computed, not recorded.
-- Planned: one against one over Wi-Fi, a cup, HDMI, gamepads.
+- Game controllers by USB or Bluetooth, and picture and sound on an HDMI monitor, see below.
+- Planned: a cup, two against two.
 
-| Key | With the ball | Without |
-|---|---|---|
-| F Z X C or the arrows | run | run |
-| J | pass | change player |
-| K | shoot, hold for power | slide |
-| L | sprint | sprint |
-| Esc | pause | pause |
+| Key | Controller | With the ball | Without |
+|---|---|---|---|
+| F Z X C or the arrows | stick, direction buttons | run | run |
+| J | A, Cross | pass | change player |
+| K | B, Circle | shoot, hold for power | slide |
+| I | X or Y, Square or Triangle | long high ball, cross | call a team-mate to help |
+| L | any shoulder button | sprint: hold, or tap to keep running | the same |
+| Esc | Start | pause | pause |
+
+A pass or shot asked for shortly before the ball arrives is played first time. On controllers with Nintendo's
+layout the places count, not the letters: the lower button passes.
+
+## Controllers
+
+Plug a controller into the USB port, or pair it by Bluetooth once: put it into pairing mode and run
+
+```sh
+bluetoothctl --timeout 20 scan on           # shows its address
+bluetoothctl pair AA:BB:CC:DD:EE:FF && bluetoothctl trust AA:BB:CC:DD:EE:FF && bluetoothctl connect AA:BB:CC:DD:EE:FF
+```
+
+A PlayStation 3 controller works by cable; press its PS button. By Bluetooth it depends on the system.
+On USB copies of the NES and SNES controllers, Select plays the high ball and a direction tapped twice sprints,
+because the NES one has only two buttons.
+
+The switch between the USB-A and the left USB-C port must be on "host".
+A controller can come and go while the game runs. The game reads the kernel's input devices itself, so anything Linux
+knows as a gamepad or joystick works. In the menus, the lower button is OK and the right one goes back.
+
+## HDMI
+
+Plug in a monitor before or during the game: picture and sound move there, and the built-in screen shows the
+score. When the cable goes, both come back. **Settings** can turn off either one, and shows the size, the
+pictures per second and the way the picture takes:
+
+- *desktop*: the Zero starts its desktop when a monitor is connected, and the game is a full-screen window there.
+  *shared* means that the desktop uses the picture where the 3D chip left it, *copied* that the processor
+  copies it.
+- *direct*: no desktop holds the monitor, so the game drives it itself.
+
+It draws at up to 1280x720. The window on the desktop takes a smaller size by itself when that is too slow.
+
+## Two players
+
+1. Both Zeros must be in the same network; the hotspot of a phone works too. Guest networks that keep their
+   clients apart do not work. Both need the same version of ZeroKick.
+2. On both, choose **Wi-Fi match**. One opens a match, the other joins it.
+3. Both choose a team and press Enter. The host changes the stadium with L.
+
+Both devices run the whole match and send each other only the pressed keys, 60 times per second over UDP port
+41010. Keys that have not arrived yet are guessed; after a wrong guess the match goes back a few steps and
+forward again (rollback). So one's own keys act at once, and a lost datagram does not matter because the next
+one repeats what is missing. This needs the same result on both sides to the last bit: the rules use no maths
+from the system besides `sqrt` (`src/angles.h`), and both sides compare a fingerprint twice per second.
 
 ## Install
 
 ```sh
-curl -fLo /tmp/zerokick.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/main/dist/zerokick_0.1.0_arm64.deb && sudo apt install -y /tmp/zerokick.deb
+curl -fLo /tmp/zerokick.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/main/dist/zerokick_0.3.1_arm64.deb && sudo apt install -y /tmp/zerokick.deb
 ```
 
 ## How it is built
@@ -31,16 +80,19 @@ curl -fLo /tmp/zerokick.deb https://raw.githubusercontent.com/Moo93egy/cardputer
 |---|---|
 | `src/sim.*`, `src/ai.cpp` | Rules, ball and computer players in fixed steps of 1/60 s. The whole match is one plain struct, so replays just keep copies, and the same inputs always give the same match |
 | `src/teams.*` | The 35 teams and their players |
-| `src/gl.*`, `src/render.*` | OpenGL ES 2.0 on the render node without a window; draws at 640x340, averages down to 320x170 and copies to `/dev/fb_lcd` |
+| `src/gl.*`, `src/render.*` | OpenGL ES 2.0 on the render node without a window; draws at 640x340, averages down to 320x170 and copies to `/dev/fb_lcd`; on a monitor it draws in its size |
+| `src/tv*.*` | The monitor: finding it, a full-screen Wayland window, or direct output through DRM |
+| `src/pad.*`, `src/device.*` | Controllers, keyboard and built-in screen |
+| `src/net.*`, `src/link.*`, `src/rollback.*` | UDP, finding an opponent, and one match on two devices |
 | `src/game.*` | Menus, camera, score display, replays |
-| `src/audio.*` | Sounds and the crowd, mixed in a thread, through ALSA |
-| `src/font_data.cpp` | Inter as a texture, from `tools/make_fonts.py` |
+| `src/audio.*` | Sounds and the crowd, mixed in a thread, through ALSA or, for the monitor, PulseAudio |
+| `src/font_data.cpp`, `src/font_sharp.cpp` | Inter as a texture, for the built-in screen and for monitors, from `tools/make_fonts.py` |
 
 Needs CMake, a C++20 compiler (`g++-aarch64-linux-gnu` for the package) and the headers from
 `libegl-dev` and `libgles-dev`; the libraries themselves are loaded at run time.
 
 ```sh
-cmake -S . -B build -G Ninja && cmake --build build && build/zerokick_tests
+cmake -S . -B build -G Ninja && cmake --build build && build/zerokick_tests && build/zerokick_net_tests
 scripts/build-deb.sh                       # arm64 .deb into dist/
 build/zerokick_pictures /tmp/pictures      # plays a match and saves pictures of every screen
 build/zerokick_balance 100                 # how often each level wins
@@ -48,7 +100,9 @@ build/zerokick_balance 100                 # how often each level wins
 
 Environment for tests: `ZEROKICK_FB` (a file instead of the screen), `ZEROKICK_INPUT` (a FIFO with
 `input_event`s), `ZEROKICK_SMOOTH=0|1` (edge smoothing; off by itself when the processor has to draw),
-`ZEROKICK_FPS=1` (prints pictures per second), `ZEROKICK_ALSA` (sound device).
+`ZEROKICK_FPS=1` (prints pictures per second), `ZEROKICK_ALSA` (sound device),
+`ZEROKICK_CONNECTOR` (another monitor connector than `HDMI-`), `ZEROKICK_DRM_DIR` (instead of `/sys/class/drm`).
+`vm-test.sh` tries direct output and a controller in the test VM.
 
 ## Graphics test
 

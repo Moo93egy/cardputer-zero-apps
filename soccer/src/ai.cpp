@@ -1,6 +1,7 @@
 // The computer: team-mates of a person, whole teams, goalkeepers.
 #include <algorithm>
 
+#include "angles.h"
 #include "sim.h"
 
 namespace zk {
@@ -124,7 +125,7 @@ V2 ai_move(Match& m, int i, bool& sprint) {
     const bool receiver = b.last >= 0 && side_of(b.last) == s && i == m.sel[s] && !b.shot;
     const int first = chaser(m, s, person);
     // With a person near the ball the others leave it to him.
-    const bool his = person >= 0 && len(m.pl[person].p - ball2(m)) < 5;
+    const bool his = person >= 0 && !m.before[s].high && len(m.pl[person].p - ball2(m)) < 5;
     if (receiver || (i == first && !his)) {
       to = meet(m, p);
       sprint = p.stamina > .25f;
@@ -136,7 +137,8 @@ V2 ai_move(Match& m, int i, bool& sprint) {
     const int first = chaser(m, s, person);
     if (i == first) {
       const float gap = len(q.p - p.p), danger = len(q.p - goal);
-      const bool helped = person >= 0 && len(m.pl[person].p - q.p) < 4.5f;
+      // Unless the person calls for help, then both go for the ball.
+      const bool helped = person >= 0 && !m.before[s].high && len(m.pl[person].p - q.p) < 4.5f;
       if (helped || (m.cpu[s] && m.level[s] == Level::Easy && danger > 14)) {
         // Hold him up: stay between him and the goal, attack only near the box.
         const float room = helped && danger > 10 ? 2.4f : m.cpu[s] ? 1.6f : .8f;
@@ -149,7 +151,7 @@ V2 ai_move(Match& m, int i, bool& sprint) {
       // A slide when the ball is about to get away.
       if (m.cpu[s] && gap < 1.9f && gap > .9f && p.cool <= 0 && len(q.v) > 5 && danger < 16 &&
           rnd(m) < (m.level[s] == Level::Hard ? .5f : .3f) * kDt && dot(unit(q.v), unit(q.p - p.p)) < .75f) {
-        p.face = std::atan2(b.y + q.v.y * .2f - p.p.y, b.x + q.v.x * .2f - p.p.x);
+        p.face = angle_of(b.y + q.v.y * .2f - p.p.y, b.x + q.v.x * .2f - p.p.x);
         p.act = Act::Slide;
         p.t = 0;
         p.side = 0;
@@ -185,9 +187,9 @@ V2 ai_move(Match& m, int i, bool& sprint) {
     // Make space: away from opponents and out of the shadow behind them.
     const int role = i % kTeam;
     if (role >= 3) {
-      const float wave = std::sin(m.clock * .9f + static_cast<float>(i) * 2.1f);
+      const float wave = sine(m.clock * .9f + static_cast<float>(i) * 2.1f);
       to.x += d * wave * 2.2f;
-      to.y += 1.8f * std::sin(m.clock * .7f + static_cast<float>(i) * 1.3f);
+      to.y += 1.8f * sine(m.clock * .7f + static_cast<float>(i) * 1.3f);
       if (role >= 4 && b.x * d > 4) to.x = d * std::min(18.f, std::max(to.x * d, b.x * d + 2.5f)), to.y *= .7f;
     }
     for (int j = (1 - s) * kTeam + 1; j < (1 - s) * kTeam + kTeam; ++j) {
@@ -240,7 +242,8 @@ void ai_with_ball(Match& m, int i, V2& want, bool& sprint) {
       const Player& k = m.pl[(1 - s) * kTeam];
       const float far = k.p.y > .25f ? -1.f : k.p.y < -.25f ? 1.f : rnd(m) < .5f ? -1.f : 1.f;
       const float power = std::clamp(.3f + dist * .025f + rnd2(m) * .18f, .2f, .95f);
-      kick_shot(m, i, power, rnd(m) < .8f ? far * (.65f + .35f * rnd(m)) : 0, mi.error);
+      const float side = rnd(m) < .8f ? far * (.65f + .35f * rnd(m)) : 0;
+      kick_shot(m, i, power, side, mi.error);
       return;
     }
     // Pass?
@@ -266,7 +269,7 @@ void ai_with_ball(Match& m, int i, V2& want, bool& sprint) {
     float top = -1e9f;
     for (int k = -4; k <= 4; ++k) {
       const float a = k * .36f;
-      const V2 w{dir.x * std::cos(a) - dir.y * std::sin(a), dir.x * std::sin(a) + dir.y * std::cos(a)};
+      const V2 w{dir.x * cosine(a) - dir.y * sine(a), dir.x * sine(a) + dir.y * cosine(a)};
       const V2 at = p.p + w * 3.f;
       float v = -std::fabs(static_cast<float>(k)) * .16f + std::min(3.f, closest_opponent(m, at, s)) * .55f +
                 std::min(1.6f, lane(m, p.p, at, 1 - s)) * .6f;

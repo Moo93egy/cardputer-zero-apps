@@ -7,12 +7,16 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <cctype>
 #include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
 #include <memory>
 #include <mutex>
+#include <string>
 #include <thread>
+#include <type_traits>
 
 namespace zk::audio {
 namespace {
@@ -134,21 +138,175 @@ void quiet(const char*, int, const char*, int, const char*, ...) {}
 std::mutex g_mutex;
 std::condition_variable g_wake;
 std::vector<Voice> g_new;
-std::atomic<bool> g_stop{false}, g_on{true};
+std::atomic<bool> g_stop{false}, g_on{true}, g_monitor{false};
 std::atomic<float> g_crowd{0};
 std::thread g_thread;
 
-void* open_pcm(const Alsa& a) {
-  constexpr int kPlayback = 0, kS16LE = 2, kInterleaved = 3;
-  const char* env = std::getenv("ZEROKICK_ALSA");
-  for (const char* name : {env && *env ? env : "default", "pipewire", "pulse", "plughw:0,0"}) {
-    void* pcm = nullptr;
-    if (a.open(&pcm, name, kPlayback, 0) < 0) continue;
-    if (a.set_params(pcm, kS16LE, kInterleaved, 1, kRate, 1, 60000) == 0) return pcm;
-    a.close(pcm);
+// The sound server's client library, also loaded at run time. It is only needed to reach the monitor's speakers while
+// the desktop's sound server holds them: "default" always means the Zero's own speaker there.
+struct Pulse {
+  struct Format {
+    int format;
+    uint32_t rate;
+    uint8_t channels;
+  };
+  struct Buffer {
+    uint32_t max, target, before, request, record;
+  };
+  struct SinkInfo {  // the first fields of pa_sink_info
+    const char* name;
+    uint32_t index;
+    const char* description;
+  };
+  void* (*loop_new)() = nullptr;
+  void (*loop_free)(void*) = nullptr;
+  void* (*loop_api)(void*) = nullptr;
+  int (*iterate)(void*, int, int*) = nullptr;
+  void* (*context_new)(void*, const char*) = nullptr;
+  int (*connect)(void*, const char*, int, const void*) = nullptr;
+  int (*state)(const void*) = nullptr;
+  void (*disconnect)(void*) = nullptr;
+  void (*unref)(void*) = nullptr;
+  void* (*sinks)(void*, void (*)(void*, const SinkInfo*, int, void*), void*) = nullptr;
+  void (*operation_unref)(void*) = nullptr;
+  void* (*open)(const char*, const char*, int, const char*, const char*, const Format*, const void*, const Buffer*, int*) = nullptr;
+  int (*write)(void*, const void*, size_t, int*) = nullptr;
+  void (*close)(void*) = nullptr;
+  bool ready = false;
+
+  bool load() {
+    void* lib = dlopen("libpulse.so.0", RTLD_NOW);
+    void* simple = lib ? dlopen("libpulse-simple.so.0", RTLD_NOW) : nullptr;
+    if (!simple) return false;
+    const auto sym = [](void* from, auto& f, const char* name) { return (f = reinterpret_cast<std::decay_t<decltype(f)>>(dlsym(from, name))) != nullptr; };
+    return ready = sym(lib, loop_new, "pa_mainloop_new") && sym(lib, loop_free, "pa_mainloop_free") && sym(lib, loop_api, "pa_mainloop_get_api") &&
+                   sym(lib, iterate, "pa_mainloop_iterate") && sym(lib, context_new, "pa_context_new") && sym(lib, connect, "pa_context_connect") &&
+                   sym(lib, state, "pa_context_get_state") && sym(lib, disconnect, "pa_context_disconnect") && sym(lib, unref, "pa_context_unref") &&
+                   sym(lib, sinks, "pa_context_get_sink_info_list") && sym(lib, operation_unref, "pa_operation_unref") &&
+                   sym(simple, open, "pa_simple_new") && sym(simple, write, "pa_simple_write") && sym(simple, close, "pa_simple_free");
   }
-  return nullptr;
+
+  // The name of the output that belongs to the HDMI monitor, or nothing.
+  std::string find_monitor() const {
+    constexpr int kReady = 4, kNoAutospawn = 1;
+    struct Search {
+      std::string name;
+      bool done = false;
+    } search;
+    void* loop = loop_new();
+    void* context = context_new(loop_api(loop), "ZeroKick");
+    bool asked = false;
+    if (connect(context, nullptr, kNoAutospawn, nullptr) == 0) {
+      for (int i = 0; i < 100 && !search.done && state(context) <= kReady; ++i) {
+        while (iterate(loop, 0, nullptr) > 0) {}
+        if (!asked && state(context) == kReady) {
+          asked = true;
+          void* op = sinks(context, [](void*, const SinkInfo* info, int end, void* data) {
+            auto& found = *static_cast<Search*>(data);
+            if (end || !info) {
+              found.done = true;
+              return;
+            }
+            std::string text = std::string(info->name) + " " + (info->description ? info->description : "");
+            for (char& c : text) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            if (found.name.empty() && text.find("hdmi") != std::string::npos) found.name = info->name;
+          }, &search);
+          if (op) operation_unref(op);
+        }
+        if (!search.done) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+      }
+      disconnect(context);
+    }
+    unref(context);
+    loop_free(loop);
+    return search.name;
+  }
+};
+
+// The HDMI sound card's name for ALSA, e.g. "vc4hdmi".
+std::string hdmi_card() {
+  std::ifstream in("/proc/asound/cards");
+  std::string line;
+  while (std::getline(in, line)) {
+    const size_t from = line.find('['), at = line.find("hdmi", from), end = line.find_first_of(" ]", at);
+    if (from != std::string::npos && at != std::string::npos && at < line.find(']')) return line.substr(from + 1, end - from - 1);
+  }
+  return "";
 }
+
+class Speaker {
+ public:
+  Speaker(const Alsa& a, const Pulse& p) : a_(a), p_(p) {}
+  ~Speaker() { close(); }
+  bool is_open() const { return pcm_ || stream_; }
+  bool on_monitor() const { return is_open() && monitor_; }
+
+  bool open(bool monitor) {
+    close();
+    if (monitor && open_monitor()) {
+      std::fprintf(stderr, "zerokick: sound on the monitor\n");
+      return monitor_ = true;
+    }
+    monitor_ = false;
+    const char* env = std::getenv("ZEROKICK_ALSA");
+    for (const char* name : {env && *env ? env : "default", "pipewire", "pulse", "plughw:0,0"})
+      if (open_alsa(name)) return true;
+    return false;
+  }
+
+  void close() {
+    if (pcm_) a_.drop(pcm_), a_.close(pcm_);
+    if (stream_) p_.close(stream_);
+    pcm_ = stream_ = nullptr;
+  }
+
+  void write(const int16_t* data, size_t count) {
+    if (stream_) {
+      if (p_.write(stream_, data, count * 2, nullptr) < 0) close();
+      return;
+    }
+    for (size_t done = 0; done < count;) {
+      long n = a_.writei(pcm_, data + done, count - done);
+      if (n < 0) n = a_.recover(pcm_, static_cast<int>(n), 1);
+      if (n < 0) {
+        a_.close(pcm_), pcm_ = nullptr;
+        return;
+      }
+      done += static_cast<size_t>(n);
+    }
+  }
+
+ private:
+  bool open_alsa(const char* name) {
+    constexpr int kPlayback = 0, kS16LE = 2, kInterleaved = 3;
+    if (!a_.open || a_.open(&pcm_, name, kPlayback, 0) < 0) {
+      pcm_ = nullptr;
+      return false;
+    }
+    if (a_.set_params(pcm_, kS16LE, kInterleaved, 1, kRate, 1, 60000) == 0) return true;
+    a_.close(pcm_), pcm_ = nullptr;
+    return false;
+  }
+
+  bool open_monitor() {
+    constexpr int kPlayback = 1, kS16LE = 3;
+    constexpr uint32_t kAny = ~0u, kTarget = kRate * 2 * 60 / 1000;  // 60 ms
+    if (p_.ready) {
+      if (const std::string sink = p_.find_monitor(); !sink.empty()) {
+        const Pulse::Format format{kS16LE, kRate, 1};
+        const Pulse::Buffer buffer{kAny, kTarget, kAny, kAny, kAny};
+        if ((stream_ = p_.open(nullptr, "ZeroKick", kPlayback, sink.c_str(), "Game", &format, nullptr, &buffer, nullptr))) return true;
+      }
+    }
+    const std::string card = hdmi_card();
+    return !card.empty() && (open_alsa(("default:CARD=" + card).c_str()) || open_alsa(("plug:SLAVE='hdmi:CARD=" + card + ",DEV=0'").c_str()));
+  }
+
+  const Alsa& a_;
+  const Pulse& p_;
+  void *pcm_ = nullptr, *stream_ = nullptr;
+  bool monitor_ = false;
+};
 
 void run() {
   Alsa a;
@@ -161,18 +319,28 @@ void run() {
   for (size_t i = 0; i < sounds.size(); ++i) sounds[i] = make(static_cast<Sfx>(i));
   const std::vector<float> loop = make_crowd();
 
-  void* pcm = nullptr;
+  Pulse p;
+  p.load();
+  Speaker speaker(a, p);
+  bool monitor = false;  // as asked for
+  int tries = 0, blocks = 0;
   std::array<Voice, 10> voices{};
   size_t loop_pos = 0;
   float level = 0;
   while (!g_stop) {
-    if (!pcm || !g_on) {
-      if (pcm) a.drop(pcm), a.close(pcm), pcm = nullptr;
+    // The monitor's sound output can appear some seconds after its picture.
+    const bool late = monitor && !speaker.on_monitor() && tries < 8 && ++blocks > 4 * kRate / kBlock;
+    if (g_monitor != monitor || late) {
+      tries = late ? tries + 1 : 0, blocks = 0;
+      monitor = g_monitor;
+      speaker.close();
+    }
+    if (!speaker.is_open() || !g_on) {
+      speaker.close();
       std::unique_lock<std::mutex> lock(g_mutex);
       if (g_on) {
         lock.unlock();
-        pcm = open_pcm(a);
-        if (pcm) continue;
+        if (speaker.open(monitor)) continue;
         lock.lock();
         g_wake.wait_for(lock, std::chrono::seconds(10), [] { return g_stop.load(); });
       } else {
@@ -210,17 +378,8 @@ void run() {
       }
       out = static_cast<int16_t>(std::tanh(s) * 30000);
     }
-    for (size_t done = 0; done < block.size();) {
-      long n = a.writei(pcm, block.data() + done, block.size() - done);
-      if (n < 0) n = a.recover(pcm, static_cast<int>(n), 1);
-      if (n < 0) {
-        a.close(pcm), pcm = nullptr;
-        break;
-      }
-      done += static_cast<size_t>(n);
-    }
+    speaker.write(block.data(), block.size());
   }
-  if (pcm) a.drop(pcm), a.close(pcm);
 }
 
 }  // namespace
@@ -295,6 +454,8 @@ void enable(bool on) {
   }
   g_wake.notify_all();
 }
+
+void monitor(bool on) { g_monitor = on; }
 
 void play(Sfx sfx, float gain) {
   if (!g_on) return;

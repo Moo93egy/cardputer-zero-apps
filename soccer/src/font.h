@@ -17,4 +17,11 @@ extern const int kCap0, kCap1, kCap2;
 extern const int kAtlasBytes;
 extern const uint8_t kAtlas[];  // zeros are run-length coded: 0, count
 
+// For larger pictures: each texel tells the distance to the outline. `advance` is here the size of a texel in 1/4096
+// pixels of the picture above; the widths of the letters are the ones above.
+constexpr int kSharpW = 512, kSharpH = 640;
+extern const Glyph kSharp0[95], kSharp1[95], kSharp2[95];
+extern const int kSharpBytes;
+extern const uint8_t kSharp[];
+
 }  // namespace zk
