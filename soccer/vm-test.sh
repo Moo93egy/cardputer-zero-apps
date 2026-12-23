@@ -11,7 +11,8 @@ $CZ ssh 'for f in /usr/bin/labwc-pi /usr/bin/startlabwc /etc/xdg/labwc/environme
 aarch64-linux-gnu-g++ -std=c++20 -O1 -static -o build-arm64/fakepad tests/fakepad.cpp
 $CZ ssh 'kill $(cat /tmp/cz-app.pid) 2>/dev/null; cat > /tmp/fakepad; chmod +x /tmp/fakepad' < build-arm64/fakepad
 $CZ ssh 'nohup /tmp/fakepad wait:26000 south wait:14000 down south south south wait:9000 right:2500 sprint:1500 west wait:15000 start wait:60000 >/tmp/pad.log 2>&1 &
-  sleep 1; rm -rf /tmp/cfg; XDG_CONFIG_HOME=/tmp/cfg ZEROKICK_FPS=1 ZEROKICK_FB=/tmp/lcd ZEROKICK_CONNECTOR=Virtual- nohup /usr/share/APPLaunch/bin/zerokick >/tmp/tv.log 2>&1 & echo $! >/tmp/cz-app.pid'
+  sleep 1; rm -rf /tmp/cfg; : > /tmp/lcd; XDG_CONFIG_HOME=/tmp/cfg ZEROKICK_FPS=1 ZEROKICK_FB=/tmp/lcd ZEROKICK_CONNECTOR=Virtual- nohup /usr/share/APPLaunch/bin/zerokick >/tmp/tv.log 2>&1 & echo $! >/tmp/cz-app.pid'
+trap '$CZ ssh "cat /tmp/tv.log /tmp/pad.log" > "$OUT/monitor.log"; tail -n 20 "$OUT/monitor.log"' ERR
 sleep 20; $CZ screenshot "$OUT/monitor-1-title.png"
 sleep 14; $CZ screenshot "$OUT/monitor-2-team.png"
 sleep 16; $CZ screenshot "$OUT/monitor-3-match.png"
