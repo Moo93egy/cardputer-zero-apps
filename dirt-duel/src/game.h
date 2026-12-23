@@ -23,7 +23,10 @@ struct Settings {
   std::string name;
   bool sound = true;
   int level = 1;
-  bool operator!=(const Settings& o) const { return name != o.name || sound != o.sound || level != o.level; }
+  bool auto_pick = false;  // the game picks this player's weapons
+  bool operator!=(const Settings& o) const {
+    return name != o.name || sound != o.sound || level != o.level || auto_pick != o.auto_pick;
+  }
 };
 
 struct Aim {
@@ -33,7 +36,7 @@ struct Aim {
 
 class Game {
  public:
-  static constexpr int kMenuItems = 7;
+  static constexpr int kMenuItems = 8;
   static constexpr int kTurnSeconds = 30;
 
   Game(Transport& net, uint32_t seed, Settings settings);
@@ -59,6 +62,7 @@ class Game {
   const Aim& aim(int p) const { return aim_[p]; }
   const std::string& name(int p) const { return names_[p]; }
   bool mine(int p) const;                         // this keyboard plays for p
+  bool picks_itself() const;                      // the game picks the weapons of the player at this keyboard
   bool connected() const { return peer_.ip != 0; }
   bool silent() const { return silent_; }         // the other device has not answered for a while
   bool gone() const { return gone_; }             // the other player left after the match
@@ -84,6 +88,7 @@ class Game {
   void next_weapon(int dir);
   void begin(uint32_t seed);
   bool act(const Action& a);
+  void auto_pick();
   void tick();
   void computer();
   void sounds_of(const std::vector<Event>& events);
@@ -110,6 +115,7 @@ class Game {
   int match_id_ = 0, clock_ = 0, think_ = 0;
   bool thinking_ = false, thought_ = false;
   Aim aim_[2];
+  bool auto_[2] = {false, false};  // whose weapons are picked by the game in this match
   std::string names_[2];
   int hold_x_ = 0, hold_y_ = 0, held_ = 0;
   uint32_t last_ = 0, spare_ = 0;

@@ -506,7 +506,7 @@ void View::draft(const Game& game, Canvas& c) const {
     const Weapon weapon = static_cast<Weapon>(i);
     const float x = 6 + static_cast<float>(i % 5) * 62, y = 26 + static_cast<float>(i / 5) * 28;
     const int owner = w.owner(weapon);
-    const bool on = i == game.cursor() && game.mine(turn);
+    const bool on = i == game.cursor() && game.mine(turn) && !game.picks_itself();
     const Color fill = owner >= 0 ? mix(kPlayer[owner], kInk, 0.72f) : on ? 0x343C70 : kPanel;
     panel(c, x, y, 60, 26, 4, fill, on ? kGold : owner >= 0 ? mix(kPlayer[owner], kInk, 0.25f) : kLine);
     const float alpha = owner >= 0 ? 0.6f : 1;
@@ -514,12 +514,18 @@ void View::draft(const Game& game, Canvas& c) const {
     draw_weapon(c, weapon, x + (wide ? 9 : 11), y + 13, alpha);
     c.text(x + (wide ? 16.5f : 20), y + 9, info(weapon).name, kTiny, kText, Align::Left, alpha);
   }
+  if (game.picks_itself()) {
+    c.text(8, 143, "The game picks your weapons.", kSmall, kGold);
+    c.circle(11, 161, 3, kPlayer[turn]);
+    c.text(18, 157, game.name(turn), kTiny, kText);
+    return;
+  }
   const WeaponInfo& at = info(static_cast<Weapon>(game.cursor() % kWeapons));
   const float end = c.text(8, 143, at.name, kSmall, kGold);
   c.text(14 + end, 143, at.text, kSmall, kText);
   c.circle(11, 161, 3, kPlayer[turn]);
   c.text(18, 157, game.name(turn) + (game.mine(turn) ? ": your pick" : " picks..."), kTiny, kText);
-  c.text(312, 157, "Arrows choose    Enter takes", kTiny, kDim, Align::Right);
+  c.text(312, 157, "Enter takes    A picks the rest", kTiny, kDim, Align::Right);
 }
 
 void View::result(const Game& game, Canvas& c) const {
@@ -569,7 +575,7 @@ void View::menu(const Game& game, Canvas& c) const {
   shadow_text(c, 16, 12, "Dirt", kLarge, kPlayer[0], Align::Left);
   shadow_text(c, 16 + text_width("Dirt ", kLarge), 12, "Duel", kLarge, kPlayer[1], Align::Left);
   const int items = level ? 3 : Game::kMenuItems;
-  const float h = 17, top = level ? 76 : 41;
+  const float h = level ? 17 : 15, top = level ? 76 : 41;
   panel(c, 10, top, 186, static_cast<float>(items) * h + 6, 7, kPanel, kLine, 0.9f);
   static const char* const kLevels[] = {"Easy", "Normal", "Hard"};
   if (level) shadow_text(c, 16, 58, "How good is the computer?", kSmall, kText, Align::Left);
@@ -577,7 +583,7 @@ void View::menu(const Game& game, Canvas& c) const {
     const float y = top + 3 + static_cast<float>(i) * h;
     const bool on = i == game.cursor();
     if (on) c.round_rect(13, y, 180, h, 5, kPlayer[0]);
-    c.text(20, y + 4, level ? kLevels[i] : game.menu_item(i), kSmall, on ? kInk : kText);
+    c.text(20, y + (level ? 4 : 3), level ? kLevels[i] : game.menu_item(i), kSmall, on ? kInk : kText);
   }
   if (!game.message().empty()) {
     const float width = text_width(game.message(), kSmall) + 20;
@@ -615,7 +621,7 @@ void View::lobby(const Game& game, Canvas& c) const {
 void View::help(Canvas& c) const {
   panel(c, 8, 6, 304, 158, 8, kPanel, kLine, 0.96f);
   c.text(18, 15, "How to play", kMedium, kText);
-  const char* const lines[] = {"Take turns to pick 10 weapons. Each one fires once.",
+  const char* const lines[] = {"Take turns to pick 10 weapons, or press A for a quick pick.",
                                "Hits score more the closer they land. Tanks never break.",
                                "Hit yourself, and the other player gets the points."};
   for (int i = 0; i < 3; ++i) c.text(18, 36 + static_cast<float>(i) * 13, lines[i], kTiny, kText);

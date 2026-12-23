@@ -43,7 +43,7 @@ int main(int argc, char** argv) {
   const auto press = [&](ui::Key k, char c = 0) { game.key({k, c}); run(2); };
   const auto down = [&](int times) { while (times--) press(ui::Key::Down); };
   run(5), save("menu");
-  down(6), press(ui::Key::Enter), save("help"), press(ui::Key::Esc);
+  down(7), press(ui::Key::Enter), save("help"), press(ui::Key::Esc);
   down(2), press(ui::Key::Enter), run(20), save("lobby"), press(ui::Key::Esc);
   press(ui::Key::Enter), save("level"), press(ui::Key::Enter);
   while (game.world().phase() == Phase::Draft) {

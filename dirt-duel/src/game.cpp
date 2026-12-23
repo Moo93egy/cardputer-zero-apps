@@ -41,8 +41,9 @@ std::string Game::menu_item(int i) const {
     case 1: return "Two players, one Zero";
     case 2: return "Host over Wi-Fi";
     case 3: return "Join over Wi-Fi";
-    case 4: return "Name: " + settings_.name;
-    case 5: return settings_.sound ? "Sound: on" : "Sound: off";
+    case 4: return settings_.auto_pick ? "Weapons: automatic" : "Weapons: pick by hand";
+    case 5: return "Name: " + settings_.name;
+    case 6: return settings_.sound ? "Sound: on" : "Sound: off";
     default: return "How to play";
   }
 }
@@ -53,6 +54,10 @@ bool Game::mine(int p) const {
     case Mode::Client: return p == 1;
     default: return p == 0;
   }
+}
+
+bool Game::picks_itself() const {
+  return auto_[mode_ == Mode::Local ? world_.turn() : mode_ == Mode::Client ? 1 : 0];
 }
 
 int Game::seconds_left() const {
@@ -143,11 +148,12 @@ void Game::menu(ui::Key k) {
       break;
     case 2: open_net(Mode::Host); break;
     case 3: open_net(Mode::Client); break;
-    case 4:
+    case 4: settings_.auto_pick = !settings_.auto_pick; break;
+    case 5:
       typed_ = settings_.name;
       go(Screen::Name);
       break;
-    case 5: settings_.sound = !settings_.sound; break;
+    case 6: settings_.sound = !settings_.sound; break;
     default: go(Screen::Help); break;
   }
 }
@@ -158,7 +164,7 @@ void Game::type_name(const ui::KeyEvent& e) {
     if (e.key == ui::Key::Enter && !clean(typed_).empty()) settings_.name = clean(typed_);
     play(e.key == ui::Key::Enter ? Sound::Ok : Sound::Back);
     go(Screen::Menu);
-    cursor_ = 4;
+    cursor_ = 5;
   } else if (e.key == ui::Key::Backspace) {
     if (!typed_.empty()) typed_.pop_back();
   } else if (e.key == ui::Key::Char && typed_.size() < 10 && e.ch >= 32 && e.ch < 127) {
@@ -207,7 +213,14 @@ void Game::match_key(const ui::KeyEvent& e) {
     return play(Sound::Back);
   }
   if (again || !mine(world_.turn())) return;
-  if (world_.phase() == Phase::Draft) return pick_key(k);
+  if (world_.phase() == Phase::Draft) {
+    if (picks_itself()) return;
+    if (e.key == ui::Key::Char && (e.ch | 0x20) == 'a') {  // the game picks the rest
+      auto_[world_.turn()] = true;
+      return play(Sound::Ok);
+    }
+    return pick_key(k);
+  }
   if (world_.phase() == Phase::Aim) aim_key(e, k);
 }
 
@@ -282,6 +295,7 @@ void Game::begin(uint32_t seed) {
   log_.clear();
   events_.clear();
   ++match_id_;
+  for (int p = 0; p < 2; ++p) auto_[p] = settings_.auto_pick && mine(p);
   aim_[0] = {60, 60, Weapon::Popper};
   aim_[1] = {120, 60, Weapon::Popper};
   clock_ = kClock;
@@ -315,10 +329,18 @@ bool Game::act(const Action& a) {
   return true;
 }
 
+// Picks at random, quickly, but slow enough to see who gets what. To the other device these are picks
+// like any other.
+void Game::auto_pick() {
+  if (++think_ < 6) return;
+  if (act(ai_.pick(world_, Level::Normal))) play(Sound::Move);
+}
+
 // The computer waits a moment, thinks, turns its barrel, and fires.
 void Game::computer() {
   const Level level = static_cast<Level>(settings_.level);
   if (world_.phase() == Phase::Draft) {
+    if (auto_[0]) return auto_pick();
     if (++think_ < 35) return;
     const Action a = ai_.pick(world_, level);
     if (act(a)) play(Sound::Move);
@@ -376,6 +398,8 @@ void Game::tick() {
     const int p = world_.turn();
     if (mode_ == Mode::Solo && p == 1) {
       computer();
+    } else if (world_.phase() == Phase::Draft && auto_[p]) {
+      auto_pick();
     } else if (mode_ != Mode::Solo) {
       if (clock_ > 0) --clock_;
       if (mine(p) && clock_ > 0 && clock_ <= 300 && clock_ % 60 == 0) play(Sound::Tick);

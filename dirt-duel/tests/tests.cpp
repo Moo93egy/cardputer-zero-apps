@@ -183,6 +183,46 @@ static void test_wifi_match(int lose) {
   if (!lose) CHECK(p.client.screen() == Screen::Menu && p.host.result() && p.host.gone());
 }
 
+// The game picks the weapons: by the setting, by the key, for one player or for both.
+static void test_auto_pick() {
+  const auto ten_each = [](const World& w) {
+    int n[2] = {0, 0};
+    for (int i = 0; i < kWeapons; ++i) if (w.owner(static_cast<Weapon>(i)) >= 0) ++n[w.owner(static_cast<Weapon>(i))];
+    return w.phase() == Phase::Aim && n[0] == kShots && n[1] == kShots;
+  };
+  Pair p;  // over Wi-Fi: the host by the setting, the guest by hand, then with the key
+  p.press(p.host, ui::Key::Down, 4), p.press(p.host, ui::Key::Enter), p.press(p.host, ui::Key::Up, 4);
+  CHECK(p.host.settings().auto_pick);
+  p.link();
+  p.press(p.host, ui::Key::Enter);
+  p.run(8000);
+  CHECK(p.host.world().phase() == Phase::Draft && p.host.picks_itself() && !p.client.picks_itself());
+  CHECK(p.client.world().turn() == 1 && p.client.world().picked() <= 1);  // waits for the guest
+  p.press(p.client, ui::Key::Enter);
+  p.run(500);
+  CHECK(p.client.world().turn() == 1 && p.client.world().picked() >= 2);
+  p.client.key({ui::Key::Char, 'a'});
+  p.run(6000);
+  CHECK(ten_each(p.host.world()) && p.host.world().hash() == p.client.world().hash());
+
+  for (int item = 0; item < 2; ++item) {  // against the computer, and two players on one device
+    Wire net{1};
+    Game g(net, 5, {"Osama", true, 2, true});
+    if (item) g.key({ui::Key::Down});
+    g.key({ui::Key::Enter});
+    if (!item) g.key({ui::Key::Enter});
+    for (uint32_t now = 0; now < 3000; now += 16) g.update(now);
+    CHECK(ten_each(g.world()));
+  }
+  Wire net{1};  // on one device, the key counts only for the player who presses it
+  Game g(net, 5, {"Osama", true, 1});
+  g.key({ui::Key::Down}), g.key({ui::Key::Enter});
+  const int first = g.world().turn();
+  g.key({ui::Key::Char, 'A'});
+  for (uint32_t now = 0; now < 1000; now += 16) g.update(now);
+  CHECK(g.world().picked() == 1 && g.world().turn() != first && !g.picks_itself());
+}
+
 static void test_clock_and_silence() {
   Pair p;
   p.link();
@@ -291,6 +331,7 @@ int main(int argc, char** argv) {
   run("same", test_same_everywhere);
   run("wifi", [] { test_wifi_match(0); });
   run("wifi_loss", [] { test_wifi_match(35); });
+  run("auto_pick", test_auto_pick);
   run("clock", test_clock_and_silence);
   run("bad_packets", test_bad_packets);
   run("any_key", test_any_key);

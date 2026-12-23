@@ -15,10 +15,15 @@ after ten shots each win.
 
 With two players, a turn lasts 30 seconds. Then the tank fires as it is aimed.
 
+Before a match, the players pick ten weapons each. For a quick start, set *Weapons* in the menu to *automatic*, or
+press A while picking to have the rest picked for you. The picks are random. Over Wi-Fi, each player decides this for
+themselves.
+
 | Key | |
 |---|---|
 | Left / Right (Z / C) | turn the barrel; hold for faster |
 | Up / Down (F / X) | power |
+| A | while picking weapons: the game picks the rest |
 | Tab, or Q / E | next weapon, or previous / next |
 | M, then Left / Right | drive, four times per match |
 | Enter or Space | fire |
