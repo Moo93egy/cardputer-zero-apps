@@ -87,7 +87,7 @@ test -z "$(dpkg --audit)"
 test ! -e /var/log/apt/history.log # these packages need nothing else, so apt must not have run
 ! dpkg -s zl-hello 2>/dev/null | grep -q "ok installed"
 
-journalctl --no-pager | grep -q "COMMAND=.*nmcli device wifi rescan" # the last list was old by then
+journalctl --no-pager | grep "COMMAND=.*nmcli device wifi rescan" # -q would break the pipe
 echo "== close and open"
 SCREEN() { sudo -u "$USERNAME" $ZL "$1"; }
 bluetoothctl show | grep Powered
