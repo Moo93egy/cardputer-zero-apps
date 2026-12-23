@@ -16,8 +16,8 @@ runs). What is left needs Osama's GitHub account and his device.
 | CardPing | `cardping/` | cardping | 0.4.0 | PING | passes |
 | Beyond Earth | `beyond-earth/` | beyond-earth | 0.6.0 | BYND | passes |
 | ZeroLink | `companion/` | zerolink | 0.3.0 | ZLNK | passes |
-| Dirt Duel | `dirt-duel/` | dirt-duel | 0.1.0 | DIRT | passes |
-| ZeroKick | `soccer/` | zerokick | 0.1.0 | KICK | passes |
+| Dirt Duel | `dirt-duel/` | dirt-duel | 0.2.0 | DIRT | passes |
+| ZeroKick | `soccer/` | zerokick | 0.3.1 | KICK | passes |
 
 Titles, package names and share codes were checked against all 364 apps in
 CardputerZero/packages on 2026-12-13, and those of CardPing, Beyond Earth and
