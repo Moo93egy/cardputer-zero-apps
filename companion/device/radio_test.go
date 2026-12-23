@@ -78,6 +78,7 @@ func TestRadio(t *testing.T) {
 	if code != "" {
 		t.Fatal("join:", code)
 	}
+	joined := time.Now()
 	t.Log("on Wi-Fi:", r)
 	st := p.ok("status", nil)
 	if st["ssid"] != "Radio test" {
@@ -133,6 +134,7 @@ func TestRadio(t *testing.T) {
 	}
 	p.ok("apps.remove", map[string]any{"pkg": "zl-hello"}) // the password is still remembered
 	finish()
+	time.Sleep(time.Until(joined.Add(65 * time.Second))) // a list older than a minute is refreshed
 	found = false
 	for _, n := range p.ok("wifi.scan", nil)["networks"].([]any) {
 		m := n.(map[string]any)
