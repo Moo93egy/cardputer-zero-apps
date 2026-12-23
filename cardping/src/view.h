@@ -39,6 +39,7 @@ class View {
 
   void draw_match(const Game& g, Canvas& c) const;
   void draw_menu(const Game& g, Canvas& c) const;
+  void draw_settings(const Game& g, Canvas& c) const;
   void draw_solo(const Game& g, Canvas& c) const;
   void draw_name(const Game& g, Canvas& c) const;
   void draw_waiting(const Game& g, Canvas& c) const;
@@ -64,6 +65,7 @@ class View {
   float since_hit_ = 1;
   std::array<Confetti, 70> confetti_{};
   Point demo_{160, 60}, demo_v_{70, 46};  // the ball behind the menu
+  float sample_ = 0;  // 0..2, there and back: the ball in the settings
 };
 
 }  // namespace cardping

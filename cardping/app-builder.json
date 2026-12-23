@@ -1,6 +1,6 @@
 {
   "package_name": "cardping",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "app_name": "CardPing",
   "bin_name": "cardping",
   "description": "Ping pong for two over Wi-Fi, also against a Cardputer or Cardputer ADV running CardPing_Multi, or solo against the computer.",
@@ -16,7 +16,7 @@
         "summary": "كرة طاولة عبر Wi-Fi ضد Zero أو Cardputer أو ADV، أو فرديًا ضد الكمبيوتر"
       }
     },
-    "description": "CardPing is a ping pong game for two players on the same Wi-Fi network, each with their own device. One hosts, the other joins, and the devices find each other by themselves: no addresses to type.\n\nPlay Cardputer Zero against Cardputer Zero, or against a Cardputer or Cardputer ADV that runs CardPing_Multi. Both games speak the same protocol.\n\nNobody around? Play solo against the computer on three levels: easy, normal or hard. Solo needs no network.\n\nA glowing ball with a trail, sparks on every hit and a table in your colours, at 60 frames per second.\n\nFirst to 7 points wins. The ball gets faster with every hit, and where it meets your paddle changes its angle.\n\nControls: F or the up arrow moves up, X or the down arrow moves down. Space serves and starts a rematch, Esc pauses (host), Q leaves.\n\nFor two players, both devices must be on the same network, and guest networks that isolate their clients do not work.",
+    "description": "CardPing is a ping pong game for two players on the same Wi-Fi network, each with their own device. One hosts, the other joins, and the devices find each other by themselves: no addresses to type.\n\nPlay Cardputer Zero against Cardputer Zero, or against a Cardputer or Cardputer ADV that runs CardPing_Multi. Both games speak the same protocol.\n\nNobody around? Play solo against the computer on three levels: easy, normal or hard. Solo needs no network.\n\nSet the ball speed from 50% to 200% in the settings. With two players the host's speed counts, for a Cardputer or ADV opponent too.\n\nA glowing ball with a trail, sparks on every hit and a table in your colours, at 60 frames per second.\n\nFirst to 7 points wins. The ball gets faster with every hit, and where it meets your paddle changes its angle.\n\nControls: F or the up arrow moves up, X or the down arrow moves down. Space serves and starts a rematch, Esc pauses (host), Q leaves.\n\nFor two players, both devices must be on the same network, and guest networks that isolate their clients do not work.",
     "categories": [
       "Games"
     ],
@@ -25,6 +25,7 @@
       "screenshots/02-menu.png",
       "screenshots/03-goal.png",
       "screenshots/06-solo.png",
+      "screenshots/07-settings.png",
       "screenshots/04-lobby.png",
       "screenshots/05-result.png"
     ],

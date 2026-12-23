@@ -166,6 +166,10 @@ void View::update(const Game& g, float dt) {
     demo_.y += demo_v_.y * dt;
     if (demo_.x < 14 || demo_.x > kScreenW - 14) demo_v_.x = std::copysign(demo_v_.x, demo_.x < 14 ? 1.0f : -1.0f);
     if (demo_.y < 10 || demo_.y > kScreenH - 10) demo_v_.y = std::copysign(demo_v_.y, demo_.y < 10 ? 1.0f : -1.0f);
+  } else if (screen_ == Screen::Settings) {
+    // The real speed: the strip is as wide as the way between the paddles.
+    constexpr float kWay = field::kClientX - field::kHostX - field::kPaddleW - 2 * field::kBallR;
+    sample_ = std::fmod(sample_ + field::kBallSpeed * static_cast<float>(g.ball_speed()) / 100.0f / kWay * dt, 2.0f);
   } else if (screen_ == Screen::GameOver) {
     for (Confetti& p : confetti_) {
       p.phase += 7 * dt;
@@ -255,7 +259,32 @@ void View::draw_menu(const Game& g, Canvas& c) const {
     c.text(left + 38, 89.5f, card.label, kMedium, kWhite);
   }
   c.text(kMid, 129, "Playing as " + g.name(), kSmall, kText, Align::Center);
-  hints(c, {{"F", "up"}, {"X", "down"}, {"N", "name"}, {"Esc", "exit"}});
+  hints(c, {{"F X", "move"}, {"N", "name"}, {"T", "settings"}, {"Esc", "exit"}});
+}
+
+void View::draw_settings(const Game& g, Canvas& c) const {
+  c.text(kMid, 14, "Settings", kMedium, kWhite, Align::Center);
+  c.text(30, 43, "Ball speed", kSmall, kText);
+  const std::string value = std::to_string(g.ball_speed()) + "%";
+  c.text(290, 40, g.ball_speed() == kSpeedDefault ? value + "  original" : value, kMedium, kSolo, Align::Right);
+
+  const float at = static_cast<float>(g.ball_speed() - kSpeedMin) / static_cast<float>(kSpeedMax - kSpeedMin);
+  c.round_rect(30, 66, 260, 6, 3, 0x2A3556);
+  c.round_rect(30, 66, std::max(260 * at, 6.0f), 6, 3, kSolo);
+  c.glow(30 + 260 * at, 69, 0, 0, 0, 16, kSolo, 0.5f);
+  c.circle(30 + 260 * at, 69, 7, kWhite);
+
+  // A ball at that speed.
+  constexpr float kFirst = (field::kHostX + field::kPaddleW + field::kBallR) * kScaleX;
+  constexpr float kLast = (field::kClientX - field::kBallR) * kScaleX;
+  const bool back = sample_ > 1;
+  const float x = kFirst + (kLast - kFirst) * (back ? 2 - sample_ : sample_);
+  c.round_rect(field::kHostX * kScaleX, 84, kPaddleW, 26, 5, kLeft);
+  c.round_rect(field::kClientX * kScaleX, 84, kPaddleW, 26, 5, kRight);
+  draw_ball(c, x, 97, back ? kRight : kLeft);
+
+  c.text(kMid, 124, "With two players, the host's speed counts", kSmall, kDim, Align::Center);
+  hints(c, {{"Z", "slower"}, {"C", "faster"}, {"R", "reset"}, {"Q", "back"}});
 }
 
 void View::draw_solo(const Game& g, Canvas& c) const {
@@ -310,7 +339,7 @@ void View::draw_lobby(const Game& g, Canvas& c) const {
   c.text(kMid, 60, "VS", kMedium, kWhite, Align::Center);
   c.text(kMid, 18, "Opponent found", kMedium, kWhite, Align::Center);
   const bool host = g.role() == Role::Host;
-  c.text(kMid, 115, host ? "First to 7 wins. Serve when you are ready." : "Waiting for the host to serve...", kSmall, kText,
+  c.text(kMid, 115, host ? "First to 7 wins. Ball speed " + std::to_string(g.ball_speed()) + "%." : "Waiting for the host to serve...", kSmall, kText,
          Align::Center);
   if (host) {
     hints(c, {{"Space", "serve"}, {"Esc", "pause"}, {"Q", "leave"}});
@@ -362,6 +391,7 @@ void View::draw(const Game& g, Canvas& c) const {
   switch (g.screen()) {
     case Screen::NameEntry: return draw_name(g, c);
     case Screen::Menu: return draw_menu(g, c);
+    case Screen::Settings: return draw_settings(g, c);
     case Screen::SoloSetup: return draw_solo(g, c);
     case Screen::Lobby: return draw_lobby(g, c);
     case Screen::GameOver: return draw_result(g, c);
