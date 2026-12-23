@@ -87,6 +87,7 @@ struct Match {
   bool cpu[2] = {false, true};
   Level level[2] = {Level::Normal, Level::Normal};  // how good the computer plays for this side
   Stats stats[2];
+  float goal_time = 4.2f;  // how long the celebration takes; longer over Wi-Fi, where the match runs on behind the replay
   float power[2] = {0, 0};
   bool charging[2] = {false, false};
   float buffered[2] = {0, 0};  // a shot asked for before the ball arrives

@@ -1,4 +1,5 @@
 #include <time.h>
+#include <unistd.h>
 
 #include <csignal>
 #include <cstdio>
@@ -13,6 +14,8 @@
 #include "audio.h"
 #include "device.h"
 #include "game.h"
+#include "link.h"
+#include "net.h"
 #include "render.h"
 
 namespace {
@@ -61,19 +64,29 @@ int main() {
     settings.load({std::istreambuf_iterator<char>(in), {}});
   }
   std::string saved = settings.save();
-  Game game(std::random_device{}(), settings);
+  char host[64] = "Zero";
+  gethostname(host, sizeof host - 1);
+  std::random_device random;
+  UdpTransport net;
+  Link link(net, host, ZEROKICK_VERSION, random());
+  Game game(random(), settings, &link);
   audio::start();
   Keyboard keyboard;
   std::vector<unsigned> pressed;
   const bool measure = std::getenv("ZEROKICK_FPS") != nullptr;
 
-  double last = now(), next = last, report = last, busy = 0;
+  double last = now(), next = last, report = last, busy = 0, asked = 0;
   int frames = 0;
   while (!g_stop && !game.quit()) {
     const double t = now();
     pressed.clear();
     keyboard.poll(t, pressed);
     for (const unsigned code : pressed) game.key(code);
+    if (game.screen() == Screen::Lobby && t - asked > 2) {
+      asked = t;
+      const NetStatus status = net_status();
+      game.set_network(status.connected ? status.link : "");
+    }
     game.update(static_cast<float>(t - last), [&keyboard](unsigned code) { return keyboard.held(code); });
     last = t;
     game.draw(renderer);
@@ -97,6 +110,7 @@ int main() {
     if (done > next) next = done;
     sleep_until(next);
   }
+  link.leave();
   audio::stop();
   display.clear();
   stop_gl();

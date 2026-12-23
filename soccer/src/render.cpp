@@ -692,7 +692,7 @@ void Renderer::world(const Match& m, const Look& look, const Camera& camera, flo
   glDisable(GL_BLEND);
 
   for (int s = 0; s < 2; ++s)
-    if (!m.cpu[s] && (show >> m.sel[s] & 1)) ring(m.pl[m.sel[s]], rgb(s ? 0x7CC8FF : 0xFFD84A, 200));
+    if (!m.cpu[s] && (show >> m.sel[s] & 1)) ring(m.pl[m.sel[s]], rgb(s == look.me ? 0xFFD84A : 0x7CC8FF, 200));
   ribbon(m);
   draw_solids();
   drawn_ = true;

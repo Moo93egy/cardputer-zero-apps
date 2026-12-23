@@ -26,10 +26,11 @@ find_package(Threads REQUIRED)
 add_library(zerokick_sim STATIC src/ai.cpp src/sim.cpp src/teams.cpp)
 target_include_directories(zerokick_sim PUBLIC src)
 
-add_library(zerokick_core STATIC src/audio.cpp src/font_data.cpp src/game.cpp src/gl.cpp src/render.cpp)
+add_library(zerokick_core STATIC src/audio.cpp src/font_data.cpp src/game.cpp src/gl.cpp src/link.cpp src/render.cpp src/rollback.cpp)
 target_link_libraries(zerokick_core PUBLIC zerokick_sim Threads::Threads ${CMAKE_DL_LIBS})
 
-add_executable(zerokick src/main.cpp src/device.cpp)
+add_executable(zerokick src/main.cpp src/device.cpp src/net.cpp)
+target_compile_definitions(zerokick PRIVATE ZEROKICK_VERSION="${PROJECT_VERSION}")
 target_link_libraries(zerokick PRIVATE zerokick_core)
 include(cmake/package.cmake)
 
@@ -38,6 +39,9 @@ if(ZEROKICK_BUILD_TESTS)
   add_executable(zerokick_tests tests/tests.cpp)
   target_link_libraries(zerokick_tests PRIVATE zerokick_core)
   add_test(NAME zerokick_tests COMMAND zerokick_tests)
+  add_executable(zerokick_net_tests tests/net_tests.cpp)
+  target_link_libraries(zerokick_net_tests PRIVATE zerokick_core)
+  add_test(NAME zerokick_net_tests COMMAND zerokick_net_tests)
   # By hand: how even the levels are, and pictures of every screen.
   add_executable(zerokick_balance tests/balance.cpp)
   target_link_libraries(zerokick_balance PRIVATE zerokick_sim)

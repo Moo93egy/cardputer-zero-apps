@@ -6,6 +6,7 @@
 #include <set>
 #include <string>
 
+#include "angles.h"
 #include "audio.h"
 #include "bot.h"
 #include "device.h"
@@ -33,6 +34,14 @@ static bool sane(const Match& m) {
 static void run_to(Match& m, Phase phase, int limit = 60 * 60) {
   const Input none[2] = {};
   for (int i = 0; i < limit && m.phase != phase; ++i) step(m, none);
+}
+
+static void test_angles() {
+  float worst = 0;
+  for (float x = -30; x < 30; x += .003f) worst = std::max({worst, std::fabs(sine(x) - std::sin(x)), std::fabs(cosine(x) - std::cos(x))});
+  for (float a = -3.14f; a < 3.14f; a += .001f) worst = std::max(worst, std::fabs(angle_of(3 * std::sin(a), 3 * std::cos(a)) - a));
+  CHECK(worst < 3e-5f);
+  CHECK(angle_of(0, 0) == 0);
 }
 
 static void test_teams() {
@@ -208,6 +217,7 @@ static void test_sounds() {
 }
 
 int main() {
+  test_angles();
   test_teams();
   test_goal();
   test_out_of_play();

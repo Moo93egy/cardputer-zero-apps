@@ -13,7 +13,7 @@ set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
 set(CPACK_PACKAGE_CONTACT "Moo93egy <218486756+Moo93egy@users.noreply.github.com>")
 set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "ZeroKick: six-a-side football in 3D")
 set(CPACK_PACKAGE_DESCRIPTION
-    "Football for the Cardputer Zero, drawn on its 3D chip at 60 frames per second: 30 countries and 5 clubs with invented players, three levels, penalties and replays.")
+    "Football for the Cardputer Zero, drawn on its 3D chip at 60 frames per second: 30 countries and 5 clubs with invented players, against the computer or another Zero over Wi-Fi.")
 set(CPACK_STRIP_FILES TRUE)
 set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
 set(CPACK_DEBIAN_PACKAGE_ARCHITECTURE "arm64")

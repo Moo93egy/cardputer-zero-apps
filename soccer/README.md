@@ -8,8 +8,9 @@ Package `zerokick`, share code `KICK`.
 - 30 countries, five from each continent, and 5 big clubs. All clubs and players are invented.
 - Two halves of two minutes against the computer (easy, normal, hard), with throw-ins, corners, free kicks,
   penalties, extra time ("the next goal wins") and a penalty shootout.
+- Zero against Zero over Wi-Fi, see below.
 - A replay of every goal, day, night or rain, and sound that is computed, not recorded.
-- Planned: one against one over Wi-Fi, a cup, HDMI, gamepads.
+- Planned: a cup, HDMI, gamepads, two against two.
 
 | Key | With the ball | Without |
 |---|---|---|
@@ -19,10 +20,23 @@ Package `zerokick`, share code `KICK`.
 | L | sprint | sprint |
 | Esc | pause | pause |
 
+## Two players
+
+1. Both Zeros must be in the same network; the hotspot of a phone works too. Guest networks that keep their
+   clients apart do not work. Both need the same version of ZeroKick.
+2. On both, choose **Wi-Fi match**. One opens a match, the other joins it.
+3. Both choose a team and press Enter. The host changes the stadium with L.
+
+Both devices run the whole match and send each other only the pressed keys, 60 times per second over UDP port
+41010. Keys that have not arrived yet are guessed; after a wrong guess the match goes back a few steps and
+forward again (rollback). So one's own keys act at once, and a lost datagram does not matter because the next
+one repeats what is missing. This needs the same result on both sides to the last bit: the rules use no maths
+from the system besides `sqrt` (`src/angles.h`), and both sides compare a fingerprint twice per second.
+
 ## Install
 
 ```sh
-curl -fLo /tmp/zerokick.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/main/dist/zerokick_0.1.0_arm64.deb && sudo apt install -y /tmp/zerokick.deb
+curl -fLo /tmp/zerokick.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/main/dist/zerokick_0.2.0_arm64.deb && sudo apt install -y /tmp/zerokick.deb
 ```
 
 ## How it is built
@@ -32,6 +46,7 @@ curl -fLo /tmp/zerokick.deb https://raw.githubusercontent.com/Moo93egy/cardputer
 | `src/sim.*`, `src/ai.cpp` | Rules, ball and computer players in fixed steps of 1/60 s. The whole match is one plain struct, so replays just keep copies, and the same inputs always give the same match |
 | `src/teams.*` | The 35 teams and their players |
 | `src/gl.*`, `src/render.*` | OpenGL ES 2.0 on the render node without a window; draws at 640x340, averages down to 320x170 and copies to `/dev/fb_lcd` |
+| `src/net.*`, `src/link.*`, `src/rollback.*` | UDP, finding an opponent, and one match on two devices |
 | `src/game.*` | Menus, camera, score display, replays |
 | `src/audio.*` | Sounds and the crowd, mixed in a thread, through ALSA |
 | `src/font_data.cpp` | Inter as a texture, from `tools/make_fonts.py` |
@@ -40,7 +55,7 @@ Needs CMake, a C++20 compiler (`g++-aarch64-linux-gnu` for the package) and the 
 `libegl-dev` and `libgles-dev`; the libraries themselves are loaded at run time.
 
 ```sh
-cmake -S . -B build -G Ninja && cmake --build build && build/zerokick_tests
+cmake -S . -B build -G Ninja && cmake --build build && build/zerokick_tests && build/zerokick_net_tests
 scripts/build-deb.sh                       # arm64 .deb into dist/
 build/zerokick_pictures /tmp/pictures      # plays a match and saves pictures of every screen
 build/zerokick_balance 100                 # how often each level wins

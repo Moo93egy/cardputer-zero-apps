@@ -19,6 +19,7 @@ struct Look {
   Kit kits[2], keepers[2];
   int team[2] = {0, 0};  // for the players' looks
   Weather weather = Weather::Day;
+  int me = 0;            // whose player gets the golden ring
 };
 
 struct V3 {
