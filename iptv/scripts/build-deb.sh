@@ -1,5 +1,5 @@
 #!/bin/sh
-# Cross-builds the arm64 .deb for the Cardputer Zero. Usage: tools/build-deb.sh [sysroot-dir]
+# Cross-builds the arm64 .deb for the Cardputer Zero. Usage: scripts/build-deb.sh [sysroot-dir]
 # Writes dist/iptv-smartzeros_<version>_arm64.deb
 set -eu
 cd "$(dirname "$0")/.."

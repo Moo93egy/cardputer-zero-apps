@@ -5,7 +5,7 @@
 #   /usr/share/APPLaunch/share/images/labdash.png    launcher icon
 #   /usr/share/labdash/fonts, demo/, config.example.json
 #
-# Build:  cmake --build build && (cd build && cpack -G DEB)   or tools/build-deb.sh
+# Build:  cmake --build build && (cd build && cpack -G DEB)   or scripts/build-deb.sh
 
 set(LABDASH_MAINTAINER "Moo93egy <218486756+Moo93egy@users.noreply.github.com>"
     CACHE STRING "Maintainer field of the .deb (the Store rejects a placeholder)")

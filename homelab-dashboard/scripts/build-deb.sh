@@ -2,7 +2,7 @@
 # Builds the LabDash .deb for the Cardputer Zero in an arm64 Debian 13 container.
 # Needs Docker. On an x86 host, arm64 emulation must be set up once:
 #   docker run --privileged --rm tonistiigi/binfmt --install arm64
-# Usage: tools/build-deb.sh [output-dir]     (default: dist)
+# Usage: scripts/build-deb.sh [output-dir]     (default: dist)
 set -eu
 cd "$(dirname "$0")/.."
 OUT="${1:-dist}"

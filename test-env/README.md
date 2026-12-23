@@ -47,7 +47,7 @@ the screen live in a WSLg window.
 
 ```bash
 python3 test-env/cz.py boot                 # ~35 s to SSH under emulation
-python3 test-env/cz.py install podshelf/dist/podshelf_0.1.0_arm64.deb
+python3 test-env/cz.py install dist/podshelf_0.4.0_arm64.deb
 python3 test-env/cz.py launch podshelf      # package name or a .desktop path
 python3 test-env/cz.py key down down enter  # also: esc, tab, ctrl+c, 6, ...
 python3 test-env/cz.py type "hello world"
