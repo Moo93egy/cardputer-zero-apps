@@ -123,8 +123,11 @@ Pad open_pad(int fd) {
 constexpr struct {
   uint32_t button;
   unsigned code;
-} kPadCodes[] = {{Pad::Up, key::kUp}, {Pad::Down, key::kDown}, {Pad::Left, key::kLeft}, {Pad::Right, key::kRight}, {Pad::South, key::kSouth},
-                 {Pad::East, key::kEast}, {Pad::West, key::kWest}, {Pad::Shoulder, key::kShoulder}, {Pad::Start, key::kStart}};
+} kPadCodes[] = {
+    {Pad::Up, key::kUp}, {Pad::Down, key::kDown}, {Pad::Left, key::kLeft}, {Pad::Right, key::kRight}, {Pad::South, key::kSouth},
+    {Pad::East, key::kEast}, {Pad::West, key::kWest}, {Pad::North, key::kNorth}, {Pad::L1, key::kL1}, {Pad::R1, key::kR1},
+    {Pad::L2, key::kL2}, {Pad::R2, key::kR2}, {Pad::Select, key::kSelect}, {Pad::Start, key::kStart}, {Pad::Twice, key::kTwice},
+    {Pad::AimUp, key::kAimUp}, {Pad::AimDown, key::kAimDown}, {Pad::AimLeft, key::kAimLeft}, {Pad::AimRight, key::kAimRight}};
 
 bool is_arrow(unsigned code) {
   for (const unsigned k : {key::kF, key::kZ, key::kX, key::kC, key::kUp, key::kLeft, key::kRight, key::kDown})
@@ -152,14 +155,15 @@ void Keyboard::scan() {
   }
   for (const std::string& path : paths) {
     if (std::any_of(devices_.begin(), devices_.end(), [&](const Device& d) { return d.path == path; })) continue;
-    const int fd = ::open(path.c_str(), O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+    int fd = ::open(path.c_str(), O_RDWR | O_NONBLOCK | O_CLOEXEC);  // writing: rumble
+    if (fd < 0) fd = ::open(path.c_str(), O_RDONLY | O_NONBLOCK | O_CLOEXEC);
     if (fd < 0) continue;
     const Source source = env ? Source::Keyboard : source_of(fd);
     if (source == Source::Other) {
       close(fd);
       continue;
     }
-    devices_.push_back({fd, path, {}, source == Source::Pad, {}, 0});
+    devices_.push_back({fd, path, {}, source == Source::Pad, {}});
     if (source == Source::Pad) devices_.back().pad = open_pad(fd);
   }
 }
@@ -219,6 +223,26 @@ void Keyboard::read_pad(Device& d, double now, std::vector<unsigned>& pressed) {
     }
   }
   if (direction) d.repeat = now + .12;
+}
+
+void Keyboard::rumble(float force, int ms) {
+  for (Device& d : devices_) {
+    if (!d.is_pad || d.path != last_ || d.effect == -2) continue;
+    ff_effect e{};
+    e.type = FF_RUMBLE;
+    e.id = static_cast<__s16>(d.effect);
+    e.replay.length = static_cast<__u16>(ms);
+    e.u.rumble.strong_magnitude = static_cast<__u16>(force * 65535);
+    e.u.rumble.weak_magnitude = static_cast<__u16>(force * 40000);
+    if (ioctl(d.fd, EVIOCSFF, &e) < 0) {
+      d.effect = -2;
+      continue;
+    }
+    d.effect = e.id;
+    input_event go{};
+    go.type = EV_FF, go.code = static_cast<__u16>(e.id), go.value = 1;
+    if (write(d.fd, &go, sizeof go) < 0) d.effect = -2;
+  }
 }
 
 const Pad* Keyboard::pad() const {

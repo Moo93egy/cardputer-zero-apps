@@ -6,15 +6,20 @@
 namespace zk {
 namespace {
 
-uint8_t pack(const Input& i) {
-  return static_cast<uint8_t>((i.mx + 1) | (i.my + 1) << 2 | i.pass << 4 | i.shoot << 5 | i.sprint << 6 | i.high << 7);
+// Three bytes for one step
+uint32_t pack(const Input& i) {
+  const auto nibble = [](int v) { return static_cast<uint32_t>(std::clamp(v, -kStick, kStick) + kStick); };
+  return nibble(i.mx) | nibble(i.my) << 4 | static_cast<uint32_t>(i.ax + 1) << 8 | static_cast<uint32_t>(i.ay + 1) << 10 | static_cast<uint32_t>(i.pass) << 12 |
+         static_cast<uint32_t>(i.shoot) << 13 | static_cast<uint32_t>(i.high) << 14 | static_cast<uint32_t>(i.sprint) << 15 |
+         static_cast<uint32_t>(i.through) << 16 | static_cast<uint32_t>(i.change) << 17 | static_cast<uint32_t>(i.close) << 18;
 }
 
-Input unpack(uint8_t b) {
+Input unpack(uint32_t b) {
+  const auto part = [b](int from, uint32_t mask, int half) { return static_cast<int8_t>(std::min(static_cast<int>(b >> from & mask), 2 * half) - half); };
   Input i;
-  i.mx = static_cast<int8_t>(std::min(b & 3, 2) - 1);
-  i.my = static_cast<int8_t>(std::min(b >> 2 & 3, 2) - 1);
-  i.pass = b >> 4 & 1, i.shoot = b >> 5 & 1, i.sprint = b >> 6 & 1, i.high = b >> 7 & 1;
+  i.mx = part(0, 15, kStick), i.my = part(4, 15, kStick), i.ax = part(8, 3, 1), i.ay = part(10, 3, 1);
+  i.pass = b >> 12 & 1, i.shoot = b >> 13 & 1, i.high = b >> 14 & 1, i.sprint = b >> 15 & 1;
+  i.through = b >> 16 & 1, i.change = b >> 17 & 1, i.close = b >> 18 & 1;
   return i;
 }
 
@@ -25,7 +30,7 @@ struct Header {
   int8_t lead;
   uint8_t count;
 };
-constexpr size_t kHeader = 22;
+constexpr size_t kHeader = 22, kKeyBytes = 3;
 
 }  // namespace
 
@@ -110,8 +115,11 @@ size_t Rollback::write(uint8_t* out) const {
   std::memcpy(out, words, sizeof words);
   out[20] = static_cast<uint8_t>(h.lead);
   out[21] = h.count;
-  for (uint32_t i = 0; i < h.count; ++i) out[kHeader + i] = pack(keys_[me_][at(acked_ + i)]);
-  return kHeader + h.count;
+  for (uint32_t i = 0; i < h.count; ++i) {
+    const uint32_t key = pack(keys_[me_][at(acked_ + i)]);
+    for (uint32_t k = 0; k < kKeyBytes; ++k) out[kHeader + kKeyBytes * i + k] = static_cast<uint8_t>(key >> 8 * k);
+  }
+  return kHeader + kKeyBytes * h.count;
 }
 
 bool Rollback::read(const uint8_t* in, size_t len) {
@@ -120,14 +128,15 @@ bool Rollback::read(const uint8_t* in, size_t len) {
   std::memcpy(words, in, sizeof words);
   const Header h{words[0], words[1], words[2], words[3], words[4], static_cast<int8_t>(in[20]), in[21]};
   // Never ahead of what I sent, never keys from beyond the ring.
-  if (len != kHeader + h.count || h.ack > local_ || h.start > remote_ || h.count > 64) return false;
+  if (len != kHeader + kKeyBytes * h.count || h.ack > local_ || h.start > remote_ || h.count > 64) return false;
   acked_ = std::max(acked_, h.ack);
   const int other = 1 - me_;
   for (uint32_t i = 0; i < h.count; ++i) {
     const uint32_t f = h.start + i;
     if (f != remote_) continue;
     if (f >= told_ + 100) break;
-    const Input key = unpack(in[kHeader + i]);
+    const uint8_t* k = in + kHeader + kKeyBytes * i;
+    const Input key = unpack(k[0] | static_cast<uint32_t>(k[1]) << 8 | static_cast<uint32_t>(k[2]) << 16);
     keys_[other][at(f)] = key;
     if (f < frame_ && !same(used_[at(f)], key)) wrong_ = std::min(wrong_, f);
     ++remote_;

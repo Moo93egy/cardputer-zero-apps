@@ -120,7 +120,14 @@ static void play(Pair& p, Seen out[2], double limit, float skew = 0, const std::
       if (l.state() != Link::State::Playing) continue;
       Rollback& g = l.game();
       if (g.should_wait()) continue;
-      if (!g.step(bots[s].play(g.now(), s))) ++out[s].stalls;
+      Input in = bots[s].play(g.now(), s);
+      if (s == 0) {  // a controller: slanted directions and its own moves, now and then
+        const uint32_t n = g.frame() / 20;
+        in.mx = static_cast<int8_t>(in.mx * 5 / 7);
+        in.through = n % 11 == 3, in.change = n % 13 == 5, in.close = n % 7 == 2;
+        in.ax = static_cast<int8_t>(n % 17 == 4), in.ay = static_cast<int8_t>(n % 19 == 6 ? -1 : 0);
+      }
+      if (!g.step(in)) ++out[s].stalls;
       while (const Match* m = g.next_final()) {
         out[s].prints[++out[s].final_steps] = fingerprint(*m);
         out[s].goals = m->score[0] + m->score[1];

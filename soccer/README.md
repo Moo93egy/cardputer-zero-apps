@@ -13,19 +13,37 @@ Package `zerokick`, share code `KICK`.
 - Game controllers by USB or Bluetooth, and picture and sound on an HDMI monitor, see below.
 - Planned: a cup, two against two.
 
-| Key | Controller | With the ball | Without |
-|---|---|---|---|
-| F Z X C or the arrows | stick, direction buttons | run | run |
-| J | A, Cross | pass | change player |
-| K | B, Circle | shoot, hold for power | slide |
-| I | X or Y, Square or Triangle | long high ball, cross | call a team-mate to help |
-| L | any shoulder button | sprint: hold, or tap to keep running | the same |
-| Esc | Start | pause | pause |
+| Key | With the ball | Without |
+|---|---|---|
+| F Z X C or the arrows | run | run |
+| J | pass | change player |
+| K | shoot, hold for power | slide |
+| I | long high ball, cross | call a team-mate to help |
+| L | sprint: hold, or tap to keep running | the same |
+| Esc | pause | pause |
 
-A pass or shot asked for shortly before the ball arrives is played first time. On controllers with Nintendo's
-layout the places count, not the letters: the lower button passes.
+A pass or shot asked for shortly before the ball arrives is played first time.
 
 ## Controllers
+
+The keyboard stays simple; a controller can do more. The buttons are named as on the connected one, here Xbox:
+
+| Button | With the ball | Without |
+|---|---|---|
+| Stick | run in every direction, slowly when pushed half | the same |
+| A | pass | change player |
+| B | shoot, hold for power | slide |
+| X | long high ball, cross | call a team-mate to help |
+| Y | through ball into the space in front of a team-mate | |
+| RB, RT | sprint | sprint |
+| LB | | change player |
+| LT | close control: slower, harder to rob | face the opponent, wins the ball more often |
+| LB or LT, with B | chip over a goalkeeper who has come out | |
+| Right stick | pass that way | change to the player that way |
+
+**Settings > Controller** has the presets *Standard*, *Shoot on the left* (X shoots, B crosses) and *Simple* (the four
+moves of the keyboard, every shoulder button sprints). There every move can also get another button, and rumble can be
+turned off. Xbox, PlayStation, Nintendo and NES/SNES style controllers each remember their own choice.
 
 Plug a controller into the USB port, or pair it by Bluetooth once: put it into pairing mode and run
 
@@ -36,11 +54,11 @@ bluetoothctl pair AA:BB:CC:DD:EE:FF && bluetoothctl trust AA:BB:CC:DD:EE:FF && b
 
 A PlayStation 3 controller works by cable; press its PS button. By Bluetooth it depends on the system.
 On USB copies of the NES and SNES controllers, Select plays the high ball and a direction tapped twice sprints,
-because the NES one has only two buttons.
+because the NES one has only two other buttons. In the menus, A means yes on them.
 
 The switch between the USB-A and the left USB-C port must be on "host".
 A controller can come and go while the game runs. The game reads the kernel's input devices itself, so anything Linux
-knows as a gamepad or joystick works. In the menus, the lower button is OK and the right one goes back.
+knows as a gamepad or joystick works. In the menus, the lower button means yes and the right one goes back.
 
 ## HDMI
 
@@ -71,7 +89,7 @@ from the system besides `sqrt` (`src/angles.h`), and both sides compare a finger
 ## Install
 
 ```sh
-curl -fLo /tmp/zerokick.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/main/dist/zerokick_0.3.1_arm64.deb && sudo apt install -y /tmp/zerokick.deb
+curl -fLo /tmp/zerokick.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/main/dist/zerokick_0.4.0_arm64.deb && sudo apt install -y /tmp/zerokick.deb
 ```
 
 ## How it is built
@@ -82,7 +100,7 @@ curl -fLo /tmp/zerokick.deb https://raw.githubusercontent.com/Moo93egy/cardputer
 | `src/teams.*` | The 35 teams and their players |
 | `src/gl.*`, `src/render.*` | OpenGL ES 2.0 on the render node without a window; draws at 640x340, averages down to 320x170 and copies to `/dev/fb_lcd`; on a monitor it draws in its size |
 | `src/tv*.*` | The monitor: finding it, a full-screen Wayland window, or direct output through DRM |
-| `src/pad.*`, `src/device.*` | Controllers, keyboard and built-in screen |
+| `src/pad.*`, `src/buttons.*`, `src/device.*` | Controllers, what their buttons do, keyboard and built-in screen |
 | `src/net.*`, `src/link.*`, `src/rollback.*` | UDP, finding an opponent, and one match on two devices |
 | `src/game.*` | Menus, camera, score display, replays |
 | `src/audio.*` | Sounds and the crowd, mixed in a thread, through ALSA or, for the monitor, PulseAudio |

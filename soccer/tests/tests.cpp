@@ -12,6 +12,7 @@
 #include "audio.h"
 #include "bot.h"
 #include "device.h"
+#include "buttons.h"
 #include "game.h"
 #include "sim.h"
 #include "teams.h"
@@ -137,7 +138,7 @@ static void test_keys() {
   Match m;
   set_up(m);
   Input in[2];
-  in[0].mx = 1, in[0].high = true;
+  in[0].mx = kStick, in[0].high = true;
   float top = 0;
   step(m, in), in[0] = {};
   CHECK(m.sel[0] == 4 && m.ball.owner < 0);
@@ -147,12 +148,12 @@ static void test_keys() {
 
   set_up(m);
   m.pl[4].p = {-7, 9}, m.pl[5].p = {2, 9};  // a triangle: first across, then forward without stopping
-  in[0].my = 1, in[0].pass = true;
+  in[0].my = kStick, in[0].pass = true;
   step(m, in), in[0] = {};
   CHECK(m.sel[0] == 4);
   for (int i = 0; i < 12; ++i) step(m, in);
   CHECK(m.ball.owner < 0);
-  in[0].mx = 1, in[0].pass = true;
+  in[0].mx = kStick, in[0].pass = true;
   step(m, in), in[0].pass = false;
   CHECK(m.sel[0] == 4);  // still the same player
   bool on = false;
@@ -266,7 +267,7 @@ static void test_pads() {
   pad.start(0x045e, 0, xbox);
   CHECK(pad.held() == 0 && pad.style() == Pad::Style::Letters);
   pad.event(EV_KEY, BTN_SOUTH, 1), pad.event(EV_ABS, ABS_RZ, 1000);
-  CHECK(pad.held() == (Pad::South | Pad::Shoulder));
+  CHECK(pad.held() == (Pad::South | Pad::R2));
   pad.event(EV_KEY, BTN_SOUTH, 0), pad.event(EV_ABS, ABS_RZ, 0);
   pad.event(EV_ABS, ABS_X, 5000);  // a worn stick
   CHECK(pad.held() == 0);
@@ -282,10 +283,14 @@ static void test_pads() {
   pad.start(0x054c, 0, sticks);
   CHECK(pad.held() == 0 && pad.style() == Pad::Style::Shapes);
   pad.event(EV_ABS, ABS_RZ, 255);
-  CHECK(pad.held() == 0);
-  // Two shoulder buttons with one meaning
+  CHECK(pad.held() == Pad::AimDown);
+  pad.event(EV_ABS, ABS_RZ, 128);
+  // The left button has different codes: Sony's go by the place, Xbox drivers by the letter.
+  pad.event(EV_KEY, BTN_WEST, 1);
+  CHECK(pad.held() == Pad::West);
+  pad.event(EV_KEY, BTN_WEST, 0);
   pad.event(EV_KEY, BTN_TL, 1), pad.event(EV_KEY, BTN_TR, 1), pad.event(EV_KEY, BTN_TL, 0);
-  CHECK(pad.held() == Pad::Shoulder);
+  CHECK(pad.held() == Pad::R1);
   pad.event(EV_KEY, BTN_TR, 0);
   CHECK(pad.held() == 0);
   // A simple USB controller with numbered buttons
@@ -298,12 +303,12 @@ static void test_pads() {
   pad.start(0x081f, 0xe401, cross);
   CHECK(pad.held() == 0 && pad.style() == Pad::Style::Retro);
   pad.event(EV_KEY, BTN_BASE3, 1);
-  CHECK(pad.held() == Pad::West);
+  CHECK(pad.held() == Pad::Select);
   pad.event(EV_KEY, BTN_BASE3, 0);
   const auto push = [&pad](int x, double now) { return pad.event(EV_ABS, ABS_X, x), pad.held(now); };
   CHECK(push(255, 1) == Pad::Right && push(127, 1.1) == 0);
-  CHECK(push(255, 1.2) == (Pad::Right | Pad::Shoulder));  // twice: sprint until the direction is let go
-  CHECK(push(255, 4) == (Pad::Right | Pad::Shoulder) && push(127, 4.1) == 0);
+  CHECK(push(255, 1.2) == (Pad::Right | Pad::Twice));  // twice: sprint until the direction is let go
+  CHECK(push(255, 4) == (Pad::Right | Pad::Twice) && push(127, 4.1) == 0);
   CHECK(push(255, 5) == Pad::Right && push(127, 5.1) == 0 && push(0, 5.2) == Pad::Left);  // another direction
   Settings settings;
   Game game(3, settings);
@@ -316,6 +321,80 @@ static void test_pads() {
   pad.start(0x054c, 0x0268, sticks);
   pad.event(EV_KEY, BTN_JOYSTICK + 14, 1), pad.event(EV_KEY, BTN_JOYSTICK + 7, 1);
   CHECK(pad.held() == (Pad::South | Pad::Left));
+}
+
+static void test_buttons() {
+  Buttons b = preset(0, 0);
+  CHECK(buttons_for(b, 0, Action::Sprint) == "RB, RT" && buttons_for(b, 0, Action::Pass) == "A");
+  assign(b, kTop, Action::Pass);  // the two change places
+  CHECK(buttons_for(b, 0, Action::Pass) == "Y" && buttons_for(b, 0, Action::Through) == "A");
+  CHECK(to_buttons(to_number(b)) == b);
+  CHECK(button_for(preset(kRetroStyle, 0), kRetroStyle, Action::High) == "Select");
+
+  // Through the menus: Settings, Controller, the second row (Pass), then the upper button
+  Settings settings;
+  Game game(3, settings);
+  Axis hat[Pad::kAxes];
+  hat[ABS_HAT0X] = hat[ABS_HAT0Y] = {0, -1, 1}, hat[ABS_X] = hat[ABS_Y] = {0, -32768, 32767};
+  Pad pad;
+  pad.start(0x045e, 0, hat);
+  game.set_pad(&pad);
+  for (const unsigned k : {key::kDown, key::kDown, key::kDown, key::kSouth, key::kDown, key::kDown, key::kDown, key::kSouth}) game.key(k);
+  CHECK(game.screen() == Screen::Buttons);
+  for (const unsigned k : {key::kDown, key::kSouth, key::kNorth}) game.key(k);
+  CHECK(game.settings().preset[0] == kOwn && game.settings().buttons(0) == b);
+  Settings again;
+  again.load(game.settings().save());
+  CHECK(again.buttons(0) == b && again.buttons(1) == preset(1, 0));
+  for (const unsigned k : {key::kEast, key::kEast}) game.key(k);
+  CHECK(game.screen() == Screen::Title);
+
+  // In the match: the chosen buttons, and the stick in every direction
+  for (const unsigned k : {key::kUp, key::kUp, key::kUp, key::kSouth, key::kSouth, key::kSouth, key::kSouth}) game.key(k);
+  CHECK(game.screen() == Screen::Match);
+  pad.event(EV_ABS, ABS_X, 30000), pad.event(EV_ABS, ABS_Y, -8000);
+  game.set_pad(&pad);
+  const auto input = [&game](unsigned key) {
+    for (int i = 0; i < 3; ++i) game.update(kDt, [key](unsigned c) { return c == key; });
+    return game.match().before[0];
+  };
+  CHECK(input(key::kNorth).pass && !input(key::kNorth).through && input(key::kSouth).through && input(key::kL1).change && input(key::kL2).close);
+  CHECK(input(key::kAimUp).ay == 1 && input(key::kJ).pass);
+  CHECK(input(0).mx == kStick && input(0).my > 0 && input(0).my < kStick / 2);
+}
+
+// Moves that only controllers have
+static void test_moves() {
+  int chips = 0, arrived = 0;
+  float won = 0;
+  for (unsigned n = 0; n < 40; ++n) {
+    Match m;
+    m.cpu[0] = false;
+    start_match(m, n + 1);
+    m.phase = Phase::Play;
+    for (int i = 0; i < kPlayers; ++i)
+      if (i != 5 && i != 6) m.pl[i].p = {-15.f + static_cast<float>(i % 6), static_cast<float>(i - 6) * 2};
+    m.pl[6].p = {18, 0};  // the goalkeeper has come out
+    m.pl[5].p = {12, 0};
+    m.ball.owner = m.ball.last = m.sel[0] = 5;
+    m.ball.x = 12.5f, m.ball.y = 0;
+    kick_chip(m, 5, 0, 1);
+    const Input none[2] = {};
+    for (int i = 0; i < 90 && m.phase == Phase::Play; ++i) step(m, none);
+    chips += m.phase == Phase::Goal;
+
+    start_match(m, n + 1);
+    m.phase = Phase::Play;
+    for (int i = kTeam; i < kPlayers; ++i) m.pl[i].p.x = -10;  // nobody in the way
+    m.ball.owner = m.ball.last = m.sel[0] = 3;
+    m.pl[3].p = {-6, 0}, m.pl[4].p = {2, 3};
+    m.ball.x = -5.5f, m.ball.y = 0;
+    kick_through(m, 3, 4, .5f);
+    for (int i = 0; i < 150 && m.ball.owner < 0; ++i) step(m, none);
+    if (m.ball.owner == 4) ++arrived, won += m.pl[4].p.x - 2;
+  }
+  std::printf("chips over the goalkeeper: %d of 40; through balls: %d of 40, %.1f m gained\n", chips, arrived, won / static_cast<float>(std::max(1, arrived)));
+  CHECK(chips >= 14 && arrived >= 34 && won / static_cast<float>(std::max(1, arrived)) > 3);
 }
 
 // A tap on sprint keeps running until the player stops; a longer press ends with the key.
@@ -338,7 +417,7 @@ static void test_sprint() {
   CHECK(run(20));
   down = {};
   CHECK(!run(5));
-  down = {key::kRight, key::kShoulder};
+  down = {key::kRight, key::kR1};
   CHECK(run(30));
   down = {key::kRight};
   CHECK(!run(5));
@@ -367,6 +446,8 @@ int main() {
   test_menus();
   test_sounds();
   test_pads();
+  test_buttons();
+  test_moves();
   test_sprint();
   std::printf(g_failed ? "%d checks failed\n" : "all checks passed\n", g_failed);
   return g_failed != 0;

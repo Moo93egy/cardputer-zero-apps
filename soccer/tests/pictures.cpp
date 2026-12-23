@@ -98,6 +98,9 @@ int main(int argc, char** argv) {
     std::getenv("ZEROKICK_RETRO") ? pad.start(0x081f, 0xe401, axes) : pad.start(0x054c, 0x0268, axes);
     game.set_pad(style > 0 ? &pad : nullptr);
     keys(key::kDown, 3), keys(key::kEnter, 1), run(20), save("settings");
+    keys(key::kDown, 3), keys(key::kEnter, 1), run(4), save("buttons");
+    if (style > 0) keys(key::kDown, 1), keys(key::kEnter, 1), save("buttons-ask"), keys(key::kEsc, 1);
+    keys(key::kEsc, 1);
     keys(key::kEsc, 1), keys(key::kUp, 1), keys(key::kEnter, 1), run(20), save("help");
     keys(key::kRight, 1), run(10), save("help2");
     keys(key::kEsc, 1), keys(key::kUp, 2);

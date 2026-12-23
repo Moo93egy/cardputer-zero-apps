@@ -93,6 +93,7 @@ int main() {
     game.set_pad(keyboard.pad());
     game.update(static_cast<float>(t - last), [&keyboard](unsigned code) { return keyboard.held(code); });
     last = t;
+    if (const Rumble shake = game.take_rumble(); shake.ms > 0) keyboard.rumble(shake.force, shake.ms);
     tv.poll(t, game.settings().tv);
     game.set_tv(tv.status());
     audio::monitor(tv.on() && game.settings().tv_sound);

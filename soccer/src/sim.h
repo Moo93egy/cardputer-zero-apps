@@ -33,14 +33,33 @@ inline V2 unit(V2 a, V2 fallback = {1, 0}) {
   return l > 1e-4f ? a * (1 / l) : fallback;
 }
 
+constexpr int kStick = 7;  // the stick pushed all the way
+
 struct Input {
-  int8_t mx = 0, my = 0;  // -1, 0, 1; my = 1 is away from the camera
+  int8_t mx = 0, my = 0;  // -kStick..kStick; my > 0 is away from the camera
   bool pass = false, shoot = false, high = false, sprint = false;  // high: a long ball over the opponents
+  // Only controllers have buttons for these.
+  bool through = false;   // a pass into the space in front of a team-mate
+  bool change = false;    // another player
+  bool close = false;     // slow with the ball close, or facing the opponent who has it
+  int8_t ax = 0, ay = 0;  // -1, 0, 1: pass to, or change to, the player over there
 };
+
+inline V2 stick_of(const Input& in) {  // up to length 1
+  const V2 v{static_cast<float>(in.mx) / kStick, static_cast<float>(in.my) / kStick};
+  const float l = len(v);
+  return l < .25f ? V2{} : l > 1 ? unit(v) : v;
+}
+// Up or down for shots: all the way with a diagonal, too.
+inline float aim_of(const Input& in) {
+  const int most = in.mx < 0 ? -in.mx : in.mx, side = in.my < 0 ? -in.my : in.my;
+  return in.my == 0 ? 0 : static_cast<float>(in.my) / static_cast<float>(most > side ? most : side);
+}
 
 enum class Act : uint8_t { Run, Kick, Slide, Fall, Dive, Hold, Throw, Cheer, Sad };
 enum class Phase : uint8_t { Restart, Play, Goal, HalfTime, Shootout, FullTime };
 enum class Kind : uint8_t { Kickoff, Throw, Corner, GoalKick, FreeKick, Penalty };
+enum class Pass : uint8_t { Short, High, Through };
 enum class Level : uint8_t { Easy, Normal, Hard };
 
 enum Event : uint32_t {
@@ -92,7 +111,9 @@ struct Match {
   bool charging[2] = {false, false};
   float buffered[2] = {0, 0};  // a shot asked for before the ball arrives
   float asked[2] = {0, 0};     // the same for a pass
-  bool asked_high[2] = {false, false};
+  Pass asked_kind[2] = {Pass::Short, Pass::Short};
+  V2 asked_way[2];             // where to; nothing: where the stick points when the ball comes
+  float run[2] = {0, 0};       // the receiver of a through ball runs after it by himself
   Input before[2];
   // Restart
   int8_t side = 0, taker = -1, scorer = -1;
@@ -122,8 +143,10 @@ int winner(const Match& m);
 float rnd(Match& m);                   // 0..1
 float rnd2(Match& m);                  // -1..1, more often near 0
 void kick_shot(Match& m, int player, float power, float aim, float error);
+void kick_chip(Match& m, int player, float aim, float error);  // over the goalkeeper
 void kick_pass(Match& m, int player, int to, float error);
 void kick_high(Match& m, int player, int to, float error);
+void kick_through(Match& m, int player, int to, float error);
 void kick_clear(Match& m, int player, V2 direction);
 int pick_receiver(const Match& m, int player, V2 direction, bool high = false);
 float lane(const Match& m, V2 a, V2 b, int against);  // distance of the closest opponent to a line

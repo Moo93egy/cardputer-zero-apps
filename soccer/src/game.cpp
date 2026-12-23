@@ -16,9 +16,6 @@ constexpr Color kWhite{255, 255, 255, 255}, kGold{255, 216, 74, 255}, kSoft{190,
 constexpr Color kPanel{10, 18, 38, 215}, kBlue{58, 130, 246, 255}, kGreen{74, 222, 128, 255}, kRed{240, 82, 82, 255};
 constexpr const char* kLevels[] = {"Easy", "Normal", "Hard"};
 constexpr const char* kSkies[] = {"Day", "Night", "Rain"};
-// Pass, shot, long ball and sprint as they are printed on the controllers, by Pad::Style.
-constexpr const char* kButtons[][4] = {{"A", "B", "X", "RB"}, {"Cross", "Circle", "Square", "R1"}, {"B", "A", "Y", "R"}, {"B", "A", "Select", "R"}};
-constexpr int kRetro = 3;  // NES and SNES copies: the NES one has no shoulder buttons
 constexpr size_t kPast = 270;  // steps kept for the replay
 constexpr float kReplaySpeed = .55f;
 constexpr int kReplayCut = 75;  // steps of the celebration that the replay leaves out
@@ -40,7 +37,8 @@ const char* Game::player_name(int player) const { return kTeams[teams_[side_of(p
 std::string Settings::save() const {
   std::ostringstream out;
   out << "team " << team << "\nrival " << rival << "\nlevel " << level << "\nweather " << weather << "\nsound " << sound << "\ntv " << tv
-      << "\ntv_sound " << tv_sound << "\n";
+      << "\ntv_sound " << tv_sound << "\nrumble " << rumble << "\n";
+  for (int i = 0; i < kStyles; ++i) out << "preset" << i << " " << preset[i] << "\nown" << i << " " << to_number(own[i]) << "\n";
   return out.str();
 }
 
@@ -56,6 +54,11 @@ void Settings::load(const std::string& text) {
     if (name == "sound") sound = value != 0;
     if (name == "tv") tv = value != 0;
     if (name == "tv_sound") tv_sound = value != 0;
+    if (name == "rumble") rumble = value != 0;
+    for (int i = 0; i < kStyles; ++i) {
+      if (name == "preset" + number(i) && value >= 0 && value <= kOwn) preset[i] = value;
+      if (name == "own" + number(i) && value >= 0) own[i] = to_buttons(value);
+    }
   }
   if (rival == team) rival = turn(team, 1, kTeamCount);
 }
@@ -78,10 +81,23 @@ std::string Game::hint(const char* keys, const char* buttons) const {
   std::string out;
   for (const char* p = buttons; *p; ++p) {
     const char* const found = p[1] == ':' && (p == buttons || p[-1] == ' ') ? std::strchr(kLetters, *p) : nullptr;
-    if (found && !(pad_ == kRetro && *p != 'X')) out += kButtons[pad_][found - kLetters];
+    // A means yes on copies of the NES controller, and it is the right one.
+    if (found) out += button_name(pad_, pad_ == kRetroStyle && *p != 'X' ? (*p == 'A' ? kRight : kBottom) : static_cast<int>(found - kLetters));
     else out += *p;
   }
   return out;
+}
+
+std::string Game::label(Action a) const { return button_for(set_.buttons(std::max(pad_, 0)), std::max(pad_, 0), a); }
+
+void Game::set_pad(const Pad* pad) {
+  pad_ = pad ? static_cast<int>(pad->style()) : -1;
+  stick_x_ = stick_y_ = 0;
+  if (pad) pad->stick(stick_x_, stick_y_);
+}
+
+void Game::shake(float force, int ms) {
+  if (set_.rumble && force >= rumble_.force) rumble_ = {force, ms};
 }
 
 // Shirts for the chosen teams. The second team changes if both look alike.
@@ -230,7 +246,8 @@ void Game::announce(const std::string& big, const std::string& small, Color c, f
 void Game::key(unsigned code) {
   int dx = 0, dy = 0;
   bool ok = false, esc = false, weather = false, pause = false;
-  if (pad_ == kRetro && screen_ != Screen::Match) {  // A means yes on these, and it is the right one
+  if (screen_ == Screen::Buttons && asking_ >= 0) return key_buttons(code, 0, 0, false, code == key::kEsc || code == key::kStart);
+  if (pad_ == kRetroStyle && screen_ != Screen::Match) {  // A means yes on these, and it is the right one
     if (code == key::kSouth) code = key::kEast;
     else if (code == key::kEast) code = key::kSouth;
   }
@@ -335,10 +352,12 @@ void Game::key(unsigned code) {
       if (ok || esc) go(back_), item_ = back_ == Screen::Title ? 2 : 1;
       break;
     case Screen::Setup:
-      item_ = turn(item_, dy, 3);
+      item_ = turn(item_, dy, 4);
       if (esc) go(back_), item_ = back_ == Screen::Title ? 3 : 2;
+      else if (item_ == 3 && ok) go(Screen::Buttons);
       else if (dx || ok) choose_setting(item_);
       break;
+    case Screen::Buttons: key_buttons(code, dx, dy, ok, esc); break;
     case Screen::Lobby: {
       const Link::State state = link_->state();
       if (esc) {
@@ -387,6 +406,31 @@ void Game::choose_setting(int item) {
   if (item == 2) set_.tv_sound = !set_.tv_sound;
 }
 
+// Items: the preset, the actions, rumble.
+void Game::key_buttons(unsigned code, int dx, int dy, bool ok, bool esc) {
+  if (asking_ >= 0) {
+    if (esc) asking_ = -1;
+    if (esc || pad_ < 0 || code < key::kSouth || code > key::kSelect) return;
+    Buttons b = set_.buttons(pad_);
+    assign(b, static_cast<int>(code - key::kSouth), static_cast<Action>(asking_));
+    set_.own[pad_] = b;
+    set_.preset[pad_] = kOwn;
+    asking_ = -1;
+    audio::play(Sfx::Ok);
+    return;
+  }
+  if (esc) {
+    go(Screen::Setup), item_ = 3;
+    return;
+  }
+  if (pad_ < 0 && !(dy || dx)) return;  // these belong to a controller
+  item_ = turn(item_, dy, kActions + 2);
+  if (pad_ < 0) return;
+  if (item_ == 0 && (dx || ok)) set_.preset[pad_] = turn(set_.preset[pad_], dx ? dx : 1, kPresets + 1);
+  else if (item_ == kActions + 1 && (dx || ok)) set_.rumble = !set_.rumble, shake(.7f, 200);
+  else if (ok) asking_ = item_ - 1;
+}
+
 // --- The match ---------------------------------------------------------------------
 
 // Sounds and words for what happened in the last step.
@@ -397,6 +441,14 @@ void Game::listen(const Match& m) {
   if (demo_) return;
   if (e & kEvShot) audio::play(Sfx::Shot, .9f);
   else if (e & kEvKick) audio::play(Sfx::Kick, .7f);
+  // For the hands: my own shots and tackles a little, goals most.
+  const int mine = m.sel[me_];
+  if (e & kEvShot && side_of(std::max<int>(m.ball.last, 0)) == me_) shake(.35f, 90);
+  if (e & (kEvTackle | kEvFoul) && m.pl[mine].act != Act::Run) shake(.6f, 180);
+  if (e & kEvSteal && len(m.pl[mine].p - ball2(m)) < 1.5f) shake(.3f, 100);
+  if (e & kEvPost) shake(.6f, 220);
+  if (e & kEvSave) shake(.4f, 150);
+  if (e & kEvGoal) shake(m.side == me_ ? 1.f : .6f, m.side == me_ ? 600 : 300);
   if (e & kEvBounce) audio::play(Sfx::Bounce, .35f);
   if (e & kEvPost) audio::play(Sfx::Post, .8f), audio::play(Sfx::Ooh, .5f), excite_ = 1;
   if (e & kEvTackle) audio::play(Sfx::Tackle, .7f);
@@ -428,7 +480,7 @@ void Game::listen(const Match& m) {
   if (m.phase != before) {
     if (m.phase == Phase::HalfTime && m.half == 0) announce("HALF TIME", "", kWhite, 3.3f);
     if (m.phase == Phase::HalfTime && m.half > 0) announce("EXTRA TIME", "The next goal wins", kGold, 3.3f);
-    if (m.phase == Phase::Shootout) announce("PENALTIES", std::string("Aim, then hold and let go of ") + hint("K", kButtons[std::max(pad_, 0)][1]), kGold, 2.6f);
+    if (m.phase == Phase::Shootout) announce("PENALTIES", std::string("Aim, then hold and let go of ") + hint("K", label(Action::Shoot).c_str()), kGold, 2.6f);
     if (m.phase == Phase::FullTime) {
       cheer_ = 1;
       if (winner(m) == me_) audio::play(Sfx::Goal, .7f);
@@ -457,14 +509,28 @@ void Game::start_replay() {
 Input Game::read_keys(const Held& held) {
   const auto any = [&held](unsigned a, unsigned b) { return held(a) || held(b); };
   Input in;
-  in.mx = static_cast<int8_t>(any(key::kC, key::kRight) - any(key::kZ, key::kLeft));
-  in.my = static_cast<int8_t>(any(key::kF, key::kUp) - any(key::kX, key::kDown));
-  in.pass = any(key::kJ, key::kSouth);
-  in.shoot = any(key::kK, key::kEast);
-  in.high = any(key::kI, key::kWest);
+  in.mx = static_cast<int8_t>(kStick * (any(key::kC, key::kRight) - any(key::kZ, key::kLeft)));
+  in.my = static_cast<int8_t>(kStick * (any(key::kF, key::kUp) - any(key::kX, key::kDown)));
+  if (std::hypot(stick_x_, stick_y_) > .25f) {  // every direction, not only eight
+    in.mx = static_cast<int8_t>(std::lround(stick_x_ * kStick));
+    in.my = static_cast<int8_t>(std::lround(stick_y_ * kStick));
+  }
+  bool does[kActions + 1] = {};
+  const Buttons b = set_.buttons(std::max(pad_, 0));
+  for (unsigned i = 0; i < kButtonCount; ++i)
+    if (held(key::kSouth + i)) does[static_cast<size_t>(b[i])] = true;
+  const auto done = [&does](Action a) { return does[static_cast<size_t>(a)]; };
+  in.pass = held(key::kJ) || done(Action::Pass);
+  in.shoot = held(key::kK) || done(Action::Shoot);
+  in.high = held(key::kI) || done(Action::High);
+  in.through = done(Action::Through);
+  in.change = done(Action::Change);
+  in.close = done(Action::Close);
+  in.ax = static_cast<int8_t>(held(key::kAimRight) - held(key::kAimLeft));
+  in.ay = static_cast<int8_t>(held(key::kAimUp) - held(key::kAimDown));
   // Sprint while the key is held. A short tap keeps running, so one thumb can pass and shoot meanwhile, until the
   // player stops, is tired, or the key is tapped again.
-  const bool down = any(key::kL, key::kShoulder);
+  const bool down = held(key::kL) || held(key::kTwice) || done(Action::Sprint);
   if (down && !sprint_down_) sprint_since_ = clock_, running_ = !running_;
   if (!down && sprint_down_ && clock_ - sprint_since_ > .25) running_ = false;
   sprint_down_ = down;
@@ -574,6 +640,7 @@ void Game::draw(Renderer& r) {
     case Screen::Result: draw_result(r); break;
     case Screen::Help: draw_help(r); break;
     case Screen::Setup: draw_setup(r); break;
+    case Screen::Buttons: draw_buttons(r); break;
   }
 }
 
@@ -774,7 +841,7 @@ void Game::draw_match(Renderer& r) {
     if (std::fmod(time_, 1.f) < .6f) r.rect(8, 4, 6, 6, kRed);
     r.text(0, 19, 11, "Replay", kWhite);
     if (m_.scorer >= 0) r.text(0, 312, 11, player_name(m_.scorer), kGold, Align::Right);
-    r.text(0, 312, 166, hint("K", kButtons[std::max(pad_, 0)][0]) + ": skip", kSoft, Align::Right);
+    r.text(0, 312, 166, hint("K", button_name(std::max(pad_, 0), kBottom)) + ": skip", kSoft, Align::Right);
     return;
   }
   // The score, in the corner like on television
@@ -805,8 +872,9 @@ void Game::draw_match(Renderer& r) {
     r.text(1, 160, 64, line, kRed, Align::Center);
   }
   if (hint_ > 0 && screen_ == Screen::Match) {
-    const auto& b = kButtons[std::max(pad_, 0)];
-    const std::string keys = pad_ < 0 ? "J pass  K shoot  I high ball  L sprint" : std::string(b[0]) + " pass  " + b[1] + " shoot  " + b[2] + " high  " + (pad_ == kRetro ? "Direction twice: sprint" : b[3] + std::string(" sprint"));
+    const std::string keys = pad_ < 0 ? "J pass  K shoot  I high ball  L sprint" :
+                                        label(Action::Pass) + " pass  " + label(Action::Shoot) + " shoot  " + label(Action::High) + " high  " +
+                                            (pad_ == kRetroStyle ? "Direction twice: sprint" : label(Action::Sprint) + " sprint");
     const float w = Renderer::width(0, keys) + 14;
     const float y = 140 + w / 2 > 246 ? 113 : 131;  // beside the map, or above it
     const float x = std::max(140.f, w / 2 + 6);
@@ -873,47 +941,94 @@ void Game::draw_help(Renderer& r) {
   r.rect(0, 0, kScreenW, kScreenH, rgb(0x08102A, 150));
   r.rect(10, 4, 300, 149, kPanel);
   const bool pad = page_ != 0;
-  const auto& b = kButtons[std::max(pad_, 0)];
   r.text(1, 20, 21, pad ? "Controller" : "Keyboard", kGold);
   r.triangle(280, 10, 280, 20, 274, 15, kWhite);
   r.triangle(292, 10, 292, 20, 298, 15, kWhite);
-  const std::string rows[8][3] = {
-      {pad ? "Stick" : "F Z X C", pad ? "Run, or the direction buttons" : "Run, or the arrow keys", ""},
-      {pad ? b[0] : "J", "Pass", "Without the ball: change player"},
-      {pad ? b[1] : "K", "Shoot: hold for power", "Without the ball: slide"},
-      {pad ? b[2] : "I", "Long high ball, cross", "Without the ball: call a team-mate to help"},
-      {pad ? b[3] : "L", pad && pad_ == kRetro ? "Sprint, or tap a direction twice" : "Sprint: hold, or tap to keep running", ""},
-      {"Penalty", "Aim up or down, then shoot. In goal: dive", ""},
-      {pad ? "Start" : "Esc", pad ? "Pause" : "Pause, hold for 3 s to leave", ""}};
-  float y = 35;
-  for (const auto& row : rows) {
-    if (row[0].empty()) break;
-    r.text(0, 20, y, row[0], kGold);
-    r.text(0, 72, y, row[1], kWhite);
-    if (!row[2].empty()) r.text(0, 72, y += 11, row[2], kSoft);
-    y += 13;
+  struct Row {
+    std::string key, with, without;
+  };
+  std::vector<Row> rows;
+  if (pad) {
+    const int style = std::max(pad_, 0);
+    const Buttons b = set_.buttons(style);
+    const auto all = [&](Action a) { return buttons_for(b, style, a); };
+    const std::string twice = style == kRetroStyle ? "Sprint, or tap a direction twice" : "Sprint: hold, or tap to keep running";
+    rows = {{all(Action::Pass), "Pass", "change player"},
+            {all(Action::Shoot), "Shoot, hold for power", "slide"},
+            {all(Action::High), "High ball, cross", "call for help"},
+            {all(Action::Through), "Through ball", ""},
+            {all(Action::Sprint), twice, ""},
+            {all(Action::Change), "", "change player"},
+            {all(Action::Close), "Close control", "face the opponent"}};
+    const std::string shoot = label(Action::Shoot), with = label(Action::Change) != "-" ? label(Action::Change) : label(Action::Close);
+    if (with != "-") rows.push_back({with + " + " + shoot, "Chip over the goalkeeper", ""});
+    if (style != kRetroStyle) rows.push_back({"Right stick", "Pass that way", "change that way"});
+    rows.erase(std::remove_if(rows.begin(), rows.end(), [](const Row& row) { return row.key == "-"; }), rows.end());
+  } else {
+    rows = {{"F Z X C", "Run, or the arrow keys", ""},
+            {"J", "Pass", "change player"},
+            {"K", "Shoot, hold for power", "slide"},
+            {"I", "High ball, cross", "call for help"},
+            {"L", "Sprint: hold, or tap to keep running", ""},
+            {"Penalty", "Aim up or down, then shoot. In goal: dive", ""},
+            {"Esc", "Pause, hold for 3 s to leave", ""}};
+  }
+  r.text(0, 206, 33, "without the ball", kSoft);
+  float y = 45;
+  for (const Row& row : rows) {
+    r.text(0, 20, y, row.key, kGold);
+    r.text(0, 84, y, row.with, kWhite);
+    r.text(0, 206, y, row.without, kSoft);
+    y += pad ? 12 : 14;
   }
   r.shadow_text(0, 312, 165, hint("Z C: page   Enter: back", "Left, right: page   A: back"), kSoft, Align::Right);
 }
 
 void Game::draw_setup(Renderer& r) {
   r.rect(0, 0, kScreenW, kScreenH, rgb(0x08102A, 150));
-  r.rect(30, 14, 260, 130, kPanel);
-  r.text(1, 160, 33, "Settings", kGold, Align::Center);
-  const std::string rows[3][2] = {{"Sound", set_.sound ? "On" : "Off"},
+  r.rect(30, 8, 260, 141, kPanel);
+  r.text(1, 160, 25, "Settings", kGold, Align::Center);
+  const std::string rows[4][2] = {{"Sound", set_.sound ? "On" : "Off"},
                                   {"HDMI picture", set_.tv ? "Automatic" : "Off"},
-                                  {"HDMI sound", set_.tv_sound ? "Monitor" : "Zero"}};
-  for (int i = 0; i < 3; ++i) {
-    const float y = 42 + 23 * static_cast<float>(i);
+                                  {"HDMI sound", set_.tv_sound ? "Monitor" : "Zero"},
+                                  {"Controller", "Buttons ..."}};
+  for (int i = 0; i < 4; ++i) {
+    const float y = 31 + 21 * static_cast<float>(i);
     const bool on = i == item_;
     const Color c = on ? rgb(0x0A1226) : kWhite;
     if (on) r.rect(36, y, 248, 20, kGold);
     r.text(1, 44, y + 15, rows[i][0], c);
     r.text(1, 276, y + 15, rows[i][1], c, Align::Right);
   }
-  r.text(0, 160, 126, tv_.empty() ? "No HDMI monitor connected" : tv_, kSoft, Align::Center);
-  r.text(0, 160, 139, "Controllers: USB, or paired by Bluetooth", kSoft, Align::Center);
+  r.text(0, 160, 130, tv_.empty() ? "No HDMI monitor connected" : tv_, kSoft, Align::Center);
+  r.text(0, 160, 143, "Controllers: USB, or paired by Bluetooth", kSoft, Align::Center);
   r.shadow_text(0, 312, 163, hint("Enter: change   Esc: back", "A: change   B: back"), kSoft, Align::Right);
+}
+
+void Game::draw_buttons(Renderer& r) {
+  r.rect(0, 0, kScreenW, kScreenH, rgb(0x08102A, 150));
+  r.rect(30, 6, 260, 144, kPanel);
+  if (pad_ < 0) {
+    r.text(1, 160, 62, "Controller", kGold, Align::Center);
+    r.text(0, 160, 84, "Connect a controller and press a button.", kWhite, Align::Center);
+    r.text(0, 160, 98, "The keyboard always plays with J, K, I and L.", kSoft, Align::Center);
+    r.shadow_text(0, 312, 163, "Esc: back", kSoft, Align::Right);
+    return;
+  }
+  r.text(1, 160, 22, style_name(pad_), kGold, Align::Center);
+  const Buttons b = set_.buttons(pad_);
+  for (int i = 0; i < kActions + 2; ++i) {
+    const float y = 27 + 13.4f * static_cast<float>(i);
+    const bool on = i == item_, asks = on && asking_ >= 0;
+    const Color c = on ? rgb(0x0A1226) : kWhite;
+    if (on) r.rect(36, y, 248, 13.4f, kGold);
+    const std::string name = i == 0 ? "Preset" : i > kActions ? "Rumble" : action_name(static_cast<Action>(i - 1));
+    const std::string value = i == 0 ? preset_name(set_.preset[pad_]) : i > kActions ? (set_.rumble ? "On" : "Off") :
+                              asks ? "Press the new button" : buttons_for(b, pad_, static_cast<Action>(i - 1));
+    r.text(0, 44, y + 10.5f, name, c);
+    r.text(0, 276, y + 10.5f, value, on ? c : kSoft, Align::Right);
+  }
+  r.shadow_text(0, 312, 163, asking_ >= 0 ? "Start: cancel" : hint("Enter: change   Esc: back", "A: change   B: back"), kSoft, Align::Right);
 }
 
 std::string Game::remote_text() const {
