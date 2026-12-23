@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=ZeroLink
+Comment=Pair your Android phone, see device info
+Exec=/usr/share/APPLaunch/bin/zerolink
+Terminal=false
+Icon=share/images/zerolink.png
+Type=Application
+Categories=Network;

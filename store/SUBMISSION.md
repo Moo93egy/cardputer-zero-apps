@@ -15,7 +15,7 @@ runs). What is left needs Osama's GitHub account and his device.
 | ZeroShark | `zeroshark/` | zeroshark | 0.1.0 | ZSHK | passes |
 | CardPing | `cardping/` | cardping | 0.3.0 | PING | passes |
 | Beyond Earth | `beyond-earth/` | beyond-earth | 0.6.0 | BYND | passes; name under review |
-| ZeroLink | `companion/` | zerolink | 0.3.0 (coming) | ZLNK | 0.2.0 fails: polkit rule location, postrm |
+| ZeroLink | `companion/` | zerolink | 0.3.0 | ZLNK | passes |
 
 Titles, package names and share codes were checked against all 364 apps in
 CardputerZero/packages on 2026-12-13, and those of the last three against all

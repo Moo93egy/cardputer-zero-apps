@@ -1,0 +1,90 @@
+name: ZeroLink (Android companion)
+
+# Tests the device service and the protocol code, builds the APK, and uses the app in an
+# emulator against the service in -mock mode. The APK and the screenshots are artifacts.
+
+on:
+  push:
+    paths: ["companion/**", ".github/workflows/companion.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: companion/device/go.mod
+          cache-dependency-path: companion/device/go.sum
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21, cache: gradle }
+      - name: Test the device service
+        working-directory: companion/device
+        run: go vet ./... && go test -race ./... && go build -o /tmp/zerolink .
+      - name: Build the app
+        working-directory: companion/android
+        run: ZEROLINK_BIN=/tmp/zerolink ./gradlew --continue :core:test :app:assembleRelease :app:assembleReleaseAndroidTest :app:lintRelease
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: apk
+          path: |
+            companion/android/app/build/outputs/apk/**/*.apk
+            companion/android/app/build/reports/lint-results-release.*
+
+  radio:
+    # Real BlueZ, NetworkManager, sudo and apt in a VM, with simulated Bluetooth and Wi-Fi.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: companion/device/go.mod
+          cache-dependency-path: companion/device/go.sum
+      - name: Install the VM tools
+        run: |
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq mmdebstrap qemu-system-x86
+      - name: Build
+        working-directory: companion
+        run: ARCH=amd64 scripts/build-deb.sh && (cd device && go test -c -o ../dist/radio.test .)
+      - name: Pair over Bluetooth, join Wi-Fi, install a package
+        run: sudo companion/test-radio/vm.sh companion/radio-logs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: radio-logs, path: companion/radio-logs }
+
+  emulator:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: companion/device/go.mod
+          cache-dependency-path: companion/device/go.sum
+      - uses: actions/download-artifact@v4
+        with: { name: apk, path: companion/android/app/build }
+      - name: Allow KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: companion/scripts/emulator-test.sh companion/shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots, path: companion/shots }

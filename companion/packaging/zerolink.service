@@ -1,0 +1,20 @@
+[Unit]
+Description=ZeroLink, the link to the Android companion app
+After=network.target bluetooth.target
+Wants=network.target
+
+[Service]
+# The device's normal user (uid 1000), never root. Root steps ask for that user's sudo password.
+User=1000
+# Some systems let only this group talk to BlueZ, whose package creates it.
+SupplementaryGroups=bluetooth
+StateDirectory=zerolink
+StateDirectoryMode=0700
+Sockets=zerolink.socket
+ExecStart=/usr/share/APPLaunch/bin/zerolink serve
+Restart=on-failure
+RestartSec=3
+Environment=GOMEMLIMIT=64MiB
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,11 @@
+#!/bin/sh
+set -e
+if [ "$1" = "configure" ] && [ -d /run/systemd/system ]; then
+  systemctl daemon-reload || true
+  systemctl enable zerolink.socket zerolink.service >/dev/null 2>&1 || true
+  # The socket cannot start while a service from before it is running.
+  systemctl stop zerolink.service >/dev/null 2>&1 || true
+  systemctl restart zerolink.socket || true
+  systemctl start zerolink.service || echo "zerolink: the service did not start, see: journalctl -u zerolink" >&2
+fi
+exit 0
