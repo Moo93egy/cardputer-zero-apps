@@ -17,7 +17,8 @@ constexpr Color kPanel{10, 18, 38, 215}, kBlue{58, 130, 246, 255}, kGreen{74, 22
 constexpr const char* kLevels[] = {"Easy", "Normal", "Hard"};
 constexpr const char* kSkies[] = {"Day", "Night", "Rain"};
 // Pass, shot, long ball and sprint as they are printed on the controllers, by Pad::Style.
-constexpr const char* kButtons[][4] = {{"A", "B", "X", "RB"}, {"Cross", "Circle", "Square", "R1"}, {"B", "A", "Y", "R"}};
+constexpr const char* kButtons[][4] = {{"A", "B", "X", "RB"}, {"Cross", "Circle", "Square", "R1"}, {"B", "A", "Y", "R"}, {"B", "A", "Select", "R"}};
+constexpr int kRetro = 3;  // NES and SNES copies: the NES one has no shoulder buttons
 constexpr size_t kPast = 270;  // steps kept for the replay
 constexpr float kReplaySpeed = .55f;
 constexpr int kReplayCut = 75;  // steps of the celebration that the replay leaves out
@@ -77,7 +78,7 @@ std::string Game::hint(const char* keys, const char* buttons) const {
   std::string out;
   for (const char* p = buttons; *p; ++p) {
     const char* const found = p[1] == ':' && (p == buttons || p[-1] == ' ') ? std::strchr(kLetters, *p) : nullptr;
-    if (found) out += kButtons[pad_][found - kLetters];
+    if (found && !(pad_ == kRetro && *p != 'X')) out += kButtons[pad_][found - kLetters];
     else out += *p;
   }
   return out;
@@ -229,6 +230,10 @@ void Game::announce(const std::string& big, const std::string& small, Color c, f
 void Game::key(unsigned code) {
   int dx = 0, dy = 0;
   bool ok = false, esc = false, weather = false, pause = false;
+  if (pad_ == kRetro && screen_ != Screen::Match) {  // A means yes on these, and it is the right one
+    if (code == key::kSouth) code = key::kEast;
+    else if (code == key::kEast) code = key::kSouth;
+  }
   switch (code) {
     case key::kF: case key::kUp: dy = -1; break;
     case key::kX: case key::kDown: dy = 1; break;
@@ -801,11 +806,12 @@ void Game::draw_match(Renderer& r) {
   }
   if (hint_ > 0 && screen_ == Screen::Match) {
     const auto& b = kButtons[std::max(pad_, 0)];
-    const std::string keys = pad_ < 0 ? "J pass  K shoot  I high ball  L sprint" : std::string(b[0]) + " pass  " + b[1] + " shoot  " + b[2] + " high  " + b[3] + " sprint";
+    const std::string keys = pad_ < 0 ? "J pass  K shoot  I high ball  L sprint" : std::string(b[0]) + " pass  " + b[1] + " shoot  " + b[2] + " high  " + (pad_ == kRetro ? "Direction twice: sprint" : b[3] + std::string(" sprint"));
     const float w = Renderer::width(0, keys) + 14;
     const float y = 140 + w / 2 > 246 ? 113 : 131;  // beside the map, or above it
-    r.rect(140 - w / 2, y, w, 17, kPanel);
-    r.text(0, 140, y + 12, keys, kWhite, Align::Center);
+    const float x = std::max(140.f, w / 2 + 6);
+    r.rect(x - w / 2, y, w, 17, kPanel);
+    r.text(0, x, y + 12, keys, kWhite, Align::Center);
   }
   if (banner_.t < banner_.length && screen_ == Screen::Match) {
     const float in = std::clamp(banner_.t / .18f, 0.f, 1.f), out = std::clamp((banner_.length - banner_.t) / .25f, 0.f, 1.f);
@@ -876,7 +882,7 @@ void Game::draw_help(Renderer& r) {
       {pad ? b[0] : "J", "Pass", "Without the ball: change player"},
       {pad ? b[1] : "K", "Shoot: hold for power", "Without the ball: slide"},
       {pad ? b[2] : "I", "Long high ball, cross", "Without the ball: call a team-mate to help"},
-      {pad ? b[3] : "L", "Sprint: hold, or tap to keep running", ""},
+      {pad ? b[3] : "L", pad && pad_ == kRetro ? "Sprint, or tap a direction twice" : "Sprint: hold, or tap to keep running", ""},
       {"Penalty", "Aim up or down, then shoot. In goal: dive", ""},
       {pad ? "Start" : "Esc", pad ? "Pause" : "Pause, hold for 3 s to leave", ""}};
   float y = 35;

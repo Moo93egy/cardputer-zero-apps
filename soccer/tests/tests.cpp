@@ -263,7 +263,7 @@ static void test_pads() {
   // Xbox: sticks -32768..32767, analogue triggers on Z and RZ.
   Axis xbox[Pad::kAxes];
   xbox[ABS_X] = xbox[ABS_Y] = {0, -32768, 32767}, xbox[ABS_Z] = xbox[ABS_RZ] = {0, 0, 1023}, xbox[ABS_HAT0X] = xbox[ABS_HAT0Y] = {0, -1, 1};
-  pad.start(0x045e, xbox);
+  pad.start(0x045e, 0, xbox);
   CHECK(pad.held() == 0 && pad.style() == Pad::Style::Letters);
   pad.event(EV_KEY, BTN_SOUTH, 1), pad.event(EV_ABS, ABS_RZ, 1000);
   CHECK(pad.held() == (Pad::South | Pad::Shoulder));
@@ -279,7 +279,7 @@ static void test_pads() {
   // PlayStation: 0..255, and the right stick is not mistaken for shoulder buttons on others.
   Axis sticks[Pad::kAxes];
   for (int i : {ABS_X, ABS_Y, ABS_Z, ABS_RZ}) sticks[i] = {128, 0, 255};
-  pad.start(0x054c, sticks);
+  pad.start(0x054c, 0, sticks);
   CHECK(pad.held() == 0 && pad.style() == Pad::Style::Shapes);
   pad.event(EV_ABS, ABS_RZ, 255);
   CHECK(pad.held() == 0);
@@ -289,9 +289,33 @@ static void test_pads() {
   pad.event(EV_KEY, BTN_TR, 0);
   CHECK(pad.held() == 0);
   // A simple USB controller with numbered buttons
-  pad.start(0x0079, none);
+  pad.start(0x0079, 0, none);
   pad.event(EV_KEY, BTN_THUMB2, 1), pad.event(EV_KEY, BTN_BASE4, 1);
   CHECK(pad.held() == (Pad::South | Pad::Start));
+  // USB copy of a NES controller. The kernel says 0 until the first report, which is not a direction.
+  Axis cross[Pad::kAxes];
+  cross[ABS_X] = cross[ABS_Y] = {0, 0, 255};
+  pad.start(0x081f, 0xe401, cross);
+  CHECK(pad.held() == 0 && pad.style() == Pad::Style::Retro);
+  pad.event(EV_KEY, BTN_BASE3, 1);
+  CHECK(pad.held() == Pad::West);
+  pad.event(EV_KEY, BTN_BASE3, 0);
+  const auto push = [&pad](int x, double now) { return pad.event(EV_ABS, ABS_X, x), pad.held(now); };
+  CHECK(push(255, 1) == Pad::Right && push(127, 1.1) == 0);
+  CHECK(push(255, 1.2) == (Pad::Right | Pad::Shoulder));  // twice: sprint until the direction is let go
+  CHECK(push(255, 4) == (Pad::Right | Pad::Shoulder) && push(127, 4.1) == 0);
+  CHECK(push(255, 5) == Pad::Right && push(127, 5.1) == 0 && push(0, 5.2) == Pad::Left);  // another direction
+  Settings settings;
+  Game game(3, settings);
+  game.set_pad(&pad);
+  game.key(key::kEast);  // A means yes in the menus
+  CHECK(game.screen() == Screen::Mine);
+  game.key(key::kSouth);
+  CHECK(game.screen() == Screen::Title);
+  // PlayStation 3 controller without its own driver
+  pad.start(0x054c, 0x0268, sticks);
+  pad.event(EV_KEY, BTN_JOYSTICK + 14, 1), pad.event(EV_KEY, BTN_JOYSTICK + 7, 1);
+  CHECK(pad.held() == (Pad::South | Pad::Left));
 }
 
 // A tap on sprint keeps running until the player stops; a longer press ends with the key.

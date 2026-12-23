@@ -7,16 +7,36 @@
 
 namespace zk {
 
-void Pad::start(unsigned vendor, const Axis axes[kAxes]) {
+namespace {
+// USB copies of the NES and SNES controllers come with many different names, but they have a cross that counts as a stick
+// and nothing like the extra direction switch ("hat") of modern controllers.
+bool is_retro(unsigned vendor, unsigned product, const Axis& hat) {
+  if (vendor == 0x0583) return product == 0x2060;  // Buffalo's SNES controller
+  for (const unsigned known : {0x045e, 0x046d, 0x054c, 0x057e})
+    if (vendor == known) return false;
+  return hat.max <= hat.min;
+}
+}  // namespace
+
+void Pad::start(unsigned vendor, unsigned product, const Axis axes[kAxes]) {
   *this = {};
-  vendor_ = vendor;
-  style_ = vendor == 0x054c ? Style::Shapes : vendor == 0x057e || vendor == 0x0583 ? Style::Nintendo : Style::Letters;
+  vendor_ = vendor, product_ = product;
+  style_ = is_retro(vendor, product, axes[ABS_HAT0X]) ? Style::Retro : vendor == 0x054c ? Style::Shapes : vendor == 0x057e || vendor == 0x0583 ? Style::Nintendo : Style::Letters;
   for (int i = 0; i < kAxes; ++i) axes_[i] = axes[i];
+  // Until its first report arrives, the kernel says 0 for everything. With 0..255 that would be far up and left.
+  for (const int i : {ABS_X, ABS_Y})
+    if (axes_[i].value == 0 && axes_[i].min == 0) axes_[i].value = (axes_[i].max + 1) / 2;
   // Analogue shoulder buttons rest at one end. On other controllers the same axes are the right stick, which rests in the middle.
   for (const int i : {ABS_Z, ABS_RZ, ABS_GAS, ABS_BRAKE}) trigger_[i] = axes_[i].max > axes_[i].min && level(i) < -.8f;
 }
 
 uint32_t Pad::button(unsigned code) const {
+  // A PlayStation 3 controller without its own driver: Select, sticks, Start, directions, shoulders, shapes from the top.
+  if (vendor_ == 0x054c && product_ == 0x0268 && code >= BTN_JOYSTICK && code < BTN_JOYSTICK + 16) {
+    constexpr uint32_t kButtons[16] = {0,        0,        0,        Start,    Up,   Right, Down,  Left,
+                                       Shoulder, Shoulder, Shoulder, Shoulder, West, East,  South, West};
+    return kButtons[code - BTN_JOYSTICK];
+  }
   switch (code) {
     case BTN_SOUTH: return South;
     case BTN_EAST: return East;
@@ -32,7 +52,10 @@ uint32_t Pad::button(unsigned code) const {
     case BTN_THUMB: return vendor_ == 0x046d || vendor_ == 0x0583 ? South : East;
     case BTN_THUMB2: return vendor_ == 0x046d ? East : vendor_ == 0x0583 ? West : South;
     case BTN_TOP: return West;
-    case BTN_TOP2: case BTN_PINKIE: case BTN_BASE: case BTN_BASE2: return Shoulder;
+    case BTN_TOP2: case BTN_PINKIE: return Shoulder;
+    case BTN_BASE: return vendor_ == 0x0583 ? West : Shoulder;
+    case BTN_BASE2: return vendor_ == 0x0583 ? Start : Shoulder;
+    case BTN_BASE3: return West;  // Select, for those with only two other buttons
     case BTN_BASE4: return Start;
     default: return 0;
   }
@@ -72,6 +95,19 @@ uint32_t Pad::held() const {
   direction(level(ABS_X), level(ABS_Y));
   direction(level(ABS_HAT0X), level(ABS_HAT0Y));
   return out;
+}
+
+uint32_t Pad::held(double now) {
+  const uint32_t out = held(), way = out & (Up | Down | Left | Right);
+  if (style_ != Style::Retro) return out;
+  if (!way) {
+    twice_ = false;
+  } else if (!way_) {
+    twice_ = way == last_way_ && now - tapped_ < .35;
+    last_way_ = way, tapped_ = now;
+  }
+  way_ = way;
+  return twice_ ? out | Shoulder : out;
 }
 
 }  // namespace zk

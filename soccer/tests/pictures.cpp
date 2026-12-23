@@ -95,7 +95,7 @@ int main(int argc, char** argv) {
   for (const int style : {-1, 1}) {
     Pad pad;
     const Axis axes[Pad::kAxes]{};
-    pad.start(0x054c, axes);
+    std::getenv("ZEROKICK_RETRO") ? pad.start(0x081f, 0xe401, axes) : pad.start(0x054c, 0x0268, axes);
     game.set_pad(style > 0 ? &pad : nullptr);
     keys(key::kDown, 3), keys(key::kEnter, 1), run(20), save("settings");
     keys(key::kEsc, 1), keys(key::kUp, 1), keys(key::kEnter, 1), run(20), save("help");

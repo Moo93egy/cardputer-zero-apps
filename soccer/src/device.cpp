@@ -116,7 +116,7 @@ Pad open_pad(int fd) {
     if (ioctl(fd, EVIOCGABS(i), &a) == 0) axes[i] = {a.value, a.minimum, a.maximum};
   }
   Pad pad;
-  pad.start(id.vendor, axes);
+  pad.start(id.vendor, id.product, axes);
   return pad;
 }
 
@@ -199,7 +199,7 @@ void Keyboard::poll(double now, std::vector<unsigned>& pressed) {
 
 // Turns the controller's buttons into key codes. Held directions repeat, like the arrow keys of a keyboard.
 void Keyboard::read_pad(Device& d, double now, std::vector<unsigned>& pressed) {
-  const uint32_t held = d.pad.held();
+  const uint32_t held = d.pad.held(now);
   bool direction = false;
   for (const auto& [button, code] : kPadCodes) {
     const auto at = std::find(d.held.begin(), d.held.end(), code);

@@ -34,7 +34,12 @@ bluetoothctl --timeout 20 scan on           # shows its address
 bluetoothctl pair AA:BB:CC:DD:EE:FF && bluetoothctl trust AA:BB:CC:DD:EE:FF && bluetoothctl connect AA:BB:CC:DD:EE:FF
 ```
 
-It can come and go while the game runs. The game reads the kernel's input devices itself, so anything Linux
+A PlayStation 3 controller works by cable; press its PS button. By Bluetooth it depends on the system.
+On USB copies of the NES and SNES controllers, Select plays the high ball and a direction tapped twice sprints,
+because the NES one has only two buttons.
+
+The switch between the USB-A and the left USB-C port must be on "host".
+A controller can come and go while the game runs. The game reads the kernel's input devices itself, so anything Linux
 knows as a gamepad or joystick works. In the menus, the lower button is OK and the right one goes back.
 
 ## HDMI
@@ -66,7 +71,7 @@ from the system besides `sqrt` (`src/angles.h`), and both sides compare a finger
 ## Install
 
 ```sh
-curl -fLo /tmp/zerokick.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/main/dist/zerokick_0.3.0_arm64.deb && sudo apt install -y /tmp/zerokick.deb
+curl -fLo /tmp/zerokick.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/main/dist/zerokick_0.3.1_arm64.deb && sudo apt install -y /tmp/zerokick.deb
 ```
 
 ## How it is built
