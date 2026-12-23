@@ -48,7 +48,7 @@ pictures per second and the way the picture takes:
   copies it.
 - *direct*: no desktop holds the monitor, so the game drives it itself.
 
-It draws at up to 1280x720 and takes a smaller size by itself when that is too slow.
+It draws at up to 1280x720. The window on the desktop takes a smaller size by itself when that is too slow.
 
 ## Two players
 

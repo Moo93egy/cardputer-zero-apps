@@ -20,6 +20,7 @@ static void send(int type, int code, int value) {
 int main(int argc, char** argv) {
   g_fd = open("/dev/uinput", O_WRONLY);
   ioctl(g_fd, UI_SET_EVBIT, EV_KEY);
+  ioctl(g_fd, UI_SET_EVBIT, EV_ABS);
   for (int b : {BTN_SOUTH, BTN_EAST, BTN_NORTH, BTN_WEST, BTN_TL, BTN_TR, BTN_START}) ioctl(g_fd, UI_SET_KEYBIT, b);
   const struct {
     __u16 code;

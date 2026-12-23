@@ -18,7 +18,7 @@ sleep 14; $CZ screenshot "$OUT/monitor-2-team.png"
 sleep 16; $CZ screenshot "$OUT/monitor-3-match.png"
 sleep 9; $CZ screenshot "$OUT/monitor-4-match.png"
 sleep 14; $CZ screenshot "$OUT/monitor-5-pause.png"
-$CZ ssh 'cat /tmp/tv.log /tmp/pad.log; kill -0 $(cat /tmp/cz-app.pid)' | tee "$OUT/monitor.log"
+$CZ ssh 'grep -A8 "Test controller" /proc/bus/input/devices; cat /tmp/tv.log /tmp/pad.log; kill -0 $(cat /tmp/cz-app.pid)' | tee "$OUT/monitor.log"
 $CZ ssh 'kill $(cat /tmp/cz-app.pid); sleep 2'
 $CZ screenshot "$OUT/monitor-6-after.png"
 grep -q "HDMI: .*direct" "$OUT/monitor.log"
