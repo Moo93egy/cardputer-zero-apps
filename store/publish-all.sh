@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Submit apps to the Cardputer Zero store with czdev (CardputerZero/AppBuilder).
 #
-#   store/publish-all.sh              # every app listed below
+#   store/publish-all.sh              # every app that is in the store or meant for it
 #   store/publish-all.sh podshelf     # only some (folder names)
 #   DRY_RUN=1 store/publish-all.sh    # lint only, nothing uploaded
 #
@@ -14,20 +14,13 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 AB="${CZDEV_HOME:-$HOME/.cache/cz-appbuilder}"
 
-# folder:deb file in dist/
-APPS=(
-  "podshelf:podshelf_0.4.0_arm64.deb"
-  "keepass:KeeZero_0.2.0_rev1_arm64.deb"
-  "jellyfin:finch-jellyfin_0.3.1_arm64.deb"
-  "homelab-dashboard:labdash_0.2.0_arm64.deb"
-  "iptv:iptv-smartzeros_0.2.1_arm64.deb"
-  "zeroshark:zeroshark_0.1.0_arm64.deb"
-  "cardping:cardping_0.4.0_arm64.deb"
-)
-# These use the newest .deb of their package in dist/. A folder that is not here yet is skipped.
-for d in proxmox beyond-earth companion dirt-duel soccer; do
-  [ -f "$ROOT/$d/app-builder.json" ] || continue
-  pkg=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["package_name"])' "$ROOT/$d/app-builder.json")
+# Every app folder with the newest .deb of its package in dist/, as folder:file.
+# ZeroLink (companion/) is not in the store, so it is only used when you name it.
+APPS=()
+for json in "$ROOT"/*/app-builder.json; do
+  d=$(basename "$(dirname "$json")")
+  if [ "$d" = companion ] && [[ " $* " != *" companion "* ]]; then continue; fi
+  pkg=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["package_name"])' "$json")
   best="" bestver=""
   for f in "$ROOT"/dist/*.deb; do
     [ "$(dpkg-deb -f "$f" Package)" = "$pkg" ] || continue
@@ -41,7 +34,7 @@ want=("$@")
 selected() { [ ${#want[@]} -eq 0 ] && return 0; local w; for w in "${want[@]}"; do [ "$w" = "$1" ] && return 0; done; return 1; }
 
 for w in "${want[@]}"; do
-  [[ " ${APPS[*]%%:*} " == *" $w "* ]] || { echo "unknown app or not merged yet: $w" >&2; exit 1; }
+  [[ " ${APPS[*]%%:*} " == *" $w "* ]] || { echo "unknown app, or no .deb in dist/: $w" >&2; exit 1; }
 done
 
 (cd "$ROOT/dist" && sha256sum -c --quiet SHA256SUMS) || { echo "dist/ checksums do not match" >&2; exit 1; }

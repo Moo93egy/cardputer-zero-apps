@@ -84,7 +84,7 @@ Environment: `ZEROSHARK_IFACE` (interface to use), `ZEROSHARK_HOME` (settings), 
 
 ## Install on the device
 
-    scp dist/zeroshark_0.1.0_arm64.deb moo@<cardputer>:/tmp/
-    ssh moo@<cardputer> sudo apt install -y /tmp/zeroshark_0.1.0_arm64.deb
+    scp dist/zeroshark_0.1.0_arm64.deb pi@<cardputer>:/tmp/
+    ssh pi@<cardputer> sudo apt install -y /tmp/zeroshark_0.1.0_arm64.deb
 
 Only capture on networks you are allowed to monitor.

@@ -122,7 +122,7 @@ Simulator keys: arrows, Enter, Esc, Tab, Backspace, typing; F1-F5 are the media 
 Device package (cross-build on an Ubuntu 24.04 x86_64 host, no Docker needed):
 
 ```sh
-tools/build-deb.sh                  # makes an arm64 sysroot the first time, then dist/finch-jellyfin_<ver>_arm64.deb
+scripts/build-deb.sh                  # makes an arm64 sysroot the first time, then dist/finch-jellyfin_<ver>_arm64.deb
 scp dist/finch-jellyfin_*.deb pi@<cardputer>:
 ssh pi@<cardputer> sudo apt install ./finch-jellyfin_*.deb
 ```
@@ -139,7 +139,7 @@ then `/dev/fb0`), `FINCH_HEADLESS=1`, `FINCH_SCRIPT` (scripted keys, see `src/ui
 
 ```sh
 czdev login
-czdev publish --deb dist/finch-jellyfin_0.2.0_arm64.deb   # reads app-builder.json
+czdev publish --deb dist/finch-jellyfin_<version>_arm64.deb   # reads app-builder.json
 ```
 
 The first release needs a demo video recorded on a real device. The store listing points `source_repo` at this
@@ -159,24 +159,24 @@ tests         unit tests (no framework)
 
 ## Changes
 
+- 0.3.1: fonts are installed in a folder named after the package, as the store requires.
+- 0.3.0: Arabic: titles show joined and right to left, and Shift+Space switches the keyboard to Arabic for
+  search and other text boxes.
+- 0.2.2: on the device the desktop had two Wayland sockets and the window did not open on the first one. Finch
+  now tries every Wayland socket (GPU, then plain shared memory) and every X display it may use, in turn, and logs
+  mpv's reason for each one that fails. A larger sound buffer stops the crackle when the desktop keeps the CPU busy.
+- 0.2.1: HDMI playback works when the Raspberry Pi desktop is running on the monitor (it starts when a monitor is
+  plugged in and holds the screen, so 0.2.0 could not draw there). Finch now plays in a full-screen window on that
+  desktop (Wayland or X11) and sends the sound to its HDMI output. Settings shows whether a desktop is running.
 - 0.2.0: new look inspired by the Jellyfin apps: poster and backdrop art, a home page of card rows (My Media,
   Continue Watching, Next Up, Latest), poster walls, detail pages with action buttons, season and album pages, a
   Now Playing page and a mini player. Video can play on an HDMI monitor (720p or 1080p at 30 fps, sound on the monitor
   or the Cardputer), chosen in Settings, on the detail page, or with `o` while playing.
-- 0.2.1: HDMI playback works when the Raspberry Pi desktop is running on the monitor (it starts when a monitor is
-  plugged in and holds the screen, so 0.2.0 could not draw there). Finch now plays in a full-screen window on that
-  desktop (Wayland or X11) and sends the sound to its HDMI output. Settings shows whether a desktop is running.
-- 0.2.2: on the device the desktop had two Wayland sockets and the window did not open on the first one. Finch
-  now tries every Wayland socket (GPU, then plain shared memory) and every X display it may use, in turn, and logs
-  mpv's reason for each one that fails. A larger sound buffer stops the crackle when the desktop keeps the CPU busy.
-
 - 0.1.1: real playback. 0.1.0 packages were built without libmpv (a cross-build pkg-config bug) and only
   showed the demo picture with no sound. The build now fails without libmpv, and a build that has no
   media engine says so instead of faking playback. Stream URLs use `ApiKey` plus the Authorization
   header on every playlist and segment request (Jellyfin 12 refuses the old `api_key`). mpv logs
   warnings and the chosen audio output to the app log; `FINCH_AO` overrides the audio output.
-- 0.3.0: Arabic: titles show joined and right to left, and Shift+Space switches the keyboard to Arabic for
-  search and other text boxes.
 
 ## License
 

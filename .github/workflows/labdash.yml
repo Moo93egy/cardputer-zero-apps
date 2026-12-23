@@ -41,7 +41,7 @@ jobs:
         with:
           platforms: arm64
       - name: Build the arm64 .deb (Debian 13)
-        run: tools/build-deb.sh dist
+        run: scripts/build-deb.sh dist
       - uses: actions/upload-artifact@v4
         with:
           name: labdash-deb

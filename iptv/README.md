@@ -121,7 +121,7 @@ SMARTZEROS_DEMO=1 ./build/smartzeros        # demo provider
 Device package (cross-build on an Ubuntu 24.04 x86_64 host, no Docker needed):
 
 ```sh
-tools/build-deb.sh                    # makes an arm64 sysroot the first time, then dist/iptv-smartzeros_<ver>_arm64.deb
+scripts/build-deb.sh                    # makes an arm64 sysroot the first time, then dist/iptv-smartzeros_<ver>_arm64.deb
 scp dist/iptv-smartzeros_*.deb pi@<cardputer>:
 ssh pi@<cardputer> sudo apt install ./iptv-smartzeros_*.deb
 ```
@@ -148,9 +148,10 @@ tests         unit tests (no framework)
 
 ## Changes
 
-- 0.1.0: first release (first built as "Kestrel", renamed IPTV SmartZeros before release).
+- 0.2.1: fonts are installed in a folder named after the package, as the store requires.
 - 0.2.0: Arabic: channel and film names show joined and right to left, and Shift+Space switches the keyboard to
   Arabic for search.
+- 0.1.0: first release (first built as "Kestrel", renamed IPTV SmartZeros before release).
 
 ## License
 
