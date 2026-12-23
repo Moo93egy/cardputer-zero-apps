@@ -652,7 +652,8 @@ void step_restart(Match& m, const Input in[2], const bool pass_edge[2], const bo
   if (!m.cpu[s]) human_ball(m, s, c, pass_edge[s], shoot_edge[s], high_edge[s]);
   if (b.owner >= 0 && t.think <= 0) {
     if (m.cpu[s] && m.kind == Kind::FreeKick && std::fabs(m.dir[s] * kHalfX - m.spot.x) < 13 && rnd(m) < .6f) {
-      kick_shot(m, m.taker, .55f + .25f * rnd(m), rnd(m) < .5f ? -1.f : 1.f, 1);
+      const float power = .55f + .25f * rnd(m);  // not in the call: compilers differ in the order of arguments
+      kick_shot(m, m.taker, power, rnd(m) < .5f ? -1.f : 1.f, 1);
     } else {
       int best = -1;
       float score = -1e9f;

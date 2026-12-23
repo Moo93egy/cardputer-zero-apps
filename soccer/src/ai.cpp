@@ -242,7 +242,8 @@ void ai_with_ball(Match& m, int i, V2& want, bool& sprint) {
       const Player& k = m.pl[(1 - s) * kTeam];
       const float far = k.p.y > .25f ? -1.f : k.p.y < -.25f ? 1.f : rnd(m) < .5f ? -1.f : 1.f;
       const float power = std::clamp(.3f + dist * .025f + rnd2(m) * .18f, .2f, .95f);
-      kick_shot(m, i, power, rnd(m) < .8f ? far * (.65f + .35f * rnd(m)) : 0, mi.error);
+      const float side = rnd(m) < .8f ? far * (.65f + .35f * rnd(m)) : 0;
+      kick_shot(m, i, power, side, mi.error);
       return;
     }
     // Pass?

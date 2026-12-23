@@ -91,6 +91,8 @@ class QMP:
         return msg.get("return")
 
     def close(self):
+        # The file object keeps the connection open, and QEMU serves only one at a time.
+        self.f.close()
         self.sock.close()
 
 

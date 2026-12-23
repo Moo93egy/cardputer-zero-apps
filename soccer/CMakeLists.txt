@@ -14,7 +14,7 @@ endif()
 option(ZEROKICK_BUILD_TESTS "Build the unit tests" ON)
 option(ZEROKICK_SANITIZE "Build with AddressSanitizer and UBSan" OFF)
 
-add_compile_options(-Wall -Wextra)
+add_compile_options(-Wall -Wextra -ffp-contract=off)  # the same numbers from every compiler
 if(ZEROKICK_SANITIZE)
   add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined)
   add_link_options(-fsanitize=address,undefined)
