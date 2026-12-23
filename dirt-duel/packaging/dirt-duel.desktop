@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Dirt Duel
+Comment=Turn-based tank battles for two
+Exec=/usr/share/APPLaunch/bin/dirt-duel
+Terminal=false
+Icon=share/images/dirt-duel.png
+Type=Application
+Categories=Game;
