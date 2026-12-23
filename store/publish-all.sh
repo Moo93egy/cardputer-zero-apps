@@ -25,7 +25,7 @@ APPS=(
   "cardping:cardping_0.3.0_arm64.deb"
 )
 # These use the newest .deb of their package in dist/. A folder that is not here yet is skipped.
-for d in proxmox beyond-earth companion; do
+for d in proxmox beyond-earth companion dirt-duel soccer; do
   [ -f "$ROOT/$d/app-builder.json" ] || continue
   pkg=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["package_name"])' "$ROOT/$d/app-builder.json")
   best="" bestver=""

@@ -1,0 +1,49 @@
+{
+  "package_name": "zerokick",
+  "version": "0.1.0",
+  "app_name": "ZeroKick",
+  "bin_name": "zerokick",
+  "description": "Six-a-side football in 3D at 60 frames per second: 30 countries and 5 clubs with invented players, three levels, penalties and replays.",
+  "store": {
+    "summary": "Six-a-side football in 3D: 30 countries, 5 clubs, replays.",
+    "locales": {
+      "zh-CN": {
+        "title": "ZeroKick",
+        "summary": "3D 六人制足球：30 个国家队、5 家俱乐部，进球回放"
+      },
+      "ar": {
+        "title": "ZeroKick",
+        "summary": "كرة قدم ثلاثية الأبعاد بستة لاعبين: 30 منتخبًا و5 أندية مع إعادة الأهداف"
+      }
+    },
+    "description": "ZeroKick is a quick football game for the Cardputer Zero, drawn on its 3D chip at 60 frames per second.\n\nPick one of 30 countries, five from each continent, or one of 5 big clubs, and play a six-a-side match of two short halves against the computer on three levels. Throw-ins, corners, free kicks and penalties are all there. A draw goes to extra time, where the next goal wins, and then to a penalty shootout.\n\nEvery goal is shown again from close to the grass. Play by day, at night or in the rain.\n\nAll clubs and players are invented.\n\nControls: F, Z, X and C or the arrow keys run. J passes, or changes the player without the ball. Hold K for a stronger shot, or slide without the ball. L sprints. Esc pauses.",
+    "categories": [
+      "Games"
+    ],
+    "screenshots": [
+      "screenshots/01-play.png",
+      "screenshots/02-goal.png",
+      "screenshots/03-replay.png",
+      "screenshots/04-teams.png",
+      "screenshots/05-night.png",
+      "screenshots/06-title.png"
+    ],
+    "icon": "assets/images/zerokick-256.png",
+    "license": "MIT",
+    "source_repo": "https://github.com/Moo93egy/cardputer-zero-apps",
+    "author": {
+      "github": "Moo93egy",
+      "display_name": "Osama"
+    },
+    "share_code": "KICK",
+    "permissions": {
+      "camera": false,
+      "microphone": false,
+      "imu": false,
+      "network": false,
+      "additional_hardware": false,
+      "background_service": false,
+      "external_display": false
+    }
+  }
+}

@@ -16,10 +16,13 @@ runs). What is left needs Osama's GitHub account and his device.
 | CardPing | `cardping/` | cardping | 0.3.0 | PING | passes |
 | Beyond Earth | `beyond-earth/` | beyond-earth | 0.6.0 | BYND | passes |
 | ZeroLink | `companion/` | zerolink | 0.3.0 | ZLNK | passes |
+| Dirt Duel | `dirt-duel/` | dirt-duel | 0.1.0 | DIRT | passes |
+| ZeroKick | `soccer/` | zerokick | 0.1.0 | KICK | passes |
 
 Titles, package names and share codes were checked against all 364 apps in
-CardputerZero/packages on 2026-12-13, and those of the last three against all
-441 apps on 2026-12-22: none is taken. Every listing has
+CardputerZero/packages on 2026-12-13, and those of CardPing, Beyond Earth and
+ZeroLink against all 441 apps on 2026-12-22, and those of Dirt Duel and ZeroKick against all 460 apps on
+2026-12-23: none is taken. Every listing has
 English, Simplified Chinese (zh-CN) and Arabic (ar) titles and summaries.
 
 ## 1. Record a demo video per app
@@ -36,6 +39,8 @@ posted as a comment on the store PR. 30 to 60 seconds each is plenty:
 - **CardPing**: a solo match with a few long rallies, then, with a second device, host and join a match.
 - **Beyond Earth**: start a world, speed it up, open a town and a person, start a great work, look at another era.
 - **ZeroLink**: both the phone and the device in the picture: pair with the code, join Wi-Fi from the phone, install an app, hold ESC to shut down. Never show passwords.
+- **Dirt Duel**: pick weapons, a few turns against the computer with different weapons, the result; with a second device, a few turns over Wi-Fi.
+- **ZeroKick**: choose two teams, play until a goal and its replay, show the pause menu.
 
 Use demo data or a test account so no real passwords, servers or IPTV
 credentials appear in the video.
