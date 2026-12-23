@@ -41,6 +41,7 @@ dirtduel::Settings load() {
     if (line.rfind("name=", 0) == 0) s.name = line.substr(5);
     if (line.rfind("sound=", 0) == 0) s.sound = line.substr(6) != "0";
     if (line.rfind("level=", 0) == 0) s.level = std::atoi(line.c_str() + 6);
+    if (line.rfind("auto=", 0) == 0) s.auto_pick = line.substr(5) == "1";
   }
   return s;
 }
@@ -48,7 +49,8 @@ dirtduel::Settings load() {
 void save(const dirtduel::Settings& s) {
   std::error_code ec;
   std::filesystem::create_directories(settings_file().parent_path(), ec);
-  std::ofstream(settings_file()) << "name=" << s.name << "\nsound=" << s.sound << "\nlevel=" << s.level << "\n";
+  std::ofstream(settings_file()) << "name=" << s.name << "\nsound=" << s.sound << "\nlevel=" << s.level
+                                 << "\nauto=" << s.auto_pick << "\n";
 }
 
 }  // namespace

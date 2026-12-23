@@ -1,6 +1,6 @@
 {
   "package_name": "dirt-duel",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "app_name": "Dirt Duel",
   "bin_name": "dirt-duel",
   "description": "Turn-based tank battles: two tanks, twenty weapons and ground that blasts away. Against the computer, on one device, or over Wi-Fi.",
@@ -16,7 +16,7 @@
         "summary": "معارك دبابات بالأدوار: 20 سلاحًا وأرض قابلة للتدمير، عبر Wi-Fi أو على جهاز واحد أو ضد الكمبيوتر"
       }
     },
-    "description": "Two tanks, twenty weapons, and ground that blasts away.\n\nTake turns to pick ten weapons each, then set your angle and power and fire. Every weapon works once and does something different: Hail splits in the air, Mole digs in before it bursts, Roller looks for the lowest spot, Mudpie buries a tank, and Swap makes the two tanks change places.\n\nThe closer the hit, the more points. Tanks never break, so the match is open until the last shot. Hit yourself, and the other player gets the points.\n\nPlay against the computer on three levels, with a friend on the same Cardputer Zero, or between two Cardputer Zeros on the same Wi-Fi network. They find each other by themselves. With two players, a 30 second clock keeps the game moving.\n\nControls: left and right turn the barrel, up and down set the power. F, X, Z and C work as arrows without fn. Tab changes the weapon, M drives, Enter fires, Esc pauses.\n\nFor Wi-Fi play, both devices need the same version of the game, and guest networks that isolate their devices do not work.",
+    "description": "Two tanks, twenty weapons, and ground that blasts away.\n\nTake turns to pick ten weapons each, then set your angle and power and fire. Or let the game pick for you and start at once. Every weapon works once and does something different: Hail splits in the air, Mole digs in before it bursts, Roller looks for the lowest spot, Mudpie buries a tank, and Swap makes the two tanks change places.\n\nThe closer the hit, the more points. Tanks never break, so the match is open until the last shot. Hit yourself, and the other player gets the points.\n\nPlay against the computer on three levels, with a friend on the same Cardputer Zero, or between two Cardputer Zeros on the same Wi-Fi network. They find each other by themselves. With two players, a 30 second clock keeps the game moving.\n\nControls: left and right turn the barrel, up and down set the power. F, X, Z and C work as arrows without fn. Tab changes the weapon, M drives, Enter fires, Esc pauses.\n\nFor Wi-Fi play, both devices need the same version of the game, and guest networks that isolate their devices do not work.",
     "categories": [
       "Games"
     ],
