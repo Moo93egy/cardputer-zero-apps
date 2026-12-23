@@ -36,6 +36,9 @@ curl -fLo /tmp/zerokick.deb https://raw.githubusercontent.com/Moo93egy/cardputer
 | `src/audio.*` | Sounds and the crowd, mixed in a thread, through ALSA |
 | `src/font_data.cpp` | Inter as a texture, from `tools/make_fonts.py` |
 
+Needs CMake, a C++20 compiler (`g++-aarch64-linux-gnu` for the package) and the headers from
+`libegl-dev` and `libgles-dev`; the libraries themselves are loaded at run time.
+
 ```sh
 cmake -S . -B build -G Ninja && cmake --build build && build/zerokick_tests
 scripts/build-deb.sh                       # arm64 .deb into dist/
