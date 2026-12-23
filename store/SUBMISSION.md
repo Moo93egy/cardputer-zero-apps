@@ -14,7 +14,7 @@ runs). What is left needs Osama's GitHub account and his device.
 | Proxmox app | `proxmox/` | (added when it lands) | | | |
 | ZeroShark | `zeroshark/` | zeroshark | 0.1.0 | ZSHK | passes |
 | CardPing | `cardping/` | cardping | 0.3.0 | PING | passes |
-| Beyond Earth | `beyond-earth/` | beyond-earth | 0.6.0 | BYND | passes; name under review |
+| Beyond Earth | `beyond-earth/` | beyond-earth | 0.6.0 | BYND | passes |
 | ZeroLink | `companion/` | zerolink | 0.3.0 | ZLNK | passes |
 
 Titles, package names and share codes were checked against all 364 apps in
