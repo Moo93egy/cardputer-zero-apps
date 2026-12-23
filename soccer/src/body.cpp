@@ -1,6 +1,7 @@
 #include "body.h"
 
 #include <array>
+#include <cstring>
 #include <map>
 
 namespace zk {
@@ -226,15 +227,38 @@ Body make_body() {
   return body;
 }
 
-Bones pose(const Player& p, int index, float time) {
+namespace {
+
+bool lies(Act act) { return act == Act::Slide || act == Act::Fall || act == Act::Dive; }
+
+// How the body leans and where it is, then the feet (forwards, sideways, height, tip) and hands (forwards, sideways,
+// height), right and left. Only numbers, so that two of them can be mixed.
+struct Stance {
+  float pitch, roll, lift, twist, nod, foot_f[2], foot_l[2], foot_z[2], toe[2], hand_f[2], hand_l[2], hand_z[2];
+};
+
+Stance mix(const Stance& a, const Stance& b, float k) {
+  constexpr size_t kCount = sizeof(Stance) / sizeof(float);
+  float x[kCount], y[kCount];
+  std::memcpy(x, &a, sizeof a), std::memcpy(y, &b, sizeof b);
+  for (size_t i = 0; i < kCount; ++i) x[i] += (y[i] - x[i]) * k;
+  Stance out;
+  std::memcpy(&out, x, sizeof out);
+  return out;
+}
+
+// Of a player who has been doing `act` for `t` seconds
+Stance stance(const Player& p, Act act, float t, int index, float time) {
   const bool keeper = is_keeper(index);
   const float speed = len(p.v), go = std::min(1.f, speed / 4.5f), fast = std::clamp((speed - 4.5f) / 3, 0.f, 1.f), n = static_cast<float>(index);
   const float breath = std::sin(time * 2.4f + n);
-  // How the body leans and where it is, then the feet (forwards, height) and hands (forwards, sideways, height),
-  // right and left.
-  float pitch = (.13f + .1f * fast) * go, roll = 0, lift = -.02f - .045f * go + .05f * go * std::fabs(std::cos(p.stride)), pivot = kHipZ;
-  float twist = -.24f * go * std::sin(p.stride);
-  float foot_f[2], foot_z[2], foot_l[2] = {.13f, .13f}, toe[2], hand_f[2], hand_l[2], hand_z[2];
+  Stance out{};
+  auto& [pitch, roll, lift, twist, nod, foot_f, foot_l, foot_z, toe, hand_f, hand_l, hand_z] = out;
+  pitch = (.13f + .1f * fast) * go;
+  roll = .24f * go * std::clamp(p.turn / 9, -1.f, 1.f);  // into the bend
+  lift = -.02f - .045f * go + .05f * go * std::fabs(std::cos(p.stride));
+  twist = -.24f * go * std::sin(p.stride);
+  foot_l[0] = foot_l[1] = .13f;
   for (int i = 0; i < 2; ++i) {
     // On the ground a foot stays where it is while the body passes over it, then it swings forward in the air.
     const float phase = p.stride + (i ? 0 : kPi), s = std::sin(phase), c = std::cos(phase), swing = std::max(0.f, c - .15f * s);
@@ -248,8 +272,13 @@ Bones pose(const Player& p, int index, float time) {
   const auto arms = [&](float f, float l, float z, float k) {
     for (int i = 0; i < 2; ++i) hand_f[i] += (f - hand_f[i]) * k, hand_l[i] += (l - hand_l[i]) * k, hand_z[i] += (z - hand_z[i]) * k;
   };
-  float nod = 0;
-  switch (p.act) {
+  if (p.wind > .01f) {  // swinging back for a pass or a shot
+    const float k = p.wind * (1 - .55f * go);
+    twist -= .4f * k;
+    foot_f[0] -= .5f * k, foot_z[0] += .22f * k, toe[0] += .6f * k;
+    hand_f[1] += .3f * k, hand_l[1] += .24f * k, hand_z[1] += .3f * k, hand_l[0] += .14f * k;
+  }
+  switch (act) {
     case Act::Run:
       if (keeper) {  // ready: knees bent, hands open
         arms(.34f, .5f, 1.35f, 1 - go);
@@ -257,21 +286,58 @@ Bones pose(const Player& p, int index, float time) {
         foot_l[0] = foot_l[1] = .13f + .1f * (1 - go);
       }
       break;
-    case Act::Kick: {
-      const float k = std::clamp(p.t / .22f, 0.f, 1.f), swing = -.75f + 1.6f * ease(k * 1.6f);
-      foot_f[0] = swing * (k < .8f ? 1.f : 1 - (k - .8f) * 2);
-      foot_z[0] = kAnkleZ + .45f * swing * swing;
-      toe[0] = swing < 0 ? .9f : .35f;
-      foot_f[1] = .05f, foot_z[1] = kAnkleZ, toe[1] = 0;
-      hand_f[1] = .5f, hand_f[0] = -.3f;
-      hand_l[0] = hand_l[1] = .62f, hand_z[0] = 1.4f, hand_z[1] = 1.6f;
-      pitch = -.1f + .16f * ease(k), twist = .35f * (ease(k * 1.6f) - .5f);
+    case Act::Kick: {  // it starts at the ball, which leaves at once
+      const float k = std::clamp(t / .24f, 0.f, 1.f), swing = -.3f + 1.2f * ease(k * 2);
+      foot_f[0] = swing * (k < .7f ? 1.f : 1 - (k - .7f) * 1.6f);
+      foot_z[0] = kAnkleZ + .5f * swing * swing * (1 - .5f * k);
+      toe[0] = swing < 0 ? .8f : .35f;
+      foot_f[1] = -.02f - .12f * k, foot_z[1] = kAnkleZ, toe[1] = .3f * k;
+      hand_f[1] = .5f - .5f * k, hand_f[0] = -.3f + .4f * k;
+      hand_l[0] = hand_l[1] = .6f, hand_z[0] = 1.4f, hand_z[1] = 1.55f;
+      pitch = -.12f + .2f * ease(k), roll = 0, twist = .35f * (ease(k * 2) - .4f);
       lift = -.05f;
       break;
     }
+    case Act::Volley: {  // the leg goes up to the ball, the body leans away from it
+      const float k = ease(t / .13f), down = ease((t - .16f) / .18f);
+      foot_f[0] = (.35f + .4f * k) * (1 - down), foot_z[0] = kAnkleZ + (.62f + .22f * k) * (1 - down);
+      foot_l[0] = .2f, toe[0] = .3f * (1 - down);
+      foot_f[1] = -.05f, foot_z[1] = kAnkleZ, toe[1] = 0;
+      hand_f[0] = -.25f, hand_f[1] = .35f, hand_l[0] = hand_l[1] = .68f, hand_z[0] = 1.45f, hand_z[1] = 1.7f;
+      pitch = -.38f * (1 - down), roll = .12f * (1 - down), twist = .3f * (k - .5f) * (1 - down);
+      break;
+    }
+    case Act::Header: {  // met at the top of the jump: the body snaps forwards, then he lands
+      const float air = std::cos(kPi / 2 * std::clamp(t / .34f, 0.f, 1.f)), snap = ease(t / .1f);
+      lift = .42f * air - .06f * (1 - air);
+      pitch = (-.28f + .62f * snap) * (.25f + .75f * air), roll = 0, twist = 0;
+      nod = (-.25f + .7f * snap) * air;
+      foot_f[0] = -.42f * air, foot_f[1] = -.16f * air, foot_z[0] = kAnkleZ + .26f * air, foot_z[1] = kAnkleZ + .06f * air;
+      toe[0] = toe[1] = .8f * air;
+      arms(.28f, .58f, 1.72f, .4f + .6f * air);
+      break;
+    }
+    case Act::Toss: {
+      const float k = ease(t / .14f);
+      pitch = -.12f + .34f * k * (1 - ease((t - .16f) / .14f));
+      arms(.1f + .58f * k, .15f + .08f * k, 2.72f - .85f * k, 1 - ease((t - .16f) / .14f));
+      break;
+    }
+    case Act::Touch: {  // side 1: with the chest, 0: with the inside of the foot
+      const float k = 1 - ease((t - .08f) / .16f);
+      if (p.side > 0) {
+        pitch -= .42f * k, nod = .35f * k;
+        arms(-.05f, .66f, 1.55f, k);
+      } else {
+        foot_f[0] += (.42f - foot_f[0]) * k, foot_z[0] += (kAnkleZ + .14f - foot_z[0]) * k, toe[0] += (-.35f - toe[0]) * k;
+        hand_l[0] += .16f * k, hand_l[1] += .16f * k;
+        nod = .22f * k;
+      }
+      break;
+    }
     case Act::Slide: {
-      const float down = ease(p.t / .12f) * (1 - ease((p.t - .62f) / .3f));
-      pitch = -1.05f * down, lift = -.78f * down, pivot = kHipZ;
+      const float down = ease(t / .12f) * (1 - ease((t - .62f) / .3f));
+      pitch = -1.05f * down, lift = -.78f * down;
       foot_f[0] = foot_f[0] * (1 - down) + .55f * down, foot_z[0] = foot_z[0] * (1 - down) + .28f * down;
       foot_f[1] = foot_f[1] * (1 - down) + .12f * down, foot_z[1] = foot_z[1] * (1 - down) + .42f * down;
       toe[0] = toe[1] = -.3f * down;
@@ -280,18 +346,18 @@ Bones pose(const Player& p, int index, float time) {
       break;
     }
     case Act::Fall: {
-      const float down = ease(p.t / .25f) * (1 - ease((p.t - .8f) / .3f));
+      const float down = ease(t / .25f) * (1 - ease((t - .8f) / .3f));
       pitch = 1.45f * down, lift = -.95f * down;
       arms(.4f, .42f, 2.1f, down);
-      foot_f[0] = -.1f, foot_f[1] = .15f, foot_z[1] = kAnkleZ + .3f * down * std::fabs(std::sin(p.t * 9));
+      foot_f[0] = -.1f, foot_f[1] = .15f, foot_z[1] = kAnkleZ + .3f * down * std::fabs(std::sin(t * 9));
       nod = .5f * down;
       break;
     }
     case Act::Dive: {
-      const float down = ease(p.t / .18f) * (1 - ease((p.t - .95f) / .3f));
+      const float down = ease(t / .18f) * (1 - ease((t - .95f) / .3f));
       const float towards = p.side * (std::cos(p.face) >= 0 ? 1.f : -1.f);
       roll = 1.38f * towards * down;
-      lift = -.88f * down + .75f * std::sin(kPi * std::clamp(p.t / .55f, 0.f, 1.f));
+      lift = -.88f * down + .75f * std::sin(kPi * std::clamp(t / .55f, 0.f, 1.f));
       arms(.2f, .16f, 2.7f, down);
       foot_f[0] = -.15f, foot_f[1] = .2f, foot_z[1] = kAnkleZ + .3f * down;
       break;
@@ -315,6 +381,22 @@ Bones pose(const Player& p, int index, float time) {
       arms(.03f, .27f, 1.3f, 1 - go);
       break;
   }
+  return out;
+}
+
+}  // namespace
+
+Bones pose(const Player& p, int index, float time) {
+  Stance now = stance(p, p.act, p.t, index, time);
+  bool lying = lies(p.act);
+  // Out of one move into the next; getting up from the ground takes longer, a kick must be there at once.
+  const float over = lies(p.from) && !lying ? .32f : p.act == Act::Kick || p.act == Act::Volley || p.act == Act::Header ? .06f : .14f;
+  if (p.act != p.from && p.t < over) {
+    now = mix(stance(p, p.from, p.from_t, index, time), now, ease(p.t / over));
+    lying = lying || lies(p.from);
+  }
+  const auto& [pitch, roll, lift, twist, nod, foot_f, foot_l, foot_z, toe, hand_f, hand_l, hand_z] = now;
+  const float down = lying ? std::min(1.f, 2.5f * (std::fabs(pitch) + std::fabs(roll))) : 0;  // the feet have left the ground
 
   const float cs = std::cos(p.face), sn = std::sin(p.face);
   const V3 forward{cs, sn, 0}, left{-sn, cs, 0}, up{0, 0, 1};
@@ -324,8 +406,7 @@ Bones pose(const Player& p, int index, float time) {
     const float f = v.x * cp + v.z * sp, z = -v.x * sp + v.z * cp;
     return forward * f + left * (v.y * cr + z * sr) + up * (-v.y * sr + z * cr);
   };
-  const V3 hips = ground(0, 0, pivot + lift);
-  const bool lying = p.act == Act::Slide || p.act == Act::Fall || p.act == Act::Dive;
+  const V3 hips = ground(0, 0, kHipZ + lift);
   const auto body = [&](float f, float l, float z) { return hips + lean({f, l, z - kHipZ}); };
 
   Frame bones[kBones];
@@ -347,7 +428,8 @@ Bones pose(const Player& p, int index, float time) {
   for (int i = 0; i < 2; ++i) {
     const float s = i ? 1.f : -1.f;
     const V3 hip = hips + side * (kHipY * s);
-    V3 ankle = lying ? body(foot_f[i], foot_l[i] * s, foot_z[i]) : ground(foot_f[i], foot_l[i] * s, foot_z[i] + std::max(0.f, lift));
+    const V3 stands = ground(foot_f[i], foot_l[i] * s, foot_z[i] + std::max(0.f, lift));
+    V3 ankle = stands + (body(foot_f[i], foot_l[i] * s, foot_z[i]) - stands) * down;
     const V3 knee = bend(hip, ankle, kThigh, kShin, front + side * (.12f * s));
     bones[kThighR + i] = along(hip, hip - knee, side);
     bones[kShinR + i] = along(knee, knee - ankle, side);

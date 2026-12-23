@@ -503,7 +503,7 @@ void Game::listen(const Match& m) {
   // For the hands: my own shots and tackles a little, goals most.
   const int mine = m.sel[me_];
   if (e & kEvShot && side_of(std::max<int>(m.ball.last, 0)) == me_) shake(.35f, 90);
-  if (e & (kEvTackle | kEvFoul) && m.pl[mine].act != Act::Run) shake(.6f, 180);
+  if (e & (kEvTackle | kEvFoul) && (m.pl[mine].act == Act::Slide || m.pl[mine].act == Act::Fall)) shake(.6f, 180);
   if (e & kEvSteal && len(m.pl[mine].p - ball2(m)) < 1.5f) shake(.3f, 100);
   if (e & kEvPost) shake(.6f, 220);
   if (e & kEvSave) shake(.4f, 150);
@@ -881,10 +881,12 @@ void Game::draw_marker(Renderer& r) {
   y = std::round(std::clamp(y, 32.f, 160.f)) + std::round(std::sin(time_ * 6));
   r.triangle(x - 5, y - 6, x + 5, y - 6, x, y + 1, rgb(0x0A1020));
   r.triangle(x - 3.5f, y - 5, x + 3.5f, y - 5, x, y - .5f, kGold);
-  if (!m_.charging[me_]) return;
-  const float w = 28, left = std::clamp(x - w / 2, 4.f, 288.f), k = std::clamp(m_.power[me_], 0.f, 1.f), top = std::min(y + 34, 126.f);
+  const bool pass = m_.winding[me_] && m_.hold[me_] > kTap;
+  if (!m_.charging[me_] && !pass) return;
+  const float w = 28, left = std::clamp(x - w / 2, 4.f, 288.f), k = std::clamp(pass ? strength(m_.hold[me_]) : m_.power[me_], 0.f, 1.f), top = std::min(y + 34, 126.f);
   r.rect(left - 1, top - 1, w + 2, 6, rgb(0x0A1020, 230));
-  r.fade(left, top, w * k, 4, kGold, k > .85f ? kRed : rgb(0xF59E0B));
+  if (pass) r.rect(left, top, w * k, 4, kGreen);
+  else r.fade(left, top, w * k, 4, kGold, k > .85f ? kRed : rgb(0xF59E0B));
 }
 
 void Game::draw_shootout(Renderer& r) {
@@ -1116,7 +1118,7 @@ void Game::draw_help(Renderer& r) {
     const Buttons b = set_.buttons(style);
     const auto all = [&](Action a) { return buttons_for(b, style, a); };
     const std::string twice = style == kRetroStyle ? "Sprint, or tap a direction twice" : "Sprint: hold, or tap to keep running";
-    rows = {{all(Action::Pass), "Pass", "change, hold: press"},
+    rows = {{all(Action::Pass), "Pass, hold: further", "change, hold: press"},
             {all(Action::Shoot), "Shoot, hold for power", "slide"},
             {all(Action::High), "High ball, cross", "call for help"},
             {all(Action::Through), "Through ball", ""},
@@ -1129,7 +1131,7 @@ void Game::draw_help(Renderer& r) {
     rows.erase(std::remove_if(rows.begin(), rows.end(), [](const Row& row) { return row.key == "-"; }), rows.end());
   } else {
     rows = {{"F Z X C", "Run, or the arrow keys", ""},
-            {"J", "Pass", "change, hold: press"},
+            {"J", "Pass, hold: further", "change, hold: press"},
             {"K", "Shoot, hold for power", "slide"},
             {"I", "High ball, cross", "call for help"},
             {"L", "Sprint: hold, or tap to keep running", ""},

@@ -11,16 +11,19 @@ Package `zerokick`, share code `KICK`.
 - Zero against Zero over Wi-Fi, see below.
 - A replay of every goal, day, night or rain, and sound that is computed, not recorded.
 - Game controllers by USB or Bluetooth, and picture and sound on an HDMI monitor, see below.
-- Planned: a cup, two against two.
+- Planned: two against two.
 
 | Key | With the ball | Without |
 |---|---|---|
 | F Z X C or the arrows | run | run |
-| J | pass | tap: change player, hold: the closest one goes for the ball |
+| J | pass: a tap to the closest, held longer to one further away | tap: change player, hold: the closest one goes for the ball |
 | K | shoot, hold for power | slide |
-| I | long high ball, cross | call a team-mate to help |
+| I | long high ball, cross; held longer it goes further | call a team-mate to help |
 | L | sprint: hold, or tap to keep running | the same |
 | Esc | pause | pause |
+
+A pass goes when the key comes up, after half a second at the latest; a green bar shows how far. Team-mates help: one of
+them runs behind the defence now and then, and after a short pass the passer runs on and can have the ball back.
 
 After a pass the receiver comes for the ball by himself, whatever direction is still held; that direction counts as soon
 as he has it. To leave the ball to somebody else, change the player. A pass or shot asked for shortly before the ball
@@ -43,10 +46,10 @@ The keyboard stays simple; a controller can do more. The buttons are named as on
 | Button | With the ball | Without |
 |---|---|---|
 | Stick | run in every direction, slowly when pushed half | the same |
-| A | pass | tap: change player, hold: the closest one goes for the ball |
+| A | pass: a tap to the closest, held longer to one further away | tap: change player, hold: the closest one goes for the ball |
 | B | shoot, hold for power | slide |
 | X | long high ball, cross | call a team-mate to help |
-| Y | through ball into the space in front of a team-mate | |
+| Y | through ball into the space in front of a team-mate, held longer: further | |
 | RB, RT | sprint | sprint |
 | LB | | change player |
 | LT | close control: slower, harder to rob | face the opponent, wins the ball more often |
@@ -101,7 +104,7 @@ from the system besides `sqrt` (`src/angles.h`), and both sides compare a finger
 ## Install
 
 ```sh
-curl -fLo /tmp/zerokick.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/main/dist/zerokick_0.6.0_arm64.deb && sudo apt install -y /tmp/zerokick.deb
+curl -fLo /tmp/zerokick.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/main/dist/zerokick_0.7.0_arm64.deb && sudo apt install -y /tmp/zerokick.deb
 ```
 
 ## How it is built

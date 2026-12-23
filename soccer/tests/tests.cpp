@@ -141,6 +141,8 @@ static void test_keys() {
   Input in[2];
   in[0].mx = kStick, in[0].high = true;
   float top = 0;
+  step(m, in), in[0].high = false;
+  CHECK(m.sel[0] == 2 && m.ball.owner == 2);  // it goes when the key comes up
   step(m, in), in[0] = {};
   CHECK(m.sel[0] == 4 && m.ball.owner < 0);
   for (int i = 0; i < 150 && m.ball.owner < 0; ++i) step(m, in), top = std::max(top, m.ball.z);
@@ -152,7 +154,7 @@ static void test_keys() {
       set_up(m);
       m.level[1] = static_cast<Level>(level), m.rng = k * 991;
       in[0].mx = kStick, in[0].my = 0, in[0].high = true;
-      step(m, in), in[0].high = false;  // the direction stays pressed
+      step(m, in), in[0].high = false, step(m, in);  // the direction stays pressed
       for (int i = 0; i < 150 && m.phase == Phase::Play && m.ball.owner < 0; ++i) step(m, in);
       arrived[level] += m.ball.owner >= 0 && side_of(m.ball.owner) == 0;
     }
@@ -163,7 +165,7 @@ static void test_keys() {
   set_up(m);
   m.pl[4].p = {-7, 9}, m.pl[5].p = {2, 9};  // a triangle: first across, then forward without stopping
   in[0].my = kStick, in[0].pass = true;
-  step(m, in), in[0] = {};
+  step(m, in), in[0].pass = false, step(m, in), in[0] = {};
   CHECK(m.sel[0] == 4);
   for (int i = 0; i < 12; ++i) step(m, in);
   CHECK(m.ball.owner < 0);
@@ -184,6 +186,74 @@ static void test_keys() {
     step(m, in);
     CHECK(m.ball.shot && m.ball.vy * keeper < 0);
   }
+}
+
+// How long the key is held picks the closer or the further one of two in the same direction.
+static void test_hold() {
+  const auto pass = [](int steps, Pass kind, Match& m) {
+    m = Match{};
+    m.cpu[0] = false, m.cpu[1] = true;
+    start_match(m, 9);
+    m.phase = Phase::Play;
+    for (int i = 0; i < kPlayers; ++i) m.pl[i].p = {-18.f, static_cast<float>(i) * 1.5f - 9}, m.pl[i].v = {};
+    m.pl[2].p = {-10, 0}, m.pl[4].p = {-3, .8f}, m.pl[5].p = {9, -.8f};
+    m.sel[0] = 2, m.ball.owner = m.ball.last = 2, m.ball.x = -9.5f, m.ball.y = 0, m.ball.held = 1;
+    Input in[2];
+    in[0].mx = kStick;
+    int went = 0;
+    for (int i = 0; i < 60 && m.ball.owner == 2; ++i) {
+      (kind == Pass::High ? in[0].high : kind == Pass::Through ? in[0].through : in[0].pass) = i < steps;
+      m.pl[2].p = {-10, 0}, m.pl[4].p = {-3, .8f}, m.pl[5].p = {9, -.8f};
+      step(m, in);
+      went = i;
+    }
+    CHECK(m.ball.owner < 0 && !m.winding[0]);
+    return went;
+  };
+  Match m;
+  for (const Pass kind : {Pass::Short, Pass::Through}) {
+    CHECK(pass(4, kind, m) == 4 && m.sel[0] == 4);
+    pass(27, kind, m);
+    CHECK(m.sel[0] == 5);
+    // The receiver stays under control although others are closer to the ball at first.
+    const Input none[2];
+    for (int i = 0; i < 40 && m.ball.owner < 0; ++i) {
+      step(m, none);
+      CHECK(m.sel[0] == 5);
+    }
+  }
+  CHECK(pass(99, Pass::Short, m) <= static_cast<int>(kWind / kDt) + 1);  // goes by itself at the longest
+  CHECK(m.sel[0] == 5);
+}
+
+// A ball at the height of the head is headed, one at the hip volleyed; a hard pass takes a touch.
+static void test_acts() {
+  for (const auto& [z, act] : {std::pair{kBallR, Act::Kick}, std::pair{1.1f, Act::Volley}, std::pair{2.f, Act::Header}}) {
+    Match m;
+    m.cpu[0] = false;
+    start_match(m, 4);
+    m.phase = Phase::Play;
+    m.ball.owner = m.ball.last = 5, m.ball.z = z;
+    m.pl[5].act = Act::Run;
+    kick_shot(m, 5, .5f, 0, 1);
+    CHECK(m.pl[5].act == act && m.pl[5].from == Act::Run);
+  }
+  // While a side has the ball somebody runs for it, and a pass back to who has just passed is possible.
+  int runs = 0, touches = 0;
+  Match m;
+  m.cpu[0] = false;
+  start_match(m, 12);
+  Bot bot;
+  for (int i = 0; i < 60 * 120; ++i) {
+    const Input in[2] = {bot.play(m, 0), {}};
+    const float was = m.offer[0].t;
+    step(m, in);
+    runs += m.offer[0].t > was;
+    for (const Player& p : m.pl) touches += p.act == Act::Touch && p.t == 0;
+    if (m.offer[0].t > 0) CHECK(m.offer[0].who > 0 && m.offer[0].who < kTeam);
+  }
+  std::printf("two minutes: %d runs, %d first touches\n", runs, touches);
+  CHECK(runs > 5 && touches > 5);
 }
 
 static void test_same_again() {
@@ -602,6 +672,8 @@ int main() {
   test_out_of_play();
   test_matches();
   test_keys();
+  test_hold();
+  test_acts();
   test_same_again();
   test_shootout();
   test_settings();
