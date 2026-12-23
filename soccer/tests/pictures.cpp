@@ -1,0 +1,81 @@
+// Plays a match with the stand-in for a person and saves pictures of the screens and the match (PPM, 320x170).
+// Usage: zerokick_pictures <folder> [weather 0-2] [seed] [first team] [second team]
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <set>
+#include <string>
+
+#include "bot.h"
+#include "device.h"
+#include "game.h"
+#include "render.h"
+
+using namespace zk;
+
+int main(int argc, char** argv) {
+  const auto number = [&](int i, int other) { return argc > i ? std::atoi(argv[i]) : other; };
+  if (argc < 2) return 2;
+  Renderer renderer;
+  std::string error;
+  if (!renderer.start(error)) {
+    std::fprintf(stderr, "%s\n", error.c_str());
+    return 1;
+  }
+  Settings settings;
+  settings.weather = number(2, 0), settings.team = number(4, 2), settings.rival = number(5, 13);
+  Game game(static_cast<uint32_t>(number(3, 1)), settings);
+  Bot bot;
+  Input in;
+  const Game::Held held = [&in](unsigned code) {
+    return (code == key::kC && in.mx > 0) || (code == key::kZ && in.mx < 0) || (code == key::kF && in.my > 0) ||
+           (code == key::kX && in.my < 0) || (code == key::kJ && in.pass) || (code == key::kK && in.shoot);
+  };
+  int count = 0;
+  const auto run = [&](int steps) {
+    for (int i = 0; i < steps; ++i) {
+      in = game.screen() == Screen::Match ? bot.play(game.match(), 0) : Input{};
+      game.update(kDt, held);
+    }
+  };
+  const auto save = [&](const std::string& name) {
+    game.draw(renderer);
+    const std::vector<uint16_t>& px = renderer.finish();
+    char path[512];
+    std::snprintf(path, sizeof path, "%s/%02d-%s.ppm", argv[1], count++, name.c_str());
+    FILE* f = std::fopen(path, "wb");
+    if (!f) std::exit(1);
+    std::fprintf(f, "P6\n%d %d\n255\n", kScreenW, kScreenH);
+    for (int y = kScreenH - 1; y >= 0; --y)
+      for (int x = 0; x < kScreenW; ++x) {
+        const unsigned p = px[static_cast<size_t>(y) * kScreenW + static_cast<size_t>(x)];
+        const uint8_t c[3] = {static_cast<uint8_t>((p >> 11) * 255 / 31), static_cast<uint8_t>((p >> 5 & 63) * 255 / 63), static_cast<uint8_t>((p & 31) * 255 / 31)};
+        std::fwrite(c, 1, 3, f);
+      }
+    std::fclose(f);
+  };
+
+  run(300), save("title");
+  game.key(key::kEnter), run(20), save("team");
+  game.key(key::kEnter), run(20), save("opponent");
+  game.key(key::kEnter), run(20), save("options");
+  game.key(key::kEnter), run(50), save("kickoff");
+  std::set<std::string> seen;
+  int goals = 0;
+  for (int i = 0; i < 60 * 60 * 15 && game.screen() == Screen::Match; ++i) {
+    run(1);
+    const Match& m = game.match();
+    std::string name;
+    if (m.phase == Phase::Goal && m.timer < 2.2f) name = "goal" + std::to_string(goals) + (m.timer < .3f ? "a" : m.timer > 1 ? "b" : "");
+    else if (m.phase == Phase::Goal) name = "replay" + std::to_string(goals) + "-" + std::to_string(i / 60 % 5);
+    else if (m.phase == Phase::HalfTime && m.timer > 1) name = "break" + std::to_string(m.half);
+    else if (m.phase == Phase::Shootout && m.timer > .8f) name = "penalties" + std::to_string(m.kicks[0]);
+    else if (m.phase == Phase::Restart && m.timer > .7f) name = "restart" + std::to_string(static_cast<int>(m.kind));
+    else if (m.charging[0] && m.power[0] > .4f) name = "power" + std::to_string(i / 1800);
+    else if (m.phase == Phase::Play && m.ball.shot && m.ball.owner < 0 && m.ball.loose > .15f) name = "shot" + std::to_string(i / 900);
+    if (m.phase == Phase::Restart && m.kind == Kind::Kickoff) goals = m.score[0] + m.score[1];
+    if (!name.empty() && seen.insert(name).second) save(name);
+  }
+  run(20), save("result");
+  return 0;
+}

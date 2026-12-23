@@ -1,7 +1,51 @@
-# Soccer (working title ZeroKick)
+# ZeroKick
 
-A 3D arcade soccer game for the M5Stack Cardputer Zero: 5 against 5 plus goalkeepers, against the
-computer or over Wi-Fi. In design; nothing here is a game yet.
+Six-a-side football in 3D for the M5Stack Cardputer Zero, drawn on its 3D chip at 60 frames per second.
+Package `zerokick`, share code `KICK`. ZeroKick is a working title.
+
+![A match, a goal, its replay](screenshots/01-play.png) ![](screenshots/02-goal.png) ![](screenshots/03-replay.png)
+
+- 30 countries, five from each continent, and 5 big clubs. All clubs and players are invented.
+- Two halves of two minutes against the computer (easy, normal, hard), with throw-ins, corners, free kicks,
+  penalties, extra time ("the next goal wins") and a penalty shootout.
+- A replay of every goal, day, night or rain, and sound that is computed, not recorded.
+- Planned: one against one over Wi-Fi, a cup, HDMI, gamepads.
+
+| Key | With the ball | Without |
+|---|---|---|
+| F Z X C or the arrows | run | run |
+| J | pass | change player |
+| K | shoot, hold for power | slide |
+| L | sprint | sprint |
+| Esc | pause | pause |
+
+## Install
+
+```sh
+curl -fLo /tmp/zerokick.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/claude/project-thread-5g88uj/dist/zerokick_0.1.0_arm64.deb && sudo apt install -y /tmp/zerokick.deb
+```
+
+## How it is built
+
+| File | What it holds |
+|---|---|
+| `src/sim.*`, `src/ai.cpp` | Rules, ball and computer players in fixed steps of 1/60 s. The whole match is one plain struct, so replays just keep copies, and the same inputs always give the same match |
+| `src/teams.*` | The 35 teams and their players |
+| `src/gl.*`, `src/render.*` | OpenGL ES 2.0 on the render node without a window; draws at 640x340, averages down to 320x170 and copies to `/dev/fb_lcd` |
+| `src/game.*` | Menus, camera, score display, replays |
+| `src/audio.*` | Sounds and the crowd, mixed in a thread, through ALSA |
+| `src/font_data.cpp` | Inter as a texture, from `tools/make_fonts.py` |
+
+```sh
+cmake -S . -B build -G Ninja && cmake --build build && build/zerokick_tests
+scripts/build-deb.sh                       # arm64 .deb into dist/
+build/zerokick_pictures /tmp/pictures      # plays a match and saves pictures of every screen
+build/zerokick_balance 100                 # how often each level wins
+```
+
+Environment for tests: `ZEROKICK_FB` (a file instead of the screen), `ZEROKICK_INPUT` (a FIFO with
+`input_event`s), `ZEROKICK_SMOOTH=0|1` (edge smoothing; off by itself when the processor has to draw),
+`ZEROKICK_FPS=1` (prints pictures per second), `ZEROKICK_ALSA` (sound device).
 
 ## Graphics test
 

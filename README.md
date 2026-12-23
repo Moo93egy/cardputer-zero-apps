@@ -13,6 +13,7 @@ Each app builds an arm64 `.deb` and is published to the on-device Store with
 | [`zeroshark/`](zeroshark/) | ZeroShark | Packet capture and analyzer (Wireshark-style), .pcap to SD card or USB drive | Ready for device testing |
 | [`cardping/`](cardping/) | CardPing | Ping pong over Wi-Fi, also against a Cardputer ADV, or solo against the computer | Ready for device testing |
 | [`beyond-earth/`](beyond-earth/) | Beyond Earth | Living civilization game, from the first towns to Mars, in four eras | Ready for device testing |
+| [`soccer/`](soccer/) | ZeroKick | Six-a-side football in 3D: 30 countries, 5 clubs, against the computer | Ready for device testing |
 | [`companion/`](companion/) | ZeroLink | Android companion app (pairing, Wi-Fi setup, store, file sharing, device info) and its device service | Ready for device testing |
 
 ## Conventions

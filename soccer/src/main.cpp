@@ -1,0 +1,104 @@
+#include <time.h>
+
+#include <csignal>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <random>
+#include <string>
+#include <vector>
+
+#include "audio.h"
+#include "device.h"
+#include "game.h"
+#include "render.h"
+
+namespace {
+
+volatile std::sig_atomic_t g_stop = 0;
+
+double now() {
+  timespec t{};
+  clock_gettime(CLOCK_MONOTONIC, &t);
+  return static_cast<double>(t.tv_sec) + static_cast<double>(t.tv_nsec) * 1e-9;
+}
+
+void sleep_until(double when) {
+  timespec t{};
+  t.tv_sec = static_cast<time_t>(when);
+  t.tv_nsec = static_cast<long>((when - static_cast<double>(t.tv_sec)) * 1e9);
+  clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &t, nullptr);
+}
+
+std::filesystem::path settings_file() {
+  const char* config = std::getenv("XDG_CONFIG_HOME");
+  const char* home = std::getenv("HOME");
+  const std::filesystem::path base =
+      config && *config ? std::filesystem::path(config) : std::filesystem::path(home && *home ? home : "/tmp") / ".config";
+  return base / "zerokick" / "settings";
+}
+
+}  // namespace
+
+int main() {
+  using namespace zk;
+  std::signal(SIGTERM, [](int) { g_stop = 1; });
+  std::signal(SIGINT, [](int) { g_stop = 1; });
+
+  Display display;
+  Renderer renderer;
+  std::string error;
+  if (!display.open(error) || !renderer.start(error)) {
+    std::fprintf(stderr, "zerokick: %s\n", error.c_str());
+    return 1;
+  }
+
+  Settings settings;
+  {
+    std::ifstream in(settings_file());
+    settings.load({std::istreambuf_iterator<char>(in), {}});
+  }
+  std::string saved = settings.save();
+  Game game(std::random_device{}(), settings);
+  audio::start();
+  Keyboard keyboard;
+  std::vector<unsigned> pressed;
+  const bool measure = std::getenv("ZEROKICK_FPS") != nullptr;
+
+  double last = now(), next = last, report = last, busy = 0;
+  int frames = 0;
+  while (!g_stop && !game.quit()) {
+    const double t = now();
+    pressed.clear();
+    keyboard.poll(t, pressed);
+    for (const unsigned code : pressed) game.key(code);
+    game.update(static_cast<float>(t - last), [&keyboard](unsigned code) { return keyboard.held(code); });
+    last = t;
+    game.draw(renderer);
+    display.show(renderer.finish());
+
+    if (const std::string text = game.settings().save(); text != saved) {
+      saved = text;
+      std::error_code ec;
+      std::filesystem::create_directories(settings_file().parent_path(), ec);
+      std::ofstream(settings_file()) << text;
+    }
+
+    const double done = now();
+    busy += done - t;
+    if (++frames && measure && done - report >= 5) {
+      std::fprintf(stderr, "zerokick: %.1f pictures/s, %.1f ms each\n", frames / (done - report), busy / frames * 1e3);
+      report = done, frames = 0, busy = 0;
+    }
+    // 60 pictures per second; after a stall start counting again instead of rushing to catch up.
+    next += 1. / 60;
+    if (done > next) next = done;
+    sleep_until(next);
+  }
+  audio::stop();
+  display.clear();
+  stop_gl();
+  return 0;
+}
