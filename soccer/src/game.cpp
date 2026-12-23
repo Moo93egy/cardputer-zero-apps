@@ -790,8 +790,8 @@ void Game::draw_match(Renderer& r) {
     const auto& b = kButtons[std::max(pad_, 0)];
     const std::string keys = pad_ < 0 ? "J pass  K shoot  I high ball  L sprint" : std::string(b[0]) + " pass  " + b[1] + " shoot  " + b[2] + " high  " + b[3] + " sprint";
     const float w = Renderer::width(0, keys) + 14;
-    r.rect(151 - w / 2, 150, w, 17, kPanel);
-    r.text(0, 151, 162, keys, kWhite, Align::Center);
+    r.rect(140 - w / 2, 131, w, 17, kPanel);
+    r.text(0, 140, 143, keys, kWhite, Align::Center);
   }
   if (banner_.t < banner_.length && screen_ == Screen::Match) {
     const float in = std::clamp(banner_.t / .18f, 0.f, 1.f), out = std::clamp((banner_.length - banner_.t) / .25f, 0.f, 1.f);

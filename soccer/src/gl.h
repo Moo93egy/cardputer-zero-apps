@@ -74,6 +74,11 @@ namespace zk {
   X(PFNGLENABLEPROC, glEnable)                                                                          \
   X(PFNGLDISABLEPROC, glDisable)                                                                        \
   X(PFNGLBLENDFUNCPROC, glBlendFunc)                                                                    \
+  X(PFNGLLINEWIDTHPROC, glLineWidth)                                                                    \
+  X(PFNGLDELETEFRAMEBUFFERSPROC, glDeleteFramebuffers)                                                  \
+  X(PFNGLDELETETEXTURESPROC, glDeleteTextures)                                                          \
+  X(PFNGLDELETERENDERBUFFERSPROC, glDeleteRenderbuffers)                                                \
+  X(PFNGLFLUSHPROC, glFlush)                                                                            \
   X(PFNGLDEPTHFUNCPROC, glDepthFunc)                                                                    \
   X(PFNGLDRAWARRAYSPROC, glDrawArrays)                                                                  \
   X(PFNGLDRAWELEMENTSPROC, glDrawElements)                                                              \
@@ -90,6 +95,20 @@ GL_FUNCS(X)
 bool start_gl(std::string& error);
 void stop_gl();
 bool software_gl();  // drawn by the processor, e.g. in the test VM
+
+// A picture in memory that the 3D chip draws into and that the desktop or the HDMI output can show without copying it.
+struct SharedPicture {
+  int w = 0, h = 0;
+  int fd = -1;  // dma-buf, 32 bits per pixel, XRGB8888
+  uint32_t stride = 0;
+  uint64_t modifier = 0;  // how the pixels are arranged, see drm_fourcc.h
+  GLuint texture = 0;
+  void* image = nullptr;
+  void* memory = nullptr;
+};
+// `plain`: rows of pixels one after the other; otherwise as the chip likes it best. False if it cannot be done.
+bool make_shared(SharedPicture& p, int w, int h, bool plain);
+void drop_shared(SharedPicture& p);
 
 GLuint make_program(const char* vertex, const char* fragment);  // attributes a, b, c at 0, 1, 2
 

@@ -15,6 +15,7 @@ constexpr int kRate = 32000;
 void start();
 void stop();
 void enable(bool on);
+void monitor(bool on);  // on the speakers of the HDMI monitor, if it has any
 void play(Sfx sfx, float gain = 1);
 void crowd(float level);  // 0 silent, .3 a quiet match, 1 a goal
 

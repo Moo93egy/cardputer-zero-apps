@@ -17,6 +17,7 @@
 #include "link.h"
 #include "net.h"
 #include "render.h"
+#include "tv.h"
 
 namespace {
 
@@ -72,6 +73,8 @@ int main() {
   Game game(random(), settings, &link);
   audio::start();
   Keyboard keyboard;
+  Tv tv;
+  std::string remote = "-";  // what the LCD shows while the picture is on a monitor
   std::vector<unsigned> pressed;
   const bool measure = std::getenv("ZEROKICK_FPS") != nullptr;
 
@@ -90,8 +93,27 @@ int main() {
     game.set_pad(keyboard.pad());
     game.update(static_cast<float>(t - last), [&keyboard](unsigned code) { return keyboard.held(code); });
     last = t;
-    game.draw(renderer);
-    display.show(renderer.finish());
+    tv.poll(t, game.settings().tv);
+    game.set_tv(tv.status());
+    audio::monitor(tv.on() && game.settings().tv_sound);
+    if (tv.on()) {
+      if (tv.next()) {
+        renderer.output(tv.frame().fbo, tv.width(), tv.height());
+        game.draw(renderer);
+        renderer.compose();
+        tv.show();
+      }
+      renderer.output(0, 0, 0);
+      if (const std::string text = game.remote_text(); text != remote) {
+        remote = text;
+        game.draw_remote(renderer);
+        display.show(renderer.finish());
+      }
+    } else {
+      remote = "-";
+      game.draw(renderer);
+      display.show(renderer.finish());
+    }
 
     if (const std::string text = game.settings().save(); text != saved) {
       saved = text;
@@ -111,6 +133,7 @@ int main() {
     if (done > next) next = done;
     sleep_until(next);
   }
+  tv.close();
   link.leave();
   audio::stop();
   display.clear();

@@ -41,6 +41,9 @@ enum class Align { Left, Center, Right };
 class Renderer {
  public:
   bool start(std::string& error);
+  // Draw into this framebuffer from now on, upside down as screens want it; 0 is the 320x170 picture of the LCD.
+  // The coordinates stay those of the LCD; other shapes show more of the pitch at the edges.
+  void output(GLuint fbo, int w, int h);
   // The 3D picture. `cheer` 0..1 moves the crowd; `show` limits the drawn players (one bit each).
   void world(const Match& m, const Look& look, const Camera& camera, float time, float cheer, uint32_t show = 0xfff);
   // Flat drawing in screen pixels, 0, 0 at the top left. Everything between world() and finish().
@@ -52,7 +55,9 @@ class Renderer {
   static float width(int size, const std::string& s);
   // Where a point of the last world() is on the screen; false if it is behind the camera.
   bool project(V3 p, float& x, float& y) const;
-  // The finished picture, RGB565, bottom row first.
+  // Finishes the picture in output().
+  void compose();
+  // The same for the LCD, and reads it: RGB565, bottom row first.
   const std::vector<uint16_t>& finish();
 
  private:
@@ -73,6 +78,7 @@ class Renderer {
     float x, y, z;
     Color c;
   };
+  void sharp_textures();
   static Target make_target(int w, int h, bool depth);
   void figure_mesh();
   void world_mesh();
@@ -87,8 +93,11 @@ class Renderer {
   GLuint figure_ = 0, world_ = 0, flat_ = 0, solid_ = 0, copy_ = 0;
   GLint fm_ = 0, fa_ = 0, fb_ = 0, fc_ = 0, fs_ = 0, fl_ = 0, wm_ = 0, wt_ = 0, wo_ = 0, sm_ = 0;
   GLuint figure_vbo_ = 0, figure_ibo_ = 0, world_vbo_ = 0, flat_vbo_ = 0, copy_vbo_ = 0;
-  GLuint ground_ = 0, crowd_ = 0, boards_ = 0, white_ = 0, atlas_ = 0;
-  Target small_, big_;
+  GLuint ground_ = 0, crowd_ = 0, boards_ = 0, sharp_boards_ = 0, white_ = 0, atlas_ = 0;
+  Target small_, big_, out_;  // out_.fbo is 0 for the LCD
+  float wide_view_ = kScreenW, high_view_ = kScreenH;  // what output() shows, in pixels of the LCD
+  GLuint sharp_ = 0, letters_ = 0;
+  GLint fv_ = 0, lv_ = 0;
   bool smooth_ = true, direct_ = true, drawn_ = false;
   int per_part_ = 0, net_count_ = 0;
   float matrix_[16] = {};

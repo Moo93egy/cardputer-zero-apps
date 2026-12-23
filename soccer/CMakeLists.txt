@@ -26,10 +26,10 @@ find_package(Threads REQUIRED)
 add_library(zerokick_sim STATIC src/ai.cpp src/sim.cpp src/teams.cpp)
 target_include_directories(zerokick_sim PUBLIC src)
 
-add_library(zerokick_core STATIC src/audio.cpp src/font_data.cpp src/game.cpp src/gl.cpp src/link.cpp src/pad.cpp src/render.cpp src/rollback.cpp)
+add_library(zerokick_core STATIC src/audio.cpp src/font_data.cpp src/font_sharp.cpp src/game.cpp src/gl.cpp src/link.cpp src/pad.cpp src/render.cpp src/rollback.cpp)
 target_link_libraries(zerokick_core PUBLIC zerokick_sim Threads::Threads ${CMAKE_DL_LIBS})
 
-add_executable(zerokick src/main.cpp src/device.cpp src/net.cpp)
+add_executable(zerokick src/main.cpp src/device.cpp src/net.cpp src/tv.cpp src/tv_kms.cpp src/tv_wayland.cpp)
 target_compile_definitions(zerokick PRIVATE ZEROKICK_VERSION="${PROJECT_VERSION}")
 target_link_libraries(zerokick PRIVATE zerokick_core)
 include(cmake/package.cmake)

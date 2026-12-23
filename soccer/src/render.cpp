@@ -28,9 +28,9 @@ float ease(float x) {
 }
 
 // Column-major view-projection matrix.
-void view(const Camera& c, float* m) {
+void view(const Camera& c, float w, float h, bool flip, float* m) {
   const V3 f = norm(c.at - c.eye), r = norm(cross(f, {0, 0, 1})), u = cross(r, f);
-  const float zn = 4, zf = 90, sx = 2 * c.focal / kScreenW, sy = 2 * c.focal / kScreenH;
+  const float zn = 4, zf = 90, sx = 2 * c.focal / w, sy = (flip ? -2 : 2) * c.focal / h;
   const float a = (zf + zn) / (zf - zn), b = -2 * zf * zn / (zf - zn);
   const V3 rows[4] = {r * sx, u * sy, f * a, f};
   const float d[4] = {-dot(r, c.eye) * sx, -dot(u, c.eye) * sy, -dot(f, c.eye) * a + b, -dot(f, c.eye)};
@@ -94,15 +94,19 @@ const char* kFlatVs = R"(
 attribute vec2 a;
 attribute vec2 b;
 attribute vec4 c;
+uniform vec4 view;  // from the middle of the LCD picture to the edges of this one
 varying vec2 t;
 varying vec4 k;
 void main() {
   t = b;
   k = c;
-  gl_Position = vec4(a.x / 160.0 - 1.0, 1.0 - a.y / 85.0, 0.0, 1.0);
+  gl_Position = vec4((a - view.xy) * view.zw, 0.0, 1.0);
 })";
 const char* kFlatFs = "precision mediump float; varying vec2 t; varying vec4 k; uniform sampler2D s;"
                       "void main() { gl_FragColor = vec4(k.rgb, k.a * texture2D(s, t).a); }";
+
+const char* kSharpFs = "precision mediump float; varying vec2 t; varying vec4 k; uniform sampler2D s;"
+                       "void main() { gl_FragColor = vec4(k.rgb, k.a * smoothstep(0.44, 0.56, texture2D(s, t).a)); }";
 
 const char* kCopyVs = "attribute vec4 a; varying vec2 t; void main() { t = a.xy * 0.5 + 0.5; gl_Position = vec4(a.xy, 0.0, 1.0); }";
 const char* kCopyFs = "precision mediump float; varying vec2 t; uniform sampler2D s; void main() { gl_FragColor = texture2D(s, t); }";
@@ -176,16 +180,16 @@ Image crowd_picture() {
   return im;
 }
 
-std::vector<uint8_t> unpack_atlas() {
+std::vector<uint8_t> unpack(const uint8_t* data, int bytes, int w, int h) {
   std::vector<uint8_t> out;
-  out.reserve(static_cast<size_t>(kAtlasW) * kAtlasH);
-  for (int i = 0; i < kAtlasBytes; ++i) {
-    if (kAtlas[i]) out.push_back(kAtlas[i]);
-    else out.insert(out.end(), kAtlas[++i], 0);
+  out.reserve(static_cast<size_t>(w) * h);
+  for (int i = 0; i < bytes; ++i) {
+    if (data[i]) out.push_back(data[i]);
+    else out.insert(out.end(), data[++i], 0);
   }
-  out.resize(static_cast<size_t>(kAtlasW) * kAtlasH);
-  for (int y = kAtlasH - 4; y < kAtlasH; ++y)  // a solid corner for plain shapes
-    for (int x = kAtlasW - 4; x < kAtlasW; ++x) out[static_cast<size_t>(y) * kAtlasW + x] = 255;
+  out.resize(static_cast<size_t>(w) * h);
+  for (int y = h - h / 64; y < h; ++y)  // a solid corner for plain shapes
+    for (int x = w - 4; x < w; ++x) out[static_cast<size_t>(y) * w + x] = 255;
   return out;
 }
 
@@ -194,30 +198,51 @@ const Glyph& glyph(int size, char c) {
   return set[c >= 32 && c < 127 ? c - 32 : '?' - 32];
 }
 
-Image board_picture(const std::vector<uint8_t>& atlas) {
+const Glyph& sharp(int size, char c) {
+  const Glyph* set = size == 0 ? kSharp0 : size == 1 ? kSharp1 : kSharp2;
+  return set[c >= 32 && c < 127 ? c - 32 : '?' - 32];
+}
+
+// The advertising boards, 512x32 times `k`.
+Image board_picture(const std::vector<uint8_t>& atlas, int k) {
   struct Board {
     uint32_t back, front;
     const char* words;
   };
   constexpr Board kBoards[4] = {{0xE83C46, 0xFFFFFF, "ZEROKICK"}, {0x14285C, 0xFFFFFF, "LAB CUP"},
                                 {0xFAC428, 0x1A1A24, "FAIR PLAY"}, {0x128C78, 0xFFFFFF, "320 x 170"}};
-  Image im(512, 32);
+  Image im(512 * k, 32 * k);
   for (int n = 0; n < 4; ++n) {
     const Board& bd = kBoards[n];
-    for (int y = 0; y < 32; ++y)
-      for (int x = 0; x < 128; ++x)
-        im.set(n * 128 + x, y, static_cast<int>(bd.back >> 16), static_cast<int>(bd.back >> 8 & 255), static_cast<int>(bd.back & 255));
+    for (int y = 0; y < im.h; ++y)
+      for (int x = 0; x < 128 * k; ++x)
+        im.set(n * 128 * k + x, y, static_cast<int>(bd.back >> 16), static_cast<int>(bd.back >> 8 & 255), static_cast<int>(bd.back & 255));
     float pen = static_cast<float>(n * 128 + 64) - Renderer::width(1, bd.words) / 2;
     for (const char* c = bd.words; *c; ++c) {
       const Glyph& g = glyph(1, *c);
-      for (int y = 0; y < g.h; ++y)
-        for (int x = 0; x < g.w; ++x) {
-          const int a = atlas[static_cast<size_t>(g.v + y) * kAtlasW + g.u + x];
-          const int px = static_cast<int>(pen) + g.x + x, py = 31 - (21 + g.y + y);  // the picture starts at the bottom
-          if (!a || px < 0 || px >= im.w || py < 0 || py >= im.h) continue;
-          uint8_t* p = im.at(px, py);
-          for (int k = 0; k < 3; ++k) p[k] = static_cast<uint8_t>(p[k] + (static_cast<int>(bd.front >> (16 - 8 * k) & 255) - p[k]) * a / 255);
-        }
+      const auto ink = [&](int px, int row, int a) {
+        const int py = im.h - 1 - row;  // the picture starts at the bottom
+        if (a <= 0 || px < 0 || px >= im.w || py < 0 || py >= im.h) return;
+        uint8_t* p = im.at(px, py);
+        for (int i = 0; i < 3; ++i) p[i] = static_cast<uint8_t>(p[i] + (static_cast<int>(bd.front >> (16 - 8 * i) & 255) - p[i]) * a / 255);
+      };
+      if (k == 1) {
+        for (int y = 0; y < g.h; ++y)
+          for (int x = 0; x < g.w; ++x) ink(static_cast<int>(pen) + g.x + x, 21 + g.y + y, atlas[static_cast<size_t>(g.v + y) * kAtlasW + g.u + x]);
+      } else {
+        const Glyph& f = sharp(1, *c);
+        const float texel = static_cast<float>(f.advance) / 4096 * static_cast<float>(k);  // in pixels of this picture
+        const int left = static_cast<int>(pen * static_cast<float>(k) + f.x * texel), top = static_cast<int>(21.f * static_cast<float>(k) + f.y * texel);
+        for (int y = 0; y < static_cast<int>(f.h * texel); ++y)
+          for (int x = 0; x < static_cast<int>(f.w * texel); ++x) {
+            const float u = std::clamp((static_cast<float>(x) + .5f) / texel - .5f, 0.f, f.w - 1.01f), v = std::clamp((static_cast<float>(y) + .5f) / texel - .5f, 0.f, f.h - 1.01f);
+            const int iu = static_cast<int>(u), iv = static_cast<int>(v);
+            const auto at = [&](int i, int j) { return static_cast<float>(atlas[static_cast<size_t>(f.v + iv + j) * kSharpW + f.u + iu + i]); };
+            const float fu = u - static_cast<float>(iu), fv = v - static_cast<float>(iv);
+            const float d = (at(0, 0) * (1 - fu) + at(1, 0) * fu) * (1 - fv) + (at(0, 1) * (1 - fu) + at(1, 1) * fu) * fv;
+            ink(left + x, top + y, static_cast<int>(std::clamp((d - 112) / 31, 0.f, 1.f) * 255));
+          }
+      }
       pen += static_cast<float>(g.advance) / 16;
     }
   }
@@ -291,6 +316,7 @@ bool Renderer::start(std::string& error) {
   wt_ = glGetUniformLocation(world_, "light");
   wo_ = glGetUniformLocation(world_, "shift");
   sm_ = glGetUniformLocation(solid_, "m");
+  fv_ = glGetUniformLocation(flat_, "view");
   figure_mesh();
   world_mesh();
   const float tri[] = {-1, -1, 0, 1, 3, -1, 0, 1, -1, 3, 0, 1};
@@ -299,10 +325,10 @@ bool Renderer::start(std::string& error) {
   glBufferData(GL_ARRAY_BUFFER, sizeof tri, tri, GL_STATIC_DRAW);
   glGenBuffers(1, &flat_vbo_);
 
-  const std::vector<uint8_t> letters = unpack_atlas();
+  const std::vector<uint8_t> letters = unpack(kAtlas, kAtlasBytes, kAtlasW, kAtlasH);
   ground_ = upload(pitch_picture());
   crowd_ = upload(crowd_picture());
-  boards_ = upload(board_picture(letters));
+  boards_ = upload(board_picture(letters, 1));
   white_ = upload(Image(1, 1));
   glGenTextures(1, &atlas_);
   glBindTexture(GL_TEXTURE_2D, atlas_);
@@ -324,6 +350,31 @@ bool Renderer::start(std::string& error) {
     return false;
   }
   return true;
+}
+
+// What only a larger picture needs; made when the first monitor is connected.
+void Renderer::sharp_textures() {
+  letters_ = make_program(kFlatVs, kSharpFs);
+  lv_ = glGetUniformLocation(letters_, "view");
+  const std::vector<uint8_t> letters = unpack(kSharp, kSharpBytes, kSharpW, kSharpH);
+  sharp_boards_ = upload(board_picture(letters, 4));
+  glGenTextures(1, &sharp_);
+  glBindTexture(GL_TEXTURE_2D, sharp_);
+  glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_ALPHA, kSharpW, kSharpH, 0, GL_ALPHA, GL_UNSIGNED_BYTE, letters.data());
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+}
+
+void Renderer::output(GLuint fbo, int w, int h) {
+  out_ = {fbo, 0, w, h};
+  wide_view_ = kScreenW, high_view_ = kScreenH;
+  if (!fbo) return;
+  if (!sharp_) sharp_textures();
+  const float scale = std::min(static_cast<float>(w) / kScreenW, static_cast<float>(h) / kScreenH);
+  wide_view_ = static_cast<float>(w) / scale, high_view_ = static_cast<float>(h) / scale;
 }
 
 void Renderer::figure_mesh() {
@@ -616,8 +667,8 @@ void Renderer::draw_solids() {
 }
 
 void Renderer::world(const Match& m, const Look& look, const Camera& camera, float time, float cheer, uint32_t show) {
-  const Target& target = smooth_ ? big_ : small_;
-  view(camera, matrix_);
+  const Target& target = out_.fbo ? out_ : smooth_ ? big_ : small_;
+  view(camera, wide_view_, high_view_, out_.fbo != 0, matrix_);
   V3 light{1, 1, 1}, seats{1, 1, 1}, sky{.47f, .7f, .92f};
   if (look.weather == Weather::Night) light = {.82f, .88f, 1.04f}, seats = {.42f, .44f, .62f}, sky = {.03f, .04f, .11f};
   if (look.weather == Weather::Rain) light = {.74f, .8f, .86f}, seats = {.6f, .64f, .72f}, sky = {.4f, .45f, .52f};
@@ -641,7 +692,7 @@ void Renderer::world(const Match& m, const Look& look, const Camera& camera, flo
   glUniform4f(wt_, light.x, light.y, light.z, 1);
   glBindTexture(GL_TEXTURE_2D, ground_);
   glDrawArrays(GL_TRIANGLES, 0, kGround);
-  glBindTexture(GL_TEXTURE_2D, boards_);
+  glBindTexture(GL_TEXTURE_2D, out_.fbo ? sharp_boards_ : boards_);
   glDrawArrays(GL_TRIANGLES, kGround + kStands, kBoardVerts);
   glBindTexture(GL_TEXTURE_2D, crowd_);
   glUniform4f(wt_, seats.x, seats.y, seats.z, 1);
@@ -687,6 +738,7 @@ void Renderer::world(const Match& m, const Look& look, const Camera& camera, flo
   glBindTexture(GL_TEXTURE_2D, white_);
   glEnable(GL_BLEND);
   glDepthMask(GL_FALSE);
+  glLineWidth(out_.fbo ? static_cast<float>(out_.h) / 340 : 1);
   glDrawArrays(GL_LINES, kFixed, net_count_);
   glDepthMask(GL_TRUE);
   glDisable(GL_BLEND);
@@ -702,8 +754,8 @@ bool Renderer::project(V3 p, float& x, float& y) const {
   const float* m = matrix_;
   const float w = m[3] * p.x + m[7] * p.y + m[11] * p.z + m[15];
   if (w < 1) return false;
-  x = ((m[0] * p.x + m[4] * p.y + m[8] * p.z + m[12]) / w + 1) * kScreenW / 2;
-  y = (1 - (m[1] * p.x + m[5] * p.y + m[9] * p.z + m[13]) / w) * kScreenH / 2;
+  x = kScreenW / 2.f + (m[0] * p.x + m[4] * p.y + m[8] * p.z + m[12]) / w * wide_view_ / 2;
+  y = kScreenH / 2.f + (m[1] * p.x + m[5] * p.y + m[9] * p.z + m[13]) / w * high_view_ / (out_.fbo ? 2 : -2);
   return true;
 }
 
@@ -715,11 +767,19 @@ void Renderer::quad(float x0, float y0, float x1, float y1, float u0, float v0, 
 }
 
 constexpr float kSolidU = (kAtlasW - 2.f) / kAtlasW, kSolidV = (kAtlasH - 2.f) / kAtlasH;
+static_assert(kSharpW == kAtlasW && (kSharpH - kSharpH / 64 + 1.f) / kSharpH <= kSolidV);  // solid in both textures
 
 void Renderer::rect(float x, float y, float w, float h, Color c) { fade(x, y, w, h, c, c); }
 
 void Renderer::fade(float x, float y, float w, float h, Color left, Color right) {
-  quad(x, y, x + w, y + h, kSolidU, kSolidV, kSolidU, kSolidV, left, right);
+  // What reaches an edge of the LCD reaches the edge of every picture.
+  const float more_x = (wide_view_ - kScreenW) / 2, more_y = (high_view_ - kScreenH) / 2;
+  float x1 = x + w, y1 = y + h;
+  if (x1 >= kScreenW) x1 += more_x;
+  if (y1 >= kScreenH) y1 += more_y;
+  if (x <= 0) x -= more_x;
+  if (y <= 0) y -= more_y;
+  quad(x, y, x1, y1, kSolidU, kSolidV, kSolidU, kSolidV, left, right);
 }
 
 void Renderer::triangle(float x0, float y0, float x1, float y1, float x2, float y2, Color c) {
@@ -739,7 +799,13 @@ void Renderer::text(int size, float x, float y, const std::string& s, Color c, A
   y = std::round(y);
   for (char ch : s) {
     const Glyph& g = glyph(size, ch);
-    if (g.w) {
+    if (out_.fbo) {
+      if (const Glyph& f = sharp(size, ch); f.w) {
+        const float texel = static_cast<float>(f.advance) / 4096, px = x + f.x * texel, py = y + f.y * texel;
+        quad(px, py, px + f.w * texel, py + f.h * texel, static_cast<float>(f.u) / kSharpW, static_cast<float>(f.v) / kSharpH,
+             static_cast<float>(f.u + f.w) / kSharpW, static_cast<float>(f.v + f.h) / kSharpH, c, c);
+      }
+    } else if (g.w) {
       const float px = std::round(x) + g.x, py = y + g.y;
       quad(px, py, px + g.w, py + g.h, static_cast<float>(g.u) / kAtlasW, static_cast<float>(g.v) / kAtlasH,
            static_cast<float>(g.u + g.w) / kAtlasW, static_cast<float>(g.v + g.h) / kAtlasH, c, c);
@@ -755,9 +821,10 @@ void Renderer::shadow_text(int size, float x, float y, const std::string& s, Col
   text(size, x, y, s, c, align);
 }
 
-const std::vector<uint16_t>& Renderer::finish() {
+void Renderer::compose() {
   glDisable(GL_DEPTH_TEST);
-  if (drawn_ && smooth_) {  // twice the size, averaged: four samples for every pixel
+  const Target& target = out_.fbo ? out_ : small_;
+  if (drawn_ && smooth_ && !out_.fbo) {  // twice the size, averaged: four samples for every pixel
     glBindFramebuffer(GL_FRAMEBUFFER, small_.fbo);
     glViewport(0, 0, small_.w, small_.h);
     glUseProgram(copy_);
@@ -768,14 +835,15 @@ const std::vector<uint16_t>& Renderer::finish() {
     glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, 0, nullptr);
     glDrawArrays(GL_TRIANGLES, 0, 3);
   } else if (!drawn_) {
-    glBindFramebuffer(GL_FRAMEBUFFER, small_.fbo);
-    glViewport(0, 0, small_.w, small_.h);
+    glBindFramebuffer(GL_FRAMEBUFFER, target.fbo);
+    glViewport(0, 0, target.w, target.h);
     glClearColor(.05f, .08f, .16f, 1);
     glClear(GL_COLOR_BUFFER_BIT);
   }
   if (!flats_.empty()) {
-    glUseProgram(flat_);
-    glBindTexture(GL_TEXTURE_2D, atlas_);
+    glUseProgram(out_.fbo ? letters_ : flat_);
+    glUniform4f(out_.fbo ? lv_ : fv_, kScreenW / 2.f, kScreenH / 2.f, 2 / wide_view_, (out_.fbo ? 2 : -2) / high_view_);
+    glBindTexture(GL_TEXTURE_2D, out_.fbo ? sharp_ : atlas_);
     glBindBuffer(GL_ARRAY_BUFFER, flat_vbo_);
     glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(flats_.size() * sizeof(Flat)), flats_.data(), GL_STREAM_DRAW);
     for (GLuint i = 0; i < 3; ++i) glEnableVertexAttribArray(i);
@@ -790,6 +858,10 @@ const std::vector<uint16_t>& Renderer::finish() {
     flats_.clear();
   }
   drawn_ = false;
+}
+
+const std::vector<uint16_t>& Renderer::finish() {
+  compose();
   if (direct_) {
     glReadPixels(0, 0, kScreenW, kScreenH, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, pixels_.data());
   } else {
