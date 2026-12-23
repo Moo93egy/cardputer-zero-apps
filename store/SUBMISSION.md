@@ -13,7 +13,7 @@ runs). What is left needs Osama's GitHub account and his device.
 | IPTV SmartZeros | `iptv/` | iptv-smartzeros | 0.2.0 | SMZR | passes |
 | Proxmox app | `proxmox/` | (added when it lands) | | | |
 | ZeroShark | `zeroshark/` | zeroshark | 0.1.0 | ZSHK | passes |
-| CardPing | `cardping/` | cardping | 0.3.0 | PING | passes |
+| CardPing | `cardping/` | cardping | 0.4.0 | PING | passes |
 | Beyond Earth | `beyond-earth/` | beyond-earth | 0.6.0 | BYND | passes |
 | ZeroLink | `companion/` | zerolink | 0.3.0 | ZLNK | passes |
 | Dirt Duel | `dirt-duel/` | dirt-duel | 0.1.0 | DIRT | passes |

@@ -53,7 +53,8 @@ std::string clean_name(const std::string& raw) {
   return s;
 }
 
-Game::Game(Transport& net, uint32_t seed, std::string name) : net_(net), rng_(seed), name_(clean_name(name)) {
+Game::Game(Transport& net, uint32_t seed, std::string name, int ball_speed)
+    : net_(net), rng_(seed), name_(clean_name(name)), ball_speed_(std::clamp(ball_speed, kSpeedMin, kSpeedMax)) {
   if (name_.empty()) {
     edit_ = "Player";
   } else {
@@ -130,6 +131,16 @@ void Game::key(const ui::KeyEvent& e) {
     }
     return;
   }
+
+  if (screen_ == Screen::Settings) {  // before the repeat check: holding a key runs through the speeds
+    const bool less = e.key == Key::Left || e.key == Key::Down || ch == 'z' || ch == 'x';
+    const bool more = e.key == Key::Right || e.key == Key::Up || ch == 'c' || ch == 'f';
+    if (less) ball_speed_ = std::max(ball_speed_ - kSpeedStep, kSpeedMin);
+    if (more) ball_speed_ = std::min(ball_speed_ + kSpeedStep, kSpeedMax);
+    if (ch == 'r') ball_speed_ = kSpeedDefault;
+    if (ch == 'q' || e.key == Key::Esc || e.key == Key::Enter) show(Screen::Menu);
+    return;
+  }
   if (e.repeat) return;
 
   const bool back = ch == 'q' || e.key == Key::Esc;
@@ -138,6 +149,7 @@ void Game::key(const ui::KeyEvent& e) {
     case Screen::Menu:
       if (ch == 'h') start_role(Role::Host);
       if (ch == 'j') start_role(Role::Client);
+      if (ch == 't') show(Screen::Settings);
       if (ch == 's') show(Screen::SoloSetup);
       if (ch == 'n') {
         edit_ = name_;
@@ -409,8 +421,9 @@ void Game::step_host(float dt) {
   if (m_.waiting_serve) {
     if (static_cast<int32_t>(now_ - serve_at_) < 0) return;
     m_.waiting_serve = false;
-    m_.ball_vx = kBallSpeed * static_cast<float>(m_.serve_dir);
-    m_.ball_vy = kBallSpeed * 0.6f * random(-0.6f, 0.6f);
+    const float speed = kBallSpeed * static_cast<float>(ball_speed_) / 100.0f;
+    m_.ball_vx = speed * static_cast<float>(m_.serve_dir);
+    m_.ball_vy = speed * 0.6f * random(-0.6f, 0.6f);
     news = true;
   }
   news |= step_ball(dt);

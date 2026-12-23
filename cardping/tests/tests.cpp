@@ -42,9 +42,13 @@ struct Wire : Transport {
 
 struct Pair {
   Wire wa{1}, wb{2};
-  Game host{wa, 1, "Osama"}, client{wb, 2, "Friend"};
+  Game host, client;
   uint32_t now = 1000;
-  Pair() { wa.other = &wb; wb.other = &wa; run(20); }
+  explicit Pair(int host_speed = kSpeedDefault, int client_speed = kSpeedDefault)
+      : host(wa, 1, "Osama", host_speed), client(wb, 2, "Friend", client_speed) {
+    wa.other = &wb; wb.other = &wa;
+    run(20);
+  }
   void run(uint32_t ms) {
     for (uint32_t end = now + ms; now < end; now += 16) { host.update(now); client.update(now); }
   }
@@ -213,11 +217,11 @@ static void test_drawn_ball_is_smooth() {
 
 // Plays solo matches with a player who follows the ball at full speed but misjudges it by up to
 // `error`. Returns the points of the player and the computer.
-static std::pair<int, int> solo_points(char level, float error, int matches) {
+static std::pair<int, int> solo_points(char level, float error, int matches, int speed = kSpeedDefault) {
   Wire w(1);
   Wire nobody(2);
   w.other = &nobody;
-  Game g(w, 7, "Osama");
+  Game g(w, 7, "Osama", speed);
   std::mt19937 rng(5);
   uint32_t now = 0;
   g.update(now);
@@ -254,6 +258,16 @@ static void test_solo() {
   }
   CHECK(share[0] > 60 && share[1] > 38 && share[1] < 62 && share[2] < 40);
 
+  for (int speed : {kSpeedMin, 150, kSpeedMax}) {
+    int at[3];
+    for (int i = 0; i < 3; ++i) {
+      const auto [won, lost] = solo_points(static_cast<char>('1' + i), 19.5f, 40, speed);
+      at[i] = 100 * won / (won + lost);
+    }
+    std::printf("ball speed %d%%: %d%% / %d%% / %d%% on easy / normal / hard\n", speed, at[0], at[1], at[2]);
+    CHECK(at[0] > at[1] && at[1] > at[2]);
+  }
+
   Pair p;
   Pair::press(p.host, 's');
   CHECK(p.host.screen() == Screen::SoloSetup && p.host.level() == Level::Normal);
@@ -268,6 +282,48 @@ static void test_solo() {
   Pair::press(p.host, 'q');
   p.link();  // two players right after a solo match
   CHECK(!p.host.solo() && p.host.screen() == Screen::Lobby && p.client.screen() == Screen::Lobby);
+}
+
+static void test_ball_speed() {
+  Wire quiet(1), nobody(2);
+  quiet.other = &nobody;
+  Game menu(quiet, 1, "Osama", 999);
+  CHECK(menu.ball_speed() == kSpeedMax);  // a damaged settings file
+  Pair::press(menu, 't');
+  CHECK(menu.screen() == Screen::Settings);
+  Pair::press(menu, 'c');
+  CHECK(menu.ball_speed() == kSpeedMax);
+  for (int i = 0; i < 50; ++i) menu.key({ui::Key::Left, 0, true});
+  CHECK(menu.ball_speed() == kSpeedMin);
+  Pair::press(menu, 'r');
+  CHECK(menu.ball_speed() == kSpeedDefault);
+  Pair::press(menu, 'q');
+  CHECK(menu.screen() == Screen::Menu);
+
+  // Speeds that differ: the host's counts on both sides, and the client still draws the ball smoothly.
+  for (int percent : {kSpeedMin, kSpeedMax}) {
+    Pair p(percent, kSpeedMin + kSpeedMax - percent);
+    p.link();
+    Pair::press(p.host, ' ');
+    p.run(1500);
+    const float want = field::kBallSpeed * static_cast<float>(percent) / 100;
+    CHECK(p.host.match().ball_vx == want && p.client.match().ball_vx == want);
+    float worst = 0;
+    int hits = 0;
+    for (int i = 0; i < 60 * 300 && p.host.screen() == Screen::Playing; ++i) {
+      const Match& m = p.host.match();
+      const float vx = m.ball_vx;
+      p.host.set_paddle(m.ball_y > m.host_y + 3 ? 1 : m.ball_y < m.host_y - 3 ? -1 : 0);
+      p.client.set_paddle(m.ball_y > m.client_y + 3 ? 1 : m.ball_y < m.client_y - 3 ? -1 : 0);
+      p.run(16);
+      hits += vx * m.ball_vx < 0;
+      if (!m.waiting_serve && !p.client.match().waiting_serve && p.client.screen() == Screen::Playing) {
+        worst = std::max(worst, std::fabs(m.ball_x - p.client.match().ball_x) / std::max(std::fabs(m.ball_vx), want));
+      }
+    }
+    std::printf("ball speed %d%%: %d hits, client at most %.0f ms off\n", percent, hits, worst * 1000);
+    CHECK(hits > 10 && worst < 0.05f);
+  }
 }
 
 static void test_name() {
@@ -291,6 +347,7 @@ int main() {
   test_original_packets();
   test_drawn_ball_is_smooth();
   test_solo();
+  test_ball_speed();
   test_name();
   std::printf(g_failed ? "%d checks failed\n" : "all tests passed\n", g_failed);
   return g_failed != 0;

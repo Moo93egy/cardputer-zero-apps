@@ -24,12 +24,25 @@ uint32_t now_ms() {
   return static_cast<uint32_t>(t.tv_sec * 1000 + t.tv_nsec / 1000000);
 }
 
-std::filesystem::path name_file() {
+// Each setting is one line in its own file.
+std::filesystem::path config_file(const char* name) {
   const char* config = std::getenv("XDG_CONFIG_HOME");
   const char* home = std::getenv("HOME");
   const std::filesystem::path base =
       config && *config ? std::filesystem::path(config) : std::filesystem::path(home && *home ? home : "/tmp") / ".config";
-  return base / "cardping" / "name";
+  return base / "cardping" / name;
+}
+
+std::string load(const char* name) {
+  std::string value;
+  std::getline(std::ifstream(config_file(name)), value);
+  return value;
+}
+
+void save(const char* name, const std::string& value) {
+  std::error_code ec;
+  std::filesystem::create_directories(config_file(name).parent_path(), ec);
+  std::ofstream(config_file(name)) << value << "\n";
 }
 
 }  // namespace
@@ -46,11 +59,12 @@ int main() {
     return 1;
   }
 
-  std::string saved;
-  std::getline(std::ifstream(name_file()), saved);
+  int speed = std::atoi(load("speed").c_str());
+  if (speed == 0) speed = kSpeedDefault;  // never set, or not a number
   UdpTransport net;
-  Game game(net, std::random_device{}(), saved);
-  saved = game.name();
+  Game game(net, std::random_device{}(), load("name"), speed);
+  std::string saved = game.name();
+  speed = game.ball_speed();
   View view(std::random_device{}());
   Keyboard keyboard;
   Canvas canvas;
@@ -83,9 +97,11 @@ int main() {
 
     if (game.name() != saved) {
       saved = game.name();
-      std::error_code ec;
-      std::filesystem::create_directories(name_file().parent_path(), ec);
-      std::ofstream(name_file()) << saved << "\n";
+      save("name", saved);
+    }
+    if (game.ball_speed() != speed && game.screen() != Screen::Settings) {  // once, when leaving the settings
+      speed = game.ball_speed();
+      save("speed", std::to_string(speed));
     }
 
     // 60 frames per second; after a stall start counting again instead of rushing to catch up.
@@ -96,6 +112,7 @@ int main() {
     if (t.tv_sec > next.tv_sec || (t.tv_sec == next.tv_sec && t.tv_nsec > next.tv_nsec)) next = t;
     clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next, nullptr);
   }
+  if (game.ball_speed() != speed) save("speed", std::to_string(game.ball_speed()));  // closed in the settings
   game.leave();
   canvas.clear(0);
   display.show(canvas);
