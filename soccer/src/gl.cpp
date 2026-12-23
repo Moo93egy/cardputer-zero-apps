@@ -184,6 +184,7 @@ GLuint make_program(const char* vertex, const char* fragment) {
   glBindAttribLocation(p, 0, "a");
   glBindAttribLocation(p, 1, "b");
   glBindAttribLocation(p, 2, "c");
+  glBindAttribLocation(p, 3, "k");
   glLinkProgram(p);
   GLint ok = 0;
   glGetProgramiv(p, GL_LINK_STATUS, &ok);

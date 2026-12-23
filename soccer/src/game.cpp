@@ -1116,7 +1116,7 @@ void Game::draw_help(Renderer& r) {
     const Buttons b = set_.buttons(style);
     const auto all = [&](Action a) { return buttons_for(b, style, a); };
     const std::string twice = style == kRetroStyle ? "Sprint, or tap a direction twice" : "Sprint: hold, or tap to keep running";
-    rows = {{all(Action::Pass), "Pass", "change player"},
+    rows = {{all(Action::Pass), "Pass", "change, hold: press"},
             {all(Action::Shoot), "Shoot, hold for power", "slide"},
             {all(Action::High), "High ball, cross", "call for help"},
             {all(Action::Through), "Through ball", ""},
@@ -1129,19 +1129,19 @@ void Game::draw_help(Renderer& r) {
     rows.erase(std::remove_if(rows.begin(), rows.end(), [](const Row& row) { return row.key == "-"; }), rows.end());
   } else {
     rows = {{"F Z X C", "Run, or the arrow keys", ""},
-            {"J", "Pass", "change player"},
+            {"J", "Pass", "change, hold: press"},
             {"K", "Shoot, hold for power", "slide"},
             {"I", "High ball, cross", "call for help"},
             {"L", "Sprint: hold, or tap to keep running", ""},
             {"Penalty", "Aim up or down, then shoot. In goal: dive", ""},
             {"Esc", "Pause, hold for 3 s to leave", ""}};
   }
-  r.text(0, 206, 33, "without the ball", kSoft);
+  r.text(0, 201, 33, "without the ball", kSoft);
   float y = 45;
   for (const Row& row : rows) {
     r.text(0, 20, y, row.key, kGold);
     r.text(0, 84, y, row.with, kWhite);
-    r.text(0, 206, y, row.without, kSoft);
+    r.text(0, 201, y, row.without, kSoft);
     y += pad ? 12 : 14;
   }
   r.shadow_text(0, 312, 165, hint("Z C: page   Enter: back", "Left, right: page   A: back"), kSoft, Align::Right);

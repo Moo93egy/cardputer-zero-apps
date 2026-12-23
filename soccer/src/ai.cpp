@@ -7,6 +7,8 @@
 namespace zk {
 namespace {
 
+float reading(Level l) { return l == Level::Easy ? .7f : l == Level::Normal ? .4f : .2f; }
+
 struct Mind {
   float think;     // seconds between decisions with the ball
   float error;     // of passes and shots
@@ -53,6 +55,8 @@ int chaser(const Match& m, int s, int skip) {
   return best;
 }
 
+}  // namespace
+
 // Where a moving free ball can be met.
 V2 meet(const Match& m, const Player& p) {
   V2 at = ball2(m), v{m.ball.vx, m.ball.vy};
@@ -60,16 +64,14 @@ V2 meet(const Match& m, const Player& p) {
   for (float t = 0; t < 1.8f; t += .06f) {
     if (z < 2.2f && len(at - p.p) < 6.4f * t + .5f) break;
     at = at + v * .06f;
-    v = v * .965f;
+    v = v * (z > kBallR + .05f ? .993f : .965f);  // it only slows down on the grass
     z = std::max(kBallR, z + vz * .06f);
-    vz -= .9f;
+    vz -= kGravity * .06f;
   }
   at.x = std::clamp(at.x, -kHalfX, kHalfX);
   at.y = std::clamp(at.y, -kHalfY, kHalfY);
   return at;
 }
-
-}  // namespace
 
 float keeper_skill(const Match& m, int s) { return std::clamp(mind(m, s).keeper * m.stats[s].defence, 0.f, 1.f); }
 
@@ -125,9 +127,14 @@ V2 ai_move(Match& m, int i, bool& sprint) {
     const bool receiver = b.last >= 0 && side_of(b.last) == s && i == m.sel[s] && !b.shot;
     const int first = chaser(m, s, person);
     // With a person near the ball the others leave it to him.
-    const bool his = person >= 0 && !m.before[s].high && len(m.pl[person].p - ball2(m)) < 5;
-    if (receiver || (i == first && !his)) {
+    const bool his = person >= 0 && !m.before[s].high && (len(m.pl[person].p - ball2(m)) < 5 || pass_coming(m, s));
+    // The computer needs a moment to read a pass of a person.
+    const bool late = m.cpu[s] && !m.cpu[1 - s] && b.last >= 0 && side_of(b.last) != s && !b.shot && b.loose < reading(m.level[s]);
+    if (receiver || (i == first && !his && !late)) {
       to = meet(m, p);
+      // Under a high ball of a person the weaker levels stay on the side of their goal instead of stepping in front.
+      if (m.cpu[s] && !m.cpu[1 - s] && b.last >= 0 && side_of(b.last) != s && !b.shot && b.z > 1)
+        to = to + unit(V2{-d * kHalfX, 0} - to) * (m.level[s] == Level::Easy ? 1.6f : m.level[s] == Level::Normal ? .55f : .2f);
       sprint = p.stamina > .25f;
       return unit(to - p.p) * std::min(1.f, len(to - p.p) * 2 + .3f);
     }

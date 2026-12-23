@@ -12,20 +12,8 @@ namespace {
 
 constexpr float kPi = 3.14159265f;
 constexpr float kGroundX = 28, kGroundY = 16;  // half of the ground picture
-constexpr int kParts = 17;                     // of one figure
+constexpr int kParts = 13;                     // of the ball, the most that is drawn at once
 constexpr int kGround = 6, kStands = 18, kBoardVerts = 18, kFixed = kGround + kStands + kBoardVerts;
-
-V3 operator+(V3 a, V3 b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
-V3 operator-(V3 a, V3 b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
-V3 operator*(V3 a, float k) { return {a.x * k, a.y * k, a.z * k}; }
-float dot(V3 a, V3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
-V3 cross(V3 a, V3 b) { return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }
-V3 norm(V3 a) { return a * (1 / std::max(1e-5f, std::sqrt(dot(a, a)))); }
-V3 mix(V3 a, V3 b, float k) { return a + (b - a) * k; }
-float ease(float x) {
-  x = std::clamp(x, 0.f, 1.f);
-  return x * x * (3 - 2 * x);
-}
 
 // Column-major view-projection matrix.
 void view(const Camera& c, float w, float h, bool flip, float* m) {
@@ -44,15 +32,15 @@ void view(const Camera& c, float w, float h, bool flip, float* m) {
 
 // --- Shaders ---------------------------------------------------------------------
 
-// A figure is one draw call: every part is a capsule between two points, placed by the vertex shader.
+// Ball, posts and flags: every part is a capsule between two points, placed by the vertex shader.
 // `shadow` flattens the same figure onto the grass along the light.
 const char* kFigureVs = R"(
 attribute vec4 a;   // direction on the unit sphere, end (0 or 1)
 attribute float b;  // part
 uniform mat4 m;
-uniform vec4 pa[17];
-uniform vec4 pb[17];
-uniform vec4 pc[17];
+uniform vec4 pa[13];
+uniform vec4 pb[13];
+uniform vec4 pc[13];
 uniform float shadow;
 uniform vec3 light;
 varying vec4 c;
@@ -73,6 +61,35 @@ void main() {
   }
   gl_Position = m * vec4(p, 1.0);
 })";
+// A player: the body follows two bones at each point.
+const char* kBodyVs = R"(
+attribute vec3 a;
+attribute vec3 b;  // two bones, share of the second
+attribute vec3 c;  // normal
+attribute vec2 k;  // material, shade
+uniform mat4 m;
+uniform vec4 bone[39];
+uniform vec4 paint[10];
+uniform float shadow;
+uniform vec3 light;
+varying vec4 t;
+void main() {
+  int i = int(b.x + 0.5) * 3, j = int(b.y + 0.5) * 3;
+  vec4 r0 = mix(bone[i], bone[j], b.z), r1 = mix(bone[i + 1], bone[j + 1], b.z), r2 = mix(bone[i + 2], bone[j + 2], b.z);
+  vec4 q = vec4(a, 1.0);
+  vec3 p = vec3(dot(r0, q), dot(r1, q), dot(r2, q));
+  if (shadow > 0.5) {
+    float h = max(p.z, 0.0);
+    p = vec3(p.x + h * 0.55, p.y + h * 0.45, 0.02);
+    t = vec4(0.0, 0.05, 0.0, 0.45);
+  } else {
+    vec3 w = normalize(vec3(dot(r0.xyz, c), dot(r1.xyz, c), dot(r2.xyz, c)));
+    float sun = max(dot(w, vec3(-0.448, -0.366, 0.815)), 0.0), sky = 0.5 + 0.5 * w.z;
+    t = vec4(paint[int(k.x + 0.5)].rgb * (0.3 + 0.24 * sky + 0.66 * sun) * k.y * light, 1.0);
+  }
+  gl_Position = m * vec4(p, 1.0);
+})";
+const char* kBodyFs = "precision mediump float; varying vec4 t; void main() { gl_FragColor = t; }";
 const char* kColourFs = "precision mediump float; varying vec4 c; void main() { gl_FragColor = c; }";
 
 const char* kWorldVs = R"(
@@ -260,6 +277,7 @@ const uint8_t kLooks[kGroupCount][12] = {
     {3, 4, 4, 3, 4, 2, 2, 2, 2, 0, 2, 2}, {0, 1, 0, 1, 0, 1, 2, 2, 0, 2, 2, 0}, {0, 0, 4, 1, 0, 2, 1, 3, 2, 0, 4, 2},
     {1, 4, 0, 2, 3, 1, 0, 2, 3, 2, 2, 1}, {1, 2, 0, 3, 1, 4, 0, 2, 1, 2, 0, 2}, {0, 2, 3, 0, 2, 3, 3, 2, 2, 1, 0, 2},
     {0, 3, 1, 4, 0, 2, 4, 2, 0, 2, 3, 1}};
+const uint32_t kBootColours[6] = {0x1C1C21, 0xF4F4F4, 0xF26A1B, 0x1C1C21, 0x2FB7E8, 0xE8E23A};
 const uint8_t kNorthAfrica[12] = {1, 2, 1, 2, 3, 1, 2, 0, 2, 2, 0, 2};
 
 }  // namespace
@@ -317,7 +335,14 @@ bool Renderer::start(std::string& error) {
   wo_ = glGetUniformLocation(world_, "shift");
   sm_ = glGetUniformLocation(solid_, "m");
   fv_ = glGetUniformLocation(flat_, "view");
+  body_ = make_program(kBodyVs, kBodyFs);
+  bm_ = glGetUniformLocation(body_, "m");
+  bb_ = glGetUniformLocation(body_, "bone");
+  bc_ = glGetUniformLocation(body_, "paint");
+  bs_ = glGetUniformLocation(body_, "shadow");
+  bl_ = glGetUniformLocation(body_, "light");
   figure_mesh();
+  body_mesh();
   world_mesh();
   const float tri[] = {-1, -1, 0, 1, 3, -1, 0, 1, -1, 3, 0, 1};
   glGenBuffers(1, &copy_vbo_);
@@ -446,123 +471,63 @@ void Renderer::world_mesh() {
 
 // --- Players ---------------------------------------------------------------------
 
-int Renderer::pose(const Player& p, int index, const Look& look, float time, Part* parts) const {
-  const int side = side_of(index), number = index % kTeam;
-  const Kit& kit = is_keeper(index) ? look.keepers[side] : look.kits[side];
-  const int team = look.team[side];
-  const uint8_t* looks = team == 0 || team == 2 ? kNorthAfrica : kLooks[kTeams[team].group];
-  const uint32_t skin = kSkins[looks[number]], hair = kHairs[looks[6 + number]];
-  const uint32_t hands = is_keeper(index) ? 0xF2F2E6 : skin;
+void Renderer::body_mesh() {
+  const Body body = make_body();
+  body_figure_ = body.figure, body_face_ = body.face, body_shadow_ = body.shadow;
+  std::copy(body.hair, body.hair + kHairStyles, body_hair_);
+  glGenBuffers(1, &body_vbo_);
+  glBindBuffer(GL_ARRAY_BUFFER, body_vbo_);
+  glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(body.vertices.size() * sizeof(BodyVertex)), body.vertices.data(), GL_STATIC_DRAW);
+  glGenBuffers(1, &body_ibo_);
+  glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, body_ibo_);
+  glBufferData(GL_ELEMENT_ARRAY_BUFFER, static_cast<GLsizeiptr>(body.indices.size() * 2), body.indices.data(), GL_STATIC_DRAW);
+}
 
-  const float speed = len(p.v), go = std::min(1.f, speed / 4.5f), wave = std::sin(p.stride), n = static_cast<float>(index);
-  float pitch = .16f * go, roll = 0, lift = .05f * go * std::fabs(std::cos(p.stride)), pivot = .8f;
-  // Feet: forward, height. Hands: forward, sideways, height. For the right (-1) and left (+1) side.
-  float foot_f[2], foot_z[2], hand_f[2], hand_l[2], hand_z[2];
-  for (int i = 0; i < 2; ++i) {
-    const float g = (i ? wave : -wave) * go;
-    foot_f[i] = (g > 0 ? .72f : .85f) * g + (1 - go) * (i ? .06f : -.06f);
-    foot_z[i] = .17f + .3f * std::max(0.f, -g);
-    hand_f[i] = .33f - .5f * g;
-    hand_l[i] = .5f;
-    hand_z[i] = 1.12f + .02f * std::sin(time * 2.4f + n);
+void Renderer::draw_players(const Match& m, const Look& look, V3 light, float time, uint32_t show, bool near) {
+  glUseProgram(body_);
+  glUniformMatrix4fv(bm_, 1, GL_FALSE, matrix_);
+  glUniform3f(bl_, light.x, light.y, light.z);
+  glBindBuffer(GL_ARRAY_BUFFER, body_vbo_);
+  glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, body_ibo_);
+  const int sizes[4] = {3, 3, 3, 2}, starts[4] = {0, 24, 12, 36};
+  for (GLuint i = 0; i < 4; ++i) {
+    glEnableVertexAttribArray(i);
+    glVertexAttribPointer(i, sizes[i], GL_FLOAT, GL_FALSE, sizeof(BodyVertex), reinterpret_cast<void*>(static_cast<intptr_t>(starts[i])));
   }
-  auto arms = [&](float f, float l, float z, float k) {
-    for (int i = 0; i < 2; ++i) hand_f[i] += (f - hand_f[i]) * k, hand_l[i] += (l - hand_l[i]) * k, hand_z[i] += (z - hand_z[i]) * k;
-  };
-  float nod = 0;
-  switch (p.act) {
-    case Act::Run:
-      if (is_keeper(index)) arms(.35f, .72f, 1.2f, 1 - go);
-      break;
-    case Act::Kick: {
-      const float k = std::clamp(p.t / .22f, 0.f, 1.f), swing = -.7f + 1.75f * ease(k * 1.6f);
-      foot_f[0] = swing * (k < .8f ? 1.f : 1 - (k - .8f) * 2);
-      foot_z[0] = .17f + .35f * std::fabs(swing) * std::fabs(swing);
-      foot_f[1] = 0, foot_z[1] = .17f;
-      hand_f[1] = .75f, hand_f[0] = -.25f;
-      hand_l[0] = hand_l[1] = .7f;
-      pitch = -.12f;
-      break;
-    }
-    case Act::Slide: {
-      const float down = ease(p.t / .12f) * (1 - ease((p.t - .62f) / .3f));
-      pitch = -1.05f * down, lift = -.5f * down, pivot = .8f;
-      foot_f[0] = foot_f[0] * (1 - down) + .95f * down, foot_z[0] = foot_z[0] * (1 - down) + .75f * down;
-      foot_f[1] = foot_f[1] * (1 - down) + .3f * down, foot_z[1] = foot_z[1] * (1 - down) + .25f * down;
-      arms(-.45f, .6f, 1.05f, down);
-      break;
-    }
-    case Act::Fall: {
-      const float down = ease(p.t / .25f) * (1 - ease((p.t - .8f) / .3f));
-      pitch = 1.45f * down, lift = -.52f * down;
-      arms(.45f, .55f, 1.95f, down);
-      foot_f[0] = -.1f, foot_f[1] = .25f, foot_z[1] = .17f + .35f * down * std::fabs(std::sin(p.t * 9));
-      break;
-    }
-    case Act::Dive: {
-      const float down = ease(p.t / .18f) * (1 - ease((p.t - .95f) / .3f));
-      const float towards = p.side * (std::cos(p.face) >= 0 ? 1.f : -1.f);
-      roll = 1.38f * towards * down;
-      lift = -.45f * down + .75f * std::sin(kPi * std::clamp(p.t / .55f, 0.f, 1.f));
-      arms(.2f, .22f, 2.75f, down);
-      foot_f[0] = -.15f, foot_f[1] = .2f, foot_z[1] = .17f + .3f * down;
-      break;
-    }
-    case Act::Hold:
-      arms(.52f, .24f, 1.2f, 1);
-      break;
-    case Act::Throw:
-      arms(.12f, .2f, 2.62f, 1);
-      pitch = -.08f;
-      break;
-    case Act::Cheer: {
-      const float hop = std::fabs(std::sin(time * 5.5f + n * 1.3f));
-      lift += .32f * hop * (1 - .6f * go);
-      arms(.1f + .15f * std::sin(time * 9 + n), .55f, 2.55f, 1);
-      nod = -.05f;
-      break;
-    }
-    case Act::Sad:
-      pitch += .22f, nod = .12f;
-      arms(.2f, .3f, 1.0f, 1 - go);
-      break;
+  const auto draw = [](Range r) { glDrawElements(GL_TRIANGLES, r.count, GL_UNSIGNED_SHORT, reinterpret_cast<void*>(static_cast<intptr_t>(r.first * 2))); };
+  for (int i = 0; i < kPlayers; ++i) {
+    if (!(show >> i & 1)) continue;
+    const int side = side_of(i), number = i % kTeam, team = look.team[side];
+    const bool keeper = is_keeper(i);
+    const Kit& kit = keeper ? look.keepers[side] : look.kits[side];
+    const uint8_t* looks = team == 0 || team == 2 ? kNorthAfrica : kLooks[kTeams[team].group];
+    const uint32_t skin = kSkins[looks[number]], hair = kHairs[looks[6 + number]];
+    const int style = (team * 5 + number * 3 + number / 2) % kHairStyles;
+    uint32_t colours[kMaterials];
+    colours[kShirt] = kit.shirt, colours[kShorts] = kit.shorts, colours[kSocks] = kit.socks;
+    colours[kTrim] = kit.shorts == kit.shirt ? kit.socks : kit.shorts;
+    colours[kSkin] = skin, colours[kHair] = hair, colours[kDark] = 0x18120F;
+    colours[kForearm] = keeper ? kit.shirt : skin;  // long sleeves and gloves
+    colours[kHands] = keeper ? 0xF2F2E6 : skin;
+    colours[kBoots] = kBootColours[(team + number * 5) % 6];
+    float paint[kMaterials * 4];
+    for (int k = 0; k < kMaterials; ++k)
+      for (int c = 0; c < 4; ++c) paint[k * 4 + c] = c == 3 ? 1.f : static_cast<float>(colours[k] >> (16 - 8 * c) & 255) / 255;
+    const Bones bones = pose(m.pl[i], i, time);
+    glUniform4fv(bb_, kBones * 3, bones.rows);
+    glUniform4fv(bc_, kMaterials, paint);
+    // All shadow points share one height, so GL_LESS darkens every pixel only once per figure.
+    glEnable(GL_BLEND);
+    glUniform1f(bs_, 1);
+    draw(body_shadow_);
+    glDisable(GL_BLEND);
+    glUniform1f(bs_, 0);
+    draw(body_figure_);
+    draw(body_hair_[style]);
+    if (near) draw(body_face_);
   }
-
-  const float cs = std::cos(p.face), sn = std::sin(p.face);
-  const float cp = std::cos(pitch), sp = std::sin(pitch), cr = std::cos(roll), sr = std::sin(roll);
-  auto w = [&](float f, float l, float z) {
-    z -= pivot;
-    const float f2 = f * cp + z * sp, z2 = -f * sp + z * cp;
-    const float l2 = l * cr + z2 * sr, z3 = -l * sr + z2 * cr;
-    return V3{p.p.x + cs * f2 - sn * l2, p.p.y + sn * f2 + cs * l2, std::max(.1f, z3 + pivot + lift)};
-  };
-  // Legs stay under the body when it only leans.
-  const bool lying = p.act == Act::Slide || p.act == Act::Fall || p.act == Act::Dive;
-  auto leg = [&](float f, float l, float z) {
-    if (lying) return w(f, l, z);
-    return V3{p.p.x + cs * f - sn * l, p.p.y + sn * f + cs * l, z + lift};
-  };
-  int count = 0;
-  auto add = [&](V3 a, V3 b, float ra, float rb, uint32_t c) { parts[count++] = {a, b, ra, rb, c}; };
-  add(w(0, 0, 1), w(.1f, 0, 1.42f), .33f, .37f, kit.shirt);
-  add(leg(0, -.1f, .86f), leg(0, .1f, .86f), .32f, .32f, kit.shorts);
-  for (int i = 0; i < 2; ++i) {
-    const float s = i ? 1.f : -1.f;
-    const V3 hip = leg(0, .17f * s, .82f), foot = leg(foot_f[i], .19f * s, foot_z[i]);
-    const V3 knee = leg(foot_f[i] * .5f + .1f, .18f * s, .5f + .1f * std::fabs(foot_f[i]));
-    add(hip, knee, .2f, .165f, kit.shorts);
-    add(knee, foot, .15f, .135f, kit.socks);
-    add(foot, leg(foot_f[i] + .2f, .19f * s, foot_z[i] - .02f), .155f, .135f, 0x1C1C21);
-    const V3 shoulder = w(.1f, .36f * s, 1.55f), hand = w(hand_f[i], hand_l[i] * s, hand_z[i]);
-    const V3 elbow = mix(shoulder, hand, .55f) + (w(-.08f, .1f * s, -.12f) - w(0, 0, 0));
-    add(shoulder, elbow, .145f, .125f, kit.shirt);
-    add(elbow, hand, .11f, .1f, skin);
-    add(hand, hand + V3{.01f, 0, 0}, is_keeper(index) ? .155f : .125f, .125f, hands);
-  }
-  add(w(.16f + nod, 0, 2.05f), w(.19f + nod, 0, 2.05f), .4f, .4f, skin);
-  add(w(.06f + nod, 0, 2.17f), w(.04f + nod, 0, 2.19f), .405f, .38f, hair);
-  add(w(.04f, 0, 1.5f), w(.12f, 0, 1.7f), .18f, .16f, skin);
-  return count;
+  glDisableVertexAttribArray(2);
+  glDisableVertexAttribArray(3);
 }
 
 void Renderer::draw_figure(const Part* parts, int n, bool shadow) {
@@ -701,6 +666,9 @@ void Renderer::world(const Match& m, const Look& look, const Camera& camera, flo
     glDrawArrays(GL_TRIANGLES, kGround + stand * 6, 6);
   }
 
+  // Faces only where they are more than a pixel or two
+  const V3 way = camera.at - camera.eye;
+  draw_players(m, look, light, time, show, out_.fbo != 0 || camera.focal > 26 * std::sqrt(dot(way, way)));
   glUseProgram(figure_);
   glUniformMatrix4fv(fm_, 1, GL_FALSE, matrix_);
   glUniform3f(fl_, light.x, light.y, light.z);
@@ -709,12 +677,6 @@ void Renderer::world(const Match& m, const Look& look, const Camera& camera, flo
   glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, figure_ibo_);
   glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, 20, nullptr);
   glVertexAttribPointer(1, 1, GL_FLOAT, GL_FALSE, 20, reinterpret_cast<void*>(16));
-  for (int i = 0; i < kPlayers; ++i) {
-    if (!(show >> i & 1)) continue;
-    Part parts[kParts];
-    const int n = pose(m.pl[i], i, look, time, parts);
-    draw_figure(parts, n, true);
-  }
   draw_ball(m);
   for (float s : {-1.f, 1.f}) {
     const float x = s * kHalfX;

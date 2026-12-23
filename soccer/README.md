@@ -16,13 +16,16 @@ Package `zerokick`, share code `KICK`.
 | Key | With the ball | Without |
 |---|---|---|
 | F Z X C or the arrows | run | run |
-| J | pass | change player |
+| J | pass | tap: change player, hold: the closest one goes for the ball |
 | K | shoot, hold for power | slide |
 | I | long high ball, cross | call a team-mate to help |
 | L | sprint: hold, or tap to keep running | the same |
 | Esc | pause | pause |
 
-A pass or shot asked for shortly before the ball arrives is played first time.
+After a pass the receiver comes for the ball by himself, whatever direction is still held; that direction counts as soon
+as he has it. To leave the ball to somebody else, change the player. A pass or shot asked for shortly before the ball
+arrives is played first time. On Easy the computer reads passes late, tackles rarely and stays behind the receiver of a
+high ball; Normal does some of that, Hard hardly any.
 
 ## The cup
 
@@ -40,7 +43,7 @@ The keyboard stays simple; a controller can do more. The buttons are named as on
 | Button | With the ball | Without |
 |---|---|---|
 | Stick | run in every direction, slowly when pushed half | the same |
-| A | pass | change player |
+| A | pass | tap: change player, hold: the closest one goes for the ball |
 | B | shoot, hold for power | slide |
 | X | long high ball, cross | call a team-mate to help |
 | Y | through ball into the space in front of a team-mate | |
@@ -98,7 +101,7 @@ from the system besides `sqrt` (`src/angles.h`), and both sides compare a finger
 ## Install
 
 ```sh
-curl -fLo /tmp/zerokick.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/main/dist/zerokick_0.5.0_arm64.deb && sudo apt install -y /tmp/zerokick.deb
+curl -fLo /tmp/zerokick.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/main/dist/zerokick_0.6.0_arm64.deb && sudo apt install -y /tmp/zerokick.deb
 ```
 
 ## How it is built
@@ -112,6 +115,7 @@ curl -fLo /tmp/zerokick.deb https://raw.githubusercontent.com/Moo93egy/cardputer
 | `src/pad.*`, `src/buttons.*`, `src/device.*` | Controllers, what their buttons do, keyboard and built-in screen |
 | `src/net.*`, `src/link.*`, `src/rollback.*` | UDP, finding an opponent, and one match on two devices |
 | `src/game.*` | Menus, camera, score display, replays |
+| `src/body.*` | The players: one mesh around 13 bones, and how the bones stand in every action |
 | `src/cup.*` | The cup: draw, tables, knockout rounds, saving |
 | `src/audio.*` | Sounds and the crowd, mixed in a thread, through ALSA or, for the monitor, PulseAudio |
 | `src/font_data.cpp`, `src/font_sharp.cpp` | Inter as a texture, for the built-in screen and for monitors, from `tools/make_fonts.py` |

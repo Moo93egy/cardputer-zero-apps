@@ -145,7 +145,20 @@ static void test_keys() {
   CHECK(m.sel[0] == 4 && m.ball.owner < 0);
   for (int i = 0; i < 150 && m.ball.owner < 0; ++i) step(m, in), top = std::max(top, m.ball.z);
   CHECK(top > 1.8f);
-  CHECK(m.ball.owner == 4);
+  // Three opponents run for it as well, so not every one arrives.
+  int arrived[2] = {};
+  for (int level = 0; level < 2; ++level)
+    for (uint32_t k = 1; k <= 40; ++k) {
+      set_up(m);
+      m.level[1] = static_cast<Level>(level), m.rng = k * 991;
+      in[0].mx = kStick, in[0].my = 0, in[0].high = true;
+      step(m, in), in[0].high = false;  // the direction stays pressed
+      for (int i = 0; i < 150 && m.phase == Phase::Play && m.ball.owner < 0; ++i) step(m, in);
+      arrived[level] += m.ball.owner >= 0 && side_of(m.ball.owner) == 0;
+    }
+  std::printf("high balls between three opponents: %d and %d of 40\n", arrived[0], arrived[1]);
+  CHECK(arrived[0] >= 28 && arrived[1] >= 16);
+  in[0] = {};
 
   set_up(m);
   m.pl[4].p = {-7, 9}, m.pl[5].p = {2, 9};  // a triangle: first across, then forward without stopping
@@ -504,6 +517,49 @@ static void test_moves() {
 }
 
 // A tap on sprint keeps running until the player stops; a longer press ends with the key.
+// The receiver comes for a pass, whatever direction is still held.
+static void test_receiving() {
+  int arrived[3] = {}, passes[3] = {};
+  for (int l = 0; l < 3; ++l)
+    for (uint32_t k = 1; k <= 25; ++k) {
+      Match m;
+      m.cpu[0] = false, m.cpu[1] = true, m.level[1] = static_cast<Level>(l);
+      start_match(m, k * 77);
+      Bot bot;
+      Input in[2];
+      bool coming = false;
+      for (int i = 0; i < 60 * 60 * 3 && m.phase != Phase::FullTime; ++i) {
+        in[0] = bot.play(m, 0);
+        if (coming) in[0].mx = static_cast<int8_t>(m.dir[0] * kStick), in[0].my = 0;
+        const int before = m.passes[0];
+        step(m, in);
+        if (m.phase != Phase::Play) coming = false;
+        else if (m.passes[0] != before) coming = true, ++passes[l];
+        else if (coming && m.ball.owner >= 0) coming = false, arrived[l] += side_of(m.ball.owner) == 0;
+      }
+    }
+  std::printf("passes that arrive: %d%%, %d%%, %d%%\n", arrived[0] * 100 / passes[0], arrived[1] * 100 / passes[1], arrived[2] * 100 / passes[2]);
+  CHECK(arrived[0] * 100 > passes[0] * 82 && arrived[1] * 100 > passes[1] * 65 && arrived[2] * 100 > passes[2] * 55);
+
+  // Holding the pass key without the ball closes the opponent down, without a direction.
+  int won = 0;
+  for (uint32_t k = 1; k <= 20; ++k) {
+    Match m;
+    m.cpu[0] = false, m.cpu[1] = true, m.level[1] = Level::Easy;
+    start_match(m, k * 13);
+    m.phase = Phase::Play;
+    m.pl[10].p = {4, 2}, m.ball.owner = m.ball.last = 10, m.ball.x = 3.5f, m.ball.y = 2;
+    m.sel[0] = 1;  // far away: the closest one takes over
+    Input in[2];
+    in[0].pass = true;
+    float close = 99;
+    for (int i = 0; i < 300 && m.phase == Phase::Play && m.ball.owner == 10; ++i) step(m, in), close = std::min(close, len(m.pl[m.sel[0]].p - ball2(m)));
+    won += close < 1.5f;
+  }
+  std::printf("closing down: %d of 20\n", won);
+  CHECK(won >= 14);
+}
+
 static void test_sprint() {
   Settings settings;
   Game game(3, settings);
@@ -555,6 +611,7 @@ int main() {
   test_pads();
   test_buttons();
   test_moves();
+  test_receiving();
   test_sprint();
   std::printf(g_failed ? "%d checks failed\n" : "all checks passed\n", g_failed);
   return g_failed != 0;

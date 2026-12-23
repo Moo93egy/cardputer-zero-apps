@@ -7,7 +7,6 @@
 namespace zk {
 namespace {
 
-constexpr float kGravity = 15;
 constexpr float kRun = 6.1f, kSprint = 7.8f;
 constexpr float kPi = 3.14159265f;
 
@@ -280,7 +279,10 @@ void contests(Match& m) {
       if (busy(p) || p.cool > 0) continue;
       if (is_keeper(i)) continue;  // goalkeepers: keeper_touch()
       const float d = len(p.p + V2{cosine(p.face), sine(p.face)} * .25f - ball2(m));
-      const float reach = b.z < 1.3f ? .72f : b.z < 2.35f ? .5f : 0;
+      float reach = b.z < 1.3f ? .72f : b.z < 2.35f ? .5f : 0;
+      // The computer does not cut out every pass of a person.
+      const int s = side_of(i);
+      if (m.cpu[s] && !m.cpu[1 - s] && !b.shot && b.last >= 0 && side_of(b.last) != s && b.loose < 2) reach *= m.level[s] == Level::Easy ? .45f : m.level[s] == Level::Normal ? .65f : .85f;
       if (d < reach && d < close) close = d, best = i;
     }
     if (best < 0) return;
@@ -313,7 +315,7 @@ void contests(Match& m) {
   if (is_keeper(o) || m.phase != Phase::Play) return;
   for (int i = (1 - os) * kTeam + 1; i < (1 - os) * kTeam + kTeam; ++i) {
     const Player& p = m.pl[i];
-    if (busy(p) || p.cool > 0 || b.held < .25f) continue;
+    if (busy(p) || p.cool > 0 || b.held < (m.cpu[os] ? .25f : .5f)) continue;  // time to bring it under control
     const bool active = i == m.sel[1 - os];
     const bool stands = active && !m.cpu[1 - os] && m.before[1 - os].close;  // facing him instead of running past
     if (len(p.p - ball2(m)) > (stands ? .8f : .68f)) continue;
@@ -438,7 +440,7 @@ void choose(Match& m, int s, bool asked, V2 way = {}) {
   // Switch by itself only when another player is clearly closer. After a pass the receiver stays selected.
   const bool pass = m.ball.owner < 0 && m.ball.last >= 0 && side_of(m.ball.last) == s && m.ball.loose < 1.6f;
   const float have = is_keeper(now) ? 1e9f : len(m.pl[now].p - ahead);
-  if (have > cost + (pass ? 6.f : 3.2f)) m.sel[s] = static_cast<int8_t>(best);
+  if (have > cost + (pass ? 6.f : 3.2f)) m.sel[s] = static_cast<int8_t>(best), m.settle[s] = .3f;
 }
 
 float top_speed(const Match& m, int i, bool sprint) {
@@ -452,9 +454,9 @@ float top_speed(const Match& m, int i, bool sprint) {
 void kick(Match& m, int player, V2 way, Pass kind) {
   const int to = pick_receiver(m, player, way, kind == Pass::High);
   if (to < 0) kick_clear(m, player, way);
-  else if (kind == Pass::High) kick_high(m, player, to, .5f);
-  else if (kind == Pass::Through) kick_through(m, player, to, .5f);
-  else kick_pass(m, player, to, .5f);
+  else if (kind == Pass::High) kick_high(m, player, to, .3f);
+  else if (kind == Pass::Through) kick_through(m, player, to, .3f);
+  else kick_pass(m, player, to, .25f);
 }
 
 // Kicks of a person: hold to charge, release to shoot, tap to pass.
@@ -906,6 +908,11 @@ void start_match(Match& m, uint32_t seed) {
   }
 }
 
+bool pass_coming(const Match& m, int s) {
+  const Ball& b = m.ball;
+  return b.owner < 0 && b.last >= 0 && b.last != m.sel[s] && side_of(b.last) == s && !b.shot && b.loose < 2.2f;
+}
+
 int winner(const Match& m) {
   if (m.score[0] != m.score[1]) return m.score[0] > m.score[1] ? 0 : 1;
   if (m.pens[0] != m.pens[1]) return m.pens[0] > m.pens[1] ? 0 : 1;
@@ -1009,14 +1016,23 @@ void step(Match& m, const Input in[2]) {
     }
     const bool have = b.owner >= 0 && side_of(b.owner) == s;
     // A pass is on its way to the player under control: the key means what he does with it, not another player.
-    const bool coming = b.owner < 0 && b.last >= 0 && b.last != m.sel[s] && side_of(b.last) == s && !b.shot && b.loose < 1.6f;
+    const bool coming = pass_coming(m, s);
     m.asked[s] = have || b.owner < 0 ? std::max(0.f, m.asked[s] - kDt) : 0;
     m.run[s] = b.owner < 0 ? std::max(0.f, m.run[s] - kDt) : 0;
+    m.settle[s] = std::max(0.f, m.settle[s] - kDt);
+    m.pressing[s] = in[s].pass && !have ? m.pressing[s] + kDt : 0;
     const V2 way = e[s].aim ? unit(V2{static_cast<float>(in[s].ax), static_cast<float>(in[s].ay)}) : V2{};
     if (coming && (e[s].pass || e[s].high || e[s].through || e[s].aim)) {
       m.asked[s] = .7f;
       m.asked_kind[s] = e[s].high ? Pass::High : e[s].through ? Pass::Through : Pass::Short;
       m.asked_way[s] = way;
+    }
+    // A tap changes the player; held on, the closest one goes for the ball.
+    if (m.pressing[s] > .18f && m.pressing[s] <= .18f + kDt && b.owner >= 0) {
+      int best = m.sel[s];
+      for (int i = s * kTeam + 1; i < s * kTeam + kTeam; ++i)
+        if (!busy(m.pl[i]) && len(m.pl[i].p - ball2(m)) < len(m.pl[best].p - ball2(m)) - (best == m.sel[s] ? 1.5f : 0)) best = i;
+      m.sel[s] = static_cast<int8_t>(best);
     }
     choose(m, s, !have && (e[s].change || (!coming && (e[s].pass || e[s].aim))), way);
   }
@@ -1060,16 +1076,23 @@ void step(Match& m, const Input in[2]) {
       if (len(stick) > 0) want = unit(stick) * (len(stick) > .7f ? 1.f : .5f);
       if (c.close) want = want * .7f;
       sprint = c.sprint && !c.close && p.stamina > .02f && len(stick) > .7f;
-      const bool coming = b.owner < 0 && b.last >= 0 && side_of(b.last) == s && b.loose < 2;
-      // Walk into a pass by itself. With a pass or shot already asked for, the direction is where that should go.
-      if ((len(stick) == 0 || m.asked[s] > 0 || m.buffered[s] > 0) && coming && b.last != i) {
-        const V2 d = ball2(m) + V2{b.vx, b.vy} * .25f - p.p;
-        if (len(d) < 7) want = unit(d) * .9f;
-      }
-      // A through ball is there to be run after, unless the stick says something else.
-      if (m.run[s] > 0 && b.last != i && b.last >= 0 && side_of(b.last) == s) {
-        const V2 d = ball2(m) + V2{b.vx, b.vy} * .35f - p.p;
-        if (len(stick) == 0 || dot(unit(stick), unit(d)) > .3f) want = unit(d), sprint = p.stamina > .02f;
+      const V2 to = b.owner >= 0 ? V2{} : m.run[s] > 0 && b.last != i ? ball2(m) + V2{b.vx, b.vy} * .35f - p.p :
+                    meet(m, p) - p.p;
+      if (pass_coming(m, s)) {
+        // The receiver comes for a pass by himself. The direction still held is the one of the pass, or where to go
+        // with the ball afterwards; following it would take him away from the ball.
+        want = unit(to) * std::min(1.f, len(to) * 2 + .3f);
+        sprint = p.stamina > .02f;
+      } else if (b.owner < 0 && len(to) < 6 && (len(stick) == 0 ? b.last >= 0 && b.last != i : dot(unit(stick), unit(to)) > .5f)) {
+        want = unit(to);  // a free ball: roughly towards it is enough
+      } else if (m.pressing[s] > .18f && b.owner >= 0 && side_of(b.owner) != s && !is_keeper(b.owner)) {
+        // Closes the opponent down, from the side of the own goal
+        const V2 goal{-m.dir[s] * kHalfX, 0}, q = m.pl[b.owner].p;
+        const V2 off = ball2(m) + unit(goal - q) * std::min(1.2f, len(q - p.p) * .25f) + m.pl[b.owner].v * .15f - p.p;
+        want = unit(off) * std::min(1.f, len(off) * 3);
+        sprint = p.stamina > .02f && (c.sprint || len(off) > 2.5f);
+      } else if (m.settle[s] > 0 && len(p.v) > 1) {
+        want = unit(p.v) * std::min(1.f, len(p.v) / kRun);
       }
       if (e[s].shoot && b.owner != i) {
         const float d = len(ball2(m) - p.p);

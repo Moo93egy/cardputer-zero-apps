@@ -16,6 +16,7 @@ constexpr float kGoalY = 3, kGoalZ = 2.9f;          // half the goal's width, it
 constexpr float kGoalDeep = 1.9f;
 constexpr float kBoxX = 6.5f, kBoxY = 6.6f;         // penalty area: depth, half width
 constexpr float kSpot = 4.6f;                       // penalty spot, from the goal line
+constexpr float kGravity = 15;
 constexpr float kBallR = .27f;
 constexpr int kTeam = 6, kPlayers = 12;             // player 0 of each team is the goalkeeper
 constexpr float kHalfTime = 120, kGoldenTime = 60;  // seconds
@@ -114,7 +115,9 @@ struct Match {
   float asked[2] = {0, 0};     // the same for a pass
   Pass asked_kind[2] = {Pass::Short, Pass::Short};
   V2 asked_way[2];             // where to; nothing: where the stick points when the ball comes
-  float run[2] = {0, 0};       // the receiver of a through ball runs after it by himself
+  float run[2] = {0, 0};       // the receiver of a through ball runs on with it instead of coming back for it
+  float pressing[2] = {0, 0};  // how long the pass key is held without the ball: closes the opponent down
+  float settle[2] = {0, 0};    // changed to this player by itself: he first goes on as he was
   Input before[2];
   // Restart
   int8_t side = 0, taker = -1, scorer = -1;
@@ -139,6 +142,9 @@ void start_match(Match& m, uint32_t seed);
 void step(Match& m, const Input in[2]);
 // 0 or 1 once the match is over, -1 for a draw (only with Match::draws).
 int winner(const Match& m);
+// A pass is on its way to the player this side has under control.
+bool pass_coming(const Match& m, int s);
+V2 meet(const Match& m, const Player& p);  // where he can reach the free ball
 
 // Shared by the rules (sim.cpp) and the computer players (ai.cpp).
 float rnd(Match& m);                   // 0..1
