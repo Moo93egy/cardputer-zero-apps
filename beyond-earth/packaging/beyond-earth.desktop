@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Beyond Earth
+Comment=Lead a living civilization from its first towns to Mars
+Exec=/usr/share/APPLaunch/bin/beyond-earth
+Terminal=false
+Icon=share/images/beyond-earth.png
+Type=Application
+Categories=Game;

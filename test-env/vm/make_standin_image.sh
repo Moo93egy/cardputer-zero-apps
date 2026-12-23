@@ -16,6 +16,8 @@ W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 cp -a "$SRC" "$W/root"
 mkdir -p "$W/root/usr/share/APPLaunch/applications" "$W/root/boot/firmware"
 echo "cardputer-zero-standin" > "$W/root/etc/hostname"
+# The device has a normal user with uid 1000, and services such as ZeroLink's run as it.
+useradd --prefix "$W/root" -m -u 1000 -s /bin/bash zero
 cat > "$W/root/etc/fstab" <<'FSTAB'
 /dev/vda2  /               ext4  defaults,noatime  0 1
 /dev/vda1  /boot/firmware  vfat  defaults          0 2

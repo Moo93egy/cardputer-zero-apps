@@ -1,0 +1,53 @@
+name: ZeroLink signed APK
+
+# Builds the APK that people install, signed with the private key from the repository's secrets
+# (companion/scripts/make-signing-key.sh puts it there). Download it from the run and commit it as
+# dist/ZeroLink.apk. Without the secrets the job says so and builds nothing.
+
+on:
+  push:
+    paths: ["companion/android/**", ".github/workflows/zerolink-apk.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  signed-apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      KEYSTORE_B64: ${{ secrets.ZEROLINK_KEYSTORE_B64 }}
+    steps:
+      - name: Look for the key
+        id: key
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then echo "found=yes" >> "$GITHUB_OUTPUT"
+          else echo "::notice::No signing key in the secrets yet, so no APK was built."; fi
+      - uses: actions/checkout@v4
+        if: steps.key.outputs.found
+      - uses: actions/setup-java@v4
+        if: steps.key.outputs.found
+        with: { distribution: temurin, java-version: 21 }
+      - name: Build and check
+        if: steps.key.outputs.found
+        working-directory: companion/android
+        env:
+          ZEROLINK_KEYSTORE: ${{ runner.temp }}/zerolink.p12
+          ZEROLINK_KEYSTORE_PASSWORD: ${{ secrets.ZEROLINK_KEYSTORE_PASSWORD }}
+        run: |
+          trap 'rm -f "$ZEROLINK_KEYSTORE"' EXIT
+          (umask 077; printf %s "$KEYSTORE_B64" | base64 -d > "$ZEROLINK_KEYSTORE")
+          ./gradlew :app:assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/ZeroLink.apk"
+          signer=$("$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs "$RUNNER_TEMP/ZeroLink.apk")
+          echo "$signer"
+          public=$(keytool -list -keystore app/sideload.keystore -storepass android | grep -oE '([0-9A-F]{2}:){31}[0-9A-F]{2}' | tr -d : | tr A-F a-f)
+          test -n "$public"
+          if grep -q "$public" <<< "$signer"; then echo "signed with the public key" >&2; exit 1; fi
+          sha256sum "$RUNNER_TEMP/ZeroLink.apk"
+      - uses: actions/upload-artifact@v4
+        if: steps.key.outputs.found
+        with:
+          name: zerolink-signed-apk
+          path: ${{ runner.temp }}/ZeroLink.apk

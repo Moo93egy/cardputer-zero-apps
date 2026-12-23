@@ -11,6 +11,9 @@ Each app builds an arm64 `.deb` and is published to the on-device Store with
 | [`homelab-dashboard/`](homelab-dashboard/) | LabDash | Homelab dashboard: Pi-hole, Proxmox, Docker, Uptime Kuma, *arr and more | In development |
 | [`keepass/`](keepass/) | KeeZero | Read-only KeePass (KDBX) viewer with TOTP codes | Ready for device testing |
 | [`zeroshark/`](zeroshark/) | ZeroShark | Packet capture and analyzer (Wireshark-style), .pcap to SD card or USB drive | Ready for device testing |
+| [`cardping/`](cardping/) | CardPing | Ping pong over Wi-Fi, also against a Cardputer ADV, or solo against the computer | Ready for device testing |
+| [`beyond-earth/`](beyond-earth/) | Beyond Earth | Living civilization game, from the first towns to Mars, in four eras | Ready for device testing |
+| [`companion/`](companion/) | ZeroLink | Android companion app (pairing, Wi-Fi setup, store, file sharing, device info) and its device service | Ready for device testing |
 
 ## Conventions
 

@@ -22,14 +22,27 @@ APPS=(
   "homelab-dashboard:labdash_0.2.0_arm64.deb"
   "iptv:iptv-smartzeros_0.2.1_arm64.deb"
   "zeroshark:zeroshark_0.1.0_arm64.deb"
+  "cardping:cardping_0.3.0_arm64.deb"
 )
-[ -f "$ROOT/proxmox/app-builder.json" ] && for f in "$ROOT"/dist/*.deb; do
-  pkg=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["package_name"])' "$ROOT/proxmox/app-builder.json")
-  [ "$(dpkg-deb -f "$f" Package)" = "$pkg" ] && APPS+=("proxmox:$(basename "$f")")
+# These use the newest .deb of their package in dist/. A folder that is not here yet is skipped.
+for d in proxmox beyond-earth companion; do
+  [ -f "$ROOT/$d/app-builder.json" ] || continue
+  pkg=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["package_name"])' "$ROOT/$d/app-builder.json")
+  best="" bestver=""
+  for f in "$ROOT"/dist/*.deb; do
+    [ "$(dpkg-deb -f "$f" Package)" = "$pkg" ] || continue
+    ver=$(dpkg-deb -f "$f" Version)
+    if [ -z "$best" ] || dpkg --compare-versions "$ver" gt "$bestver"; then best=$f bestver=$ver; fi
+  done
+  if [ -n "$best" ]; then APPS+=("$d:$(basename "$best")"); else echo "no .deb for $pkg in dist/" >&2; fi
 done
 
 want=("$@")
 selected() { [ ${#want[@]} -eq 0 ] && return 0; local w; for w in "${want[@]}"; do [ "$w" = "$1" ] && return 0; done; return 1; }
+
+for w in "${want[@]}"; do
+  [[ " ${APPS[*]%%:*} " == *" $w "* ]] || { echo "unknown app or not merged yet: $w" >&2; exit 1; }
+done
 
 (cd "$ROOT/dist" && sha256sum -c --quiet SHA256SUMS) || { echo "dist/ checksums do not match" >&2; exit 1; }
 

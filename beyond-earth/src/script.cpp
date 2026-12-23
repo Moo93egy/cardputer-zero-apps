@@ -1,0 +1,94 @@
+#include "script.h"
+
+#include <cstdlib>
+#include <fstream>
+#include <map>
+#include <sstream>
+
+#include "core/log.h"
+
+namespace beyond {
+
+using ui::Key;
+using ui::KeyEvent;
+
+Script::Script(const std::string& path) : rng_(1) {
+  std::ifstream in(path);
+  std::string line;
+  while (std::getline(in, line)) {
+    if (!line.empty() && line[0] != '#') lines_.push_back(line);
+  }
+  const char* d = std::getenv("BEYOND_SHOT_DIR");
+  shot_dir_ = d && *d ? d : ".";
+}
+
+bool Script::tick(uint32_t now, std::vector<KeyEvent>& keys, platform::Platform& plat, be_game_t& game, bev_nav_t& nav) {
+  if (static_cast<int32_t>(now - wait_until_) < 0) return true;
+  if (monkey_left_ > 0) {
+    static const Key pool[] = {Key::Up, Key::Down, Key::Left, Key::Right, Key::Enter, Key::Enter, Key::Enter, Key::Tab, Key::Char};
+    KeyEvent k;
+    k.key = pool[rng_() % (sizeof(pool) / sizeof(pool[0]))];
+    if (rng_() % 12 == 0 && nav.depth) k.key = Key::Esc;
+    if (k.key == Key::Char) k.ch = "hrm 1234"[rng_() % 8];
+    keys.push_back(k);
+    --monkey_left_;
+    wait_until_ = now + 5;
+    return true;
+  }
+  if (pc_ >= lines_.size()) return false;
+  std::istringstream ss(lines_[pc_++]);
+  std::string cmd;
+  ss >> cmd;
+  if (cmd == "key") {
+    static const std::map<std::string, Key> names = {
+        {"up", Key::Up},       {"down", Key::Down},   {"left", Key::Left}, {"right", Key::Right},
+        {"enter", Key::Enter}, {"esc", Key::Esc},     {"tab", Key::Tab},
+    };
+    std::string n;
+    while (ss >> n) {
+      const auto it = names.find(n);
+      if (it != names.end()) keys.push_back(KeyEvent{it->second, 0, false});
+      else keys.push_back(KeyEvent{Key::Char, n == "space" ? ' ' : n[0], false});
+    }
+    wait_until_ = now + 200;
+  } else if (cmd == "wait") {
+    int ms = 0;
+    ss >> ms;
+    wait_until_ = now + static_cast<uint32_t>(ms);
+  } else if (cmd == "shot") {
+    std::string n;
+    ss >> n;
+    if (!plat.snapshot(shot_dir_ + "/" + n + ".ppm")) log::warn("script: snapshot %s failed", n.c_str());
+  } else if (cmd == "new") {
+    int era = 0, map = 0, rivals = 0;
+    uint32_t seed = 1;
+    ss >> era >> map >> rivals >> seed;
+    be_init_world(&game, seed, era, map, rivals);
+    nav.depth = 0;
+    nav.sel[0] = 0;
+    nav.help_open = false;
+    nav.help_seen = ~0u;
+  } else if (cmd == "play") {
+    int months = 0;
+    ss >> months;
+    const char* msg = nullptr;
+    const auto answer = [&] {
+      if (game.decision && !be_act_decide(&game, 0, &msg)) be_act_decide(&game, 1, &msg);
+    };
+    for (int i = 0; i < months && !game.game_over; ++i) {
+      answer();
+      be_act_space(&game, &msg);
+      be_step(&game);
+    }
+    answer();
+    log::info("script: year %d, launches %d, moon %d, mars %d", game.year, game.launches, game.moon_city, game.mars_city);
+    game.ach_new = 0;
+  } else if (cmd == "monkey") {
+    unsigned seed = 1;
+    ss >> monkey_left_ >> seed;
+    rng_.seed(seed);
+  }
+  return true;
+}
+
+}  // namespace beyond
