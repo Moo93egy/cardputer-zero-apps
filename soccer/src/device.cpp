@@ -169,6 +169,7 @@ void Keyboard::scan() {
 }
 
 void Keyboard::poll(double now, std::vector<Press>& pressed) {
+  now_ = now;
   if (now - scanned_ > 2) {  // a keyboard or controller may have been connected
     scanned_ = now;
     scan();
@@ -196,6 +197,9 @@ void Keyboard::poll(double now, std::vector<Press>& pressed) {
       devices_.erase(devices_.begin() + static_cast<long>(i));
     } else {
       if (d.is_pad) read_pad(d, now, pressed);
+      // A PlayStation 3 controller is told to rumble for ever and then, once, to stop. If that gets lost it never stops, and
+      // the kernel does not repeat it, so play an effect without any force.
+      if (d.stills > 0 && d.effect >= 0 && now >= d.still_at) shake(d, 0, 30), d.still_at = now + .15, --d.stills;
       ++i;
     }
   }
@@ -225,23 +229,28 @@ void Keyboard::read_pad(Device& d, double now, std::vector<Press>& pressed) {
   if (direction) d.repeat = now + .12;
 }
 
+void Keyboard::shake(Device& d, float force, int ms) {
+  ff_effect e{};
+  e.type = FF_RUMBLE;
+  e.id = static_cast<__s16>(d.effect);
+  e.replay.length = static_cast<__u16>(ms);
+  e.u.rumble.strong_magnitude = static_cast<__u16>(force * 65535);
+  e.u.rumble.weak_magnitude = static_cast<__u16>(force * 40000);
+  if (ioctl(d.fd, EVIOCSFF, &e) < 0) {
+    d.effect = -2;
+    return;
+  }
+  d.effect = e.id;
+  input_event go{};
+  go.type = EV_FF, go.code = static_cast<__u16>(e.id), go.value = 1;
+  if (write(d.fd, &go, sizeof go) < 0) d.effect = -2;
+}
+
 void Keyboard::rumble(int source, float force, int ms) {
   for (Device& d : devices_) {
     if (!d.is_pad || (source == kLastUsed ? d.path != last_ : d.source != source) || d.effect == -2) continue;
-    ff_effect e{};
-    e.type = FF_RUMBLE;
-    e.id = static_cast<__s16>(d.effect);
-    e.replay.length = static_cast<__u16>(ms);
-    e.u.rumble.strong_magnitude = static_cast<__u16>(force * 65535);
-    e.u.rumble.weak_magnitude = static_cast<__u16>(force * 40000);
-    if (ioctl(d.fd, EVIOCSFF, &e) < 0) {
-      d.effect = -2;
-      continue;
-    }
-    d.effect = e.id;
-    input_event go{};
-    go.type = EV_FF, go.code = static_cast<__u16>(e.id), go.value = 1;
-    if (write(d.fd, &go, sizeof go) < 0) d.effect = -2;
+    shake(d, force, ms);
+    d.still_at = now_ + ms / 1000. + .1, d.stills = 3;
   }
 }
 

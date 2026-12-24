@@ -60,14 +60,17 @@ class Keyboard {
     double repeat = 0;  // when a held direction counts again
     int source = kKeyboards;
     int effect = -1;    // the driver's number for our rumble; -2: it cannot
+    double still_at = 0;  // when to say again that the motors stop
+    int stills = 0;       // how often
   };
   void scan();
+  static void shake(Device& d, float force, int ms);
   void read_pad(Device& d, double now, std::vector<Press>& pressed);
 
   std::vector<Device> devices_;
   std::vector<Press> tapped_;
   int count_ = 0;  // controllers so far
-  double scanned_ = 0;
+  double scanned_ = 0, now_ = 0;
   std::string last_;  // the device that was used last
 };
 
