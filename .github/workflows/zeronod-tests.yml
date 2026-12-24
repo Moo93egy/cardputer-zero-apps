@@ -28,8 +28,10 @@ jobs:
         with:
           go-version-file: zeronod/src/go.mod
           cache-dependency-path: zeronod/src/go.sum
-      - run: go vet ./...
-      - run: go test ./...
+      # ui and cmd/zeronod are the app on the Zero: Linux only.
+      - run: go vet ./engine ./link ./cmd/zeronod-pc && go test ./engine ./link
+      - run: go vet ./... && go test ./...
+        if: runner.os == 'Linux'
       - run: npm install -g @anthropic-ai/claude-code && claude --version
       - name: With the real claude
         run: |
