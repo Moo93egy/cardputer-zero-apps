@@ -14,6 +14,8 @@
 #if SMARTZEROS_WITH_MPV
 #include <mpv/client.h>
 #include <mpv/render.h>
+
+#include "player/desktop_video.h"
 #endif
 
 namespace smartzeros::player {
@@ -231,11 +233,14 @@ class MpvPlayer : public Player {
     start_ms_ = 0;
     logged_ao_ = false;
     const bool on_desktop = hdmi_ && out.desktop.valid();
-    // On the desktop each way to draw is tried in turn: every Wayland socket (GPU, then shared
-    // memory), then every X display. force-window=immediate makes a way that cannot open fail in
+    // On the desktop each way to draw is tried in turn: our own window, which asks the least of the
+    // graphics memory; then mpv's own on every Wayland socket (GPU, then shared memory) and X display. force-window=immediate makes a way that cannot open fail in
     // mpv_initialize at once, and mpv's own reason goes to the log before the next one.
     std::vector<Surface> tries;
     if (on_desktop) {
+      const char* own = std::getenv("SMARTZEROS_HDMI_WINDOW");  // "mpv": skip our own window
+      if (!out.desktop.wayland_displays.empty() && !(own && std::strcmp(own, "mpv") == 0))
+        tries.push_back({out.desktop.wayland_displays.front(), "", "", "libmpv"});
       for (const auto& w : out.desktop.wayland_displays) {
         tries.push_back({w, "", "wayland", "gpu"});
         tries.push_back({w, "", "", "wlshm"});
@@ -316,8 +321,12 @@ class MpvPlayer : public Player {
         // Name the context: when mpv probes ("auto") it skips a context it thinks renders in software.
         if (!s.gpu_context.empty()) opt("gpu-context", s.gpu_context.c_str());
         opt("vo", s.vo.c_str());
-        opt("fullscreen", "yes");
-        opt("force-window", "immediate");
+        if (s.vo == "libmpv") {
+          opt("gpu-dumb-mode", "yes");  // straight from the video to the window, no pictures in between
+        } else {
+          opt("fullscreen", "yes");
+          opt("force-window", "immediate");
+        }
         opt("border", "no");
         opt("ontop", "yes");
         opt("cursor-autohide", "always");
@@ -382,9 +391,13 @@ class MpvPlayer : public Player {
       if (irc >= 0) {
         used = s;
         drain_init_log(false);
-        break;
+        if (s.vo != "libmpv" || !on_desktop) break;
+        std::vector<std::string> sockets;
+        for (const auto& w : out.desktop.wayland_displays) sockets.push_back(out.desktop.runtime_dir + "/" + w);
+        if (window_.open(mpv_, sockets, why)) break;
+      } else {
+        why = mpv_error_string(irc);
       }
-      why = mpv_error_string(irc);
       if (on_desktop) log::warn("player: %s did not open (%s)", s.describe().c_str(), why.c_str());
       drain_init_log(true);
       mpv_terminate_destroy(mpv_);
@@ -428,6 +441,14 @@ class MpvPlayer : public Player {
   }
 
   void stop() override {
+    if (window_.pictures() > 0 && mpv_) {
+      int64_t late = 0, skipped = 0;
+      mpv_get_property(mpv_, "frame-drop-count", MPV_FORMAT_INT64, &late);
+      mpv_get_property(mpv_, "decoder-frame-drop-count", MPV_FORMAT_INT64, &skipped);
+      log::info("player: HDMI window showed %d pictures, %d came too late, %d not decoded", window_.pictures(),
+                static_cast<int>(late), static_cast<int>(skipped));
+    }
+    window_.close();  // it draws with the core: always before it
     if (render_) {
       mpv_render_context_free(render_);  // always before the core
       render_ = nullptr;
@@ -552,7 +573,7 @@ class MpvPlayer : public Player {
     }
   }
 
-  bool video_output_failed() const override { return vo_failed_; }
+  bool video_output_failed() const override { return vo_failed_ || window_.lost(); }
 
   // Through the desktop's sound server: the HDMI sink for the monitor, another one for the
   // Cardputer's speaker. Leaves "auto" when no sink matches.
@@ -605,6 +626,7 @@ class MpvPlayer : public Player {
 
   mpv_handle* mpv_ = nullptr;
   mpv_render_context* render_ = nullptr;
+  DesktopVideo window_;
   State state_;
   bool video_ = false;
   bool hdmi_ = false;

@@ -87,7 +87,9 @@ software by default and can try the Pi's hardware decoder (Settings → Hardware
 - On the Cardputer Zero's OS, plugging in a monitor starts the Raspberry Pi desktop on it, and the desktop then owns
   the screen. SmartZeros finds that desktop (a Wayland socket in `$XDG_RUNTIME_DIR`, else an X11 display in
   `/tmp/.X11-unix`) and plays in a full-screen window on it, with sound through the desktop's sound server (the HDMI
-  sink for "Monitor speakers"). With no desktop running, mpv draws straight to the screen through DRM.
+  sink for "Monitor speakers"; if it has none, the HDMI card's ALSA device). The window (`src/tv`) draws at most
+  1280x720 and the display hardware enlarges it; if it cannot open, mpv's own full-size window is used
+  (`SMARTZEROS_HDMI_WINDOW=mpv` asks for that one). With no desktop running, mpv draws straight to the screen through DRM.
 - The monitor is found in `/sys/class/drm/card*-HDMI-A-*/status`. If it cannot be opened or no picture reaches it
   within 10 s, the video moves to the LCD at the same spot. `SMARTZEROS_OUTPUT=lcd|hdmi` overrides the setting,
   `SMARTZEROS_HDMI_MODE=drm` skips the desktop.
@@ -137,6 +139,7 @@ Environment variables: `SMARTZEROS_DEMO=1`, `SMARTZEROS_HOME` (data folder), `SM
 
 ```
 src/core      logging, crash handler, background worker, picture decoding (stb_image)
+src/tv        the full-screen window on the HDMI monitor's desktop (from ZeroKick)
 src/net       HTTP (libcurl), address handling
 src/iptv      Xtream Codes API, M3U and XMLTV parsers, models, the Source that hides which kind a profile is
 src/store     settings, profiles, favorites and history
@@ -148,6 +151,8 @@ tests         unit tests (no framework)
 
 ## Changes
 
+- 0.2.2: on the monitor, sound no longer lands on the Cardputer's speaker when only ALSA knows the HDMI sound card, and
+  the video uses a window of at most 1280x720 that the display hardware enlarges, which takes far less graphics memory.
 - 0.2.1: fonts are installed in a folder named after the package, as the store requires.
 - 0.2.0: Arabic: channel and film names show joined and right to left, and Shift+Space switches the keyboard to
   Arabic for search.

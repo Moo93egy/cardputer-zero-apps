@@ -1,0 +1,57 @@
+// A video picture on the desktop that runs on the HDMI monitor: a full-screen window, spoken to directly over the
+// Wayland socket. The picture may be smaller than the screen; the display hardware enlarges it while it is sent out, so
+// far less memory traffic is needed than for a full-size one. Copied from ZeroKick (soccer/src/tv*), where this runs well
+// on the Zero.
+#pragma once
+
+#include <array>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "tv/gl.h"
+
+namespace smartzeros::tv {
+
+// Three pictures in turn: drawn by the 3D chip straight into shared memory if possible, otherwise read back.
+class Frames {
+ public:
+  struct Frame {
+    SharedPicture shared;
+    GLuint fbo = 0;
+    uint32_t handle = 0;  // the output's name for it
+    bool busy = false;
+  };
+  ~Frames() { drop(); }
+  bool make(int w, int h, bool share, bool plain = false);
+  void drop();
+  // Reads a finished frame, for outputs that need the pixels: 32 bits, blue first, the top row first.
+  void read(const Frame& f, uint8_t* to, size_t stride);
+
+  std::array<Frame, 3> all;
+  int w = 0, h = 0;
+  bool shared = false;
+
+ private:
+  std::vector<uint8_t> rows_;
+  bool blue_first_ = false;
+};
+
+class Output {
+ public:
+  virtual ~Output() = default;
+  // The next frame to draw into; waits for the screen a little. Null: nothing to draw now.
+  virtual Frames::Frame* next() = 0;
+  virtual void show(Frames::Frame& f) = 0;
+  // Between pictures (paused): answers the desktop. True when the window changed and wants a new picture.
+  virtual bool idle() = 0;
+  virtual bool alive() const = 0;
+  virtual int width() const = 0;
+  virtual int height() const = 0;
+  virtual float refresh() const = 0;
+  virtual std::string name() const = 0;
+};
+
+std::unique_ptr<Output> open_wayland(const std::string& socket, std::string& error);
+
+}  // namespace smartzeros::tv
