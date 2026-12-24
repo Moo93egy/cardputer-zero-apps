@@ -144,8 +144,10 @@ void Tv::look(double now) {
     status_ = "HDMI: waiting for the desktop";
     return;
   }
+  const std::string desktop = error;  // says more than the next one, which fails anyway while a desktop holds the monitor
   if (!out_) out_ = open_kms(card, connector, error);
   if (!out_) {
+    if (!desktop.empty()) error = desktop;
     if (error != error_) std::fprintf(stderr, "zerokick: HDMI: %s\n", error.c_str());
     error_ = error;
     status_ = "HDMI: " + error;
