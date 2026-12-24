@@ -207,6 +207,7 @@ func (s *server) serve(c secure.Conn, raw net.Conn) {
 	first := true
 	defer func() {
 		timer.Stop()
+		freeSoon()
 		s.mu.Lock()
 		delete(s.sessions, ss)
 		s.mu.Unlock()

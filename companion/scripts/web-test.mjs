@@ -29,7 +29,11 @@ try {
   page.on('pageerror', (e) => errors.push(String(e)))
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
   page.setDefaultTimeout(15000)
-  const shot = (name) => page.screenshot({ path: join(out, name + '.png') })
+  const shot = async (name) => {
+    const before = errors.length
+    await page.screenshot({ path: join(out, name + '.png') })
+    errors.length = before // Playwright adds a style for the picture, which the page's rules refuse
+  }
   const tab = (name) => page.locator('#tabs').getByRole('button', { name }).click()
   const see = (text) => page.getByText(text).first().waitFor()
 

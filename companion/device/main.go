@@ -21,6 +21,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"syscall"
 	"time"
@@ -52,6 +53,7 @@ func copyFile(from, to string) error {
 
 func main() {
 	log.SetFlags(0)
+	debug.SetGCPercent(25) // little is in use, so collecting often costs less than letting it grow
 	cmd := "screen"
 	args := os.Args[1:]
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
@@ -195,6 +197,7 @@ func serve(dir, sock string, port, webPort int, mock, noBLE bool, regURL string)
 func (s *server) screenAPI(bt *ble.Server) http.Handler {
 	m := http.NewServeMux()
 	m.HandleFunc("GET /info", func(w http.ResponseWriter, r *http.Request) {
+		freeSoon()
 		st := s.sys.Status()
 		in := screen.Info{Name: st.Name, IP: st.IP, SSID: st.SSID, BTError: "Bluetooth is off", Phones: []screen.Phone{}}
 		if bt != nil {

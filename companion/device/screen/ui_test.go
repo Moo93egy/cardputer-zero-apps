@@ -9,6 +9,7 @@ import (
 )
 
 func TestLeaving(t *testing.T) {
+	loadFonts()
 	sock := filepath.Join(t.TempDir(), "s")
 	l, err := net.Listen("unix", sock)
 	if err != nil {

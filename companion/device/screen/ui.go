@@ -43,11 +43,15 @@ var (
 	green  = color.RGBA{0x20, 0xE4, 0x7C, 255}
 	amber  = color.RGBA{0xFF, 0xB3, 0x4D, 255}
 	white  = color.RGBA{255, 255, 255, 255}
-	small  = face(regularTTF, 11)
-	normal = face(regularTTF, 13)
-	strong = face(boldTTF, 13)
-	big    = face(boldTTF, 22)
+
+	small, normal, strong, big font.Face
 )
+
+// loadFonts is not done at the start of the program, because the service needs none.
+func loadFonts() {
+	small, normal = face(regularTTF, 11), face(regularTTF, 13)
+	strong, big = face(boldTTF, 13), face(boldTTF, 22)
+}
 
 func face(ttf []byte, size float64) font.Face {
 	f, err := opentype.Parse(ttf)
@@ -171,6 +175,7 @@ type ui struct {
 	phone   int
 	confirm bool
 	web     bool // the code is for a browser
+	img     *image.RGBA
 }
 
 func (u *ui) refresh() {
@@ -200,7 +205,10 @@ func (u *ui) enter() {
 }
 
 func (u *ui) draw() *image.RGBA {
-	img := image.NewRGBA(image.Rect(0, 0, W, H))
+	if u.img == nil {
+		u.img = image.NewRGBA(image.Rect(0, 0, W, H))
+	}
+	img := u.img
 	fill(img, img.Bounds(), bg)
 	if u.err != nil {
 		centered(img, strong, 70, amber, "The ZeroLink service is not answering")
@@ -507,6 +515,7 @@ const holdToExit = 3 * time.Second // the same as in the launcher, which sends S
 
 // Run shows the app until ESC is held.
 func Run(sock string) error {
+	loadFonts()
 	fb, err := openFB()
 	if err != nil {
 		return err
@@ -581,6 +590,7 @@ func Run(sock string) error {
 
 // Shots writes every page as a PNG, for the store listing and for checking the layout.
 func Shots(sock, dir string) error {
+	loadFonts()
 	u := &ui{c: newClient(sock)}
 	for p := 0; p <= pages; p++ { // the last one is the pairing page for a browser
 		u.page = min(p, pgPair)

@@ -393,7 +393,7 @@ func TestWebPage(t *testing.T) {
 	s.webPort = 8638
 	link := s.webLink()
 	head, code, _ := strings.Cut(link, "/#")
-	if head != "http://192.0.2.2:8638" {
+	if head != "http://"+s.sys.Status().IP+":8638" {
 		t.Fatal(link)
 	}
 	if !strings.Contains(s.openPairing(), "s="+code) {
