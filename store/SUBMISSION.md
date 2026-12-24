@@ -13,6 +13,7 @@
 | Dirt Duel | `dirt-duel/` | dirt-duel | DIRT | in review |
 | ZeroKick | `soccer/` | zerokick | KICK | in review |
 | LabDash | `homelab-dashboard/` | labdash | LDSH | not submitted |
+| ZeroNod | `zeronod/` | zeronod | NODZ | not submitted |
 | ZeroLink | `companion/` | zerolink | ZLNK | no: it can remove other apps, which the store does not allow |
 
 The version of each app is in its `app-builder.json`. Every listing has English, Simplified Chinese (zh-CN) and

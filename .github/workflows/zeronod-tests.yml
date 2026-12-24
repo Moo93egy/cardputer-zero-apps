@@ -1,0 +1,54 @@
+name: ZeroNod tests
+
+# The helper runs on people's PCs, so it is tested with the real claude program on Linux and Windows. A
+# stand-in inside the test takes the place of Claude's servers: no account is needed.
+on:
+  pull_request:
+    paths: ["zeronod/**", ".github/workflows/zeronod-tests.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: zeronod/src
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: zeronod/src/go.mod
+          cache-dependency-path: zeronod/src/go.sum
+      # ui and cmd/zeronod are the app on the Zero: Linux only.
+      - run: go vet ./engine ./link ./cmd/zeronod-pc && go test ./engine ./link
+      - run: go vet ./... && go test ./...
+        if: runner.os == 'Linux'
+      - run: npm install -g @anthropic-ai/claude-code && claude --version
+      - name: With the real claude
+        run: |
+          claude=$(node -p "require('child_process').execSync(process.platform=='win32'?'where claude.cmd':'which claude').toString().split(/\r?\n/)[0]")
+          ZERONOD_E2E="$claude" go test ./cmd/zeronod-pc -v
+      - name: Installer
+        if: runner.os == 'Windows' && github.event_name == 'pull_request'
+        shell: powershell
+        env:
+          ZERONOD_REF: ${{ github.event.pull_request.head.sha }}
+        run: |
+          Get-Content -Raw ..\install.ps1 | Invoke-Expression
+          Get-Content -Raw ..\install.ps1 | Invoke-Expression
+          zeronod-pc status
+      - name: Installer
+        if: runner.os == 'Linux' && github.event_name == 'pull_request'
+        run: |
+          sh ../install.sh ${{ github.event.pull_request.head.sha }}
+          sh ../install.sh ${{ github.event.pull_request.head.sha }}
+          ~/.local/bin/zeronod-pc status
