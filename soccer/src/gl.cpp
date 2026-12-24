@@ -190,6 +190,15 @@ void drop_shared(SharedPicture& p) {
   p = {};
 }
 
+void forget_depth() {
+  static const auto discard = [] {
+    const char* all = reinterpret_cast<const char*>(glGetString(GL_EXTENSIONS));
+    return all && std::strstr(all, "GL_EXT_discard_framebuffer") ? reinterpret_cast<PFNGLDISCARDFRAMEBUFFEREXTPROC>(eglGetProcAddress("glDiscardFramebufferEXT")) : nullptr;
+  }();
+  const GLenum depth = GL_DEPTH_ATTACHMENT;
+  if (discard) discard(GL_FRAMEBUFFER, 1, &depth);
+}
+
 GLuint make_program(const char* vertex, const char* fragment) {
   const GLuint p = glCreateProgram();
   glAttachShader(p, compile(GL_VERTEX_SHADER, vertex));

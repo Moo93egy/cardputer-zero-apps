@@ -792,6 +792,7 @@ void Renderer::shadow_text(int size, float x, float y, const std::string& s, Col
 void Renderer::compose() {
   glDisable(GL_DEPTH_TEST);
   const Target& target = out_.fbo ? out_ : small_;
+  if (drawn_) forget_depth();  // of the picture from world(), which is still bound
   if (drawn_ && smooth_ && !out_.fbo) {  // twice the size, averaged: four samples for every pixel
     glBindFramebuffer(GL_FRAMEBUFFER, small_.fbo);
     glViewport(0, 0, small_.w, small_.h);
@@ -830,6 +831,11 @@ void Renderer::compose() {
 
 const std::vector<uint16_t>& Renderer::finish() {
   compose();
+  return read();
+}
+
+const std::vector<uint16_t>& Renderer::read() {
+  glBindFramebuffer(GL_FRAMEBUFFER, small_.fbo);
   if (direct_) {
     glReadPixels(0, 0, kScreenW, kScreenH, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, pixels_.data());
   } else {

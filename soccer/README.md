@@ -96,6 +96,8 @@ the same picture, best on a monitor.
 
 - Two controllers: through a USB hub, by Bluetooth, or one of each. They may be of the same kind or of different ones;
   each uses the buttons chosen for its kind in the settings, and feels only its own rumble.
+- Two controllers with rumble can need more power than the Zero gives a hub. If they hang or disconnect, use a hub with
+  its own power supply, or turn off the rumble in the settings.
 - One controller is enough when the other player takes the keyboard: press Enter there to join.
 - When a controller is unplugged or its battery is empty, the match stops. A button on any free controller, or Enter on
   the keyboard, takes the place, and it goes on.
@@ -116,7 +118,7 @@ from the system besides `sqrt` (`src/angles.h`), and both sides compare a finger
 ## Install
 
 ```sh
-curl -fLo /tmp/zerokick.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/main/dist/zerokick_0.8.0_arm64.deb && sudo apt install -y /tmp/zerokick.deb
+curl -fLo /tmp/zerokick.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/main/dist/zerokick_0.8.2_arm64.deb && sudo apt install -y /tmp/zerokick.deb
 ```
 
 ## How it is built

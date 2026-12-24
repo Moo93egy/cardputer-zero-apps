@@ -1,6 +1,6 @@
 {
   "package_name": "zerokick",
-  "version": "0.8.0",
+  "version": "0.8.2",
   "app_name": "ZeroKick",
   "bin_name": "zerokick",
   "description": "Six-a-side football in 3D at 60 frames per second: 30 countries and 5 clubs with invented players, against the computer, a friend on the same Zero or another Zero over Wi-Fi, with controllers and an HDMI monitor.",

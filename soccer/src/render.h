@@ -58,6 +58,8 @@ class Renderer {
   void compose();
   // The same for the LCD, and reads it: RGB565, bottom row first.
   const std::vector<uint16_t>& finish();
+  // The second half of finish(): the last picture that compose() made for the built-in screen. Waits until it is done.
+  const std::vector<uint16_t>& read();
 
  private:
   struct Target {
