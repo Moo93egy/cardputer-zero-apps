@@ -62,6 +62,7 @@ namespace zk {
   X(PFNGLTEXPARAMETERIPROC, glTexParameteri)                                                            \
   X(PFNGLGENERATEMIPMAPPROC, glGenerateMipmap)                                                          \
   X(PFNGLGENFRAMEBUFFERSPROC, glGenFramebuffers)                                                        \
+  X(PFNGLFRONTFACEPROC, glFrontFace) \
   X(PFNGLBINDFRAMEBUFFERPROC, glBindFramebuffer)                                                        \
   X(PFNGLFRAMEBUFFERTEXTURE2DPROC, glFramebufferTexture2D)                                              \
   X(PFNGLGENRENDERBUFFERSPROC, glGenRenderbuffers)                                                      \

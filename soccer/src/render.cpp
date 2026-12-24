@@ -70,7 +70,6 @@ attribute vec2 k;  // material, shade
 uniform mat4 m;
 uniform vec4 bone[39];
 uniform vec4 paint[10];
-uniform float shadow;
 uniform vec3 light;
 varying vec4 t;
 void main() {
@@ -78,15 +77,9 @@ void main() {
   vec4 r0 = mix(bone[i], bone[j], b.z), r1 = mix(bone[i + 1], bone[j + 1], b.z), r2 = mix(bone[i + 2], bone[j + 2], b.z);
   vec4 q = vec4(a, 1.0);
   vec3 p = vec3(dot(r0, q), dot(r1, q), dot(r2, q));
-  if (shadow > 0.5) {
-    float h = max(p.z, 0.0);
-    p = vec3(p.x + h * 0.55, p.y + h * 0.45, 0.02);
-    t = vec4(0.0, 0.05, 0.0, 0.45);
-  } else {
-    vec3 w = normalize(vec3(dot(r0.xyz, c), dot(r1.xyz, c), dot(r2.xyz, c)));
-    float sun = max(dot(w, vec3(-0.448, -0.366, 0.815)), 0.0), sky = 0.5 + 0.5 * w.z;
-    t = vec4(paint[int(k.x + 0.5)].rgb * (0.3 + 0.24 * sky + 0.66 * sun) * k.y * light, 1.0);
-  }
+  vec3 w = normalize(vec3(dot(r0.xyz, c), dot(r1.xyz, c), dot(r2.xyz, c)));
+  float sun = max(dot(w, vec3(-0.448, -0.366, 0.815)), 0.0), sky = 0.5 + 0.5 * w.z;
+  t = vec4(paint[int(k.x + 0.5)].rgb * (0.3 + 0.24 * sky + 0.66 * sun) * k.y * light, 1.0);
   gl_Position = m * vec4(p, 1.0);
 })";
 const char* kBodyFs = "precision mediump float; varying vec4 t; void main() { gl_FragColor = t; }";
@@ -305,14 +298,20 @@ Renderer::Target Renderer::make_target(int w, int h, bool depth) {
   glBindFramebuffer(GL_FRAMEBUFFER, t.fbo);
   glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t.texture, 0);
   if (depth) {
-    GLuint rb = 0;
-    glGenRenderbuffers(1, &rb);
-    glBindRenderbuffer(GL_RENDERBUFFER, rb);
+    glGenRenderbuffers(1, &t.depth);
+    glBindRenderbuffer(GL_RENDERBUFFER, t.depth);
     glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT16, w, h);
-    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, rb);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, t.depth);
   }
-  if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) t.fbo = 0;
+  if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE || glGetError() == GL_OUT_OF_MEMORY) drop(t);
   return t;
+}
+
+void Renderer::drop(Target& t) {
+  glDeleteFramebuffers(1, &t.fbo);
+  glDeleteTextures(1, &t.texture);
+  glDeleteRenderbuffers(1, &t.depth);
+  t = {};
 }
 
 bool Renderer::start(std::string& error) {
@@ -345,7 +344,6 @@ bool Renderer::start(std::string& error) {
   bm_ = glGetUniformLocation(body_, "m");
   bb_ = glGetUniformLocation(body_, "bone");
   bc_ = glGetUniformLocation(body_, "paint");
-  bs_ = glGetUniformLocation(body_, "shadow");
   bl_ = glGetUniformLocation(body_, "light");
   figure_mesh();
   body_mesh();
@@ -400,9 +398,10 @@ void Renderer::sharp_textures() {
 }
 
 void Renderer::output(GLuint fbo, int w, int h) {
-  out_ = {fbo, 0, w, h};
+  out_ = {fbo, 0, 0, w, h};
   wide_view_ = kScreenW, high_view_ = kScreenH;
   if (!fbo) return;
+  if (big_.fbo) drop(big_);  // the match is on the monitor now, and graphics memory is short
   if (!sharp_) sharp_textures();
   const float scale = std::min(static_cast<float>(w) / kScreenW, static_cast<float>(h) / kScreenH);
   wide_view_ = static_cast<float>(w) / scale, high_view_ = static_cast<float>(h) / scale;
@@ -479,7 +478,7 @@ void Renderer::world_mesh() {
 
 void Renderer::body_mesh() {
   const Body body = make_body();
-  body_figure_ = body.figure, body_face_ = body.face, body_shadow_ = body.shadow;
+  body_figure_ = body.figure, body_face_ = body.face;
   std::copy(body.hair, body.hair + kHairStyles, body_hair_);
   glGenBuffers(1, &body_vbo_);
   glBindBuffer(GL_ARRAY_BUFFER, body_vbo_);
@@ -487,6 +486,17 @@ void Renderer::body_mesh() {
   glGenBuffers(1, &body_ibo_);
   glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, body_ibo_);
   glBufferData(GL_ELEMENT_ARRAY_BUFFER, static_cast<GLsizeiptr>(body.indices.size() * 2), body.indices.data(), GL_STATIC_DRAW);
+}
+
+// Whether any part of him can be in the picture. Lying down or jumping he still fits into this ball.
+bool Renderer::in_view(const Player& p) const {
+  constexpr float kReach = 2.8f;
+  const V3 at{p.p.x, p.p.y, 1.2f};
+  const float* m = matrix_;
+  const auto row = [&](int i) { return m[i] * at.x + m[4 + i] * at.y + m[8 + i] * at.z + m[12 + i]; };
+  const auto size = [&](int i) { return std::sqrt(m[i] * m[i] + m[4 + i] * m[4 + i] + m[8 + i] * m[8 + i]); };
+  const float w = row(3) + kReach;
+  return w > 0 && std::fabs(row(0)) < w + kReach * size(0) && std::fabs(row(1)) < w + kReach * size(1);
 }
 
 void Renderer::draw_players(const Match& m, const Look& look, V3 light, float time, uint32_t show, bool near) {
@@ -500,9 +510,11 @@ void Renderer::draw_players(const Match& m, const Look& look, V3 light, float ti
     glEnableVertexAttribArray(i);
     glVertexAttribPointer(i, sizes[i], GL_FLOAT, GL_FALSE, sizeof(BodyVertex), reinterpret_cast<void*>(static_cast<intptr_t>(starts[i])));
   }
+  glEnable(GL_CULL_FACE);  // the far side of a body is never seen
+  glFrontFace(out_.fbo ? GL_CW : GL_CCW);  // the picture for a monitor is drawn upside down
   const auto draw = [](Range r) { glDrawElements(GL_TRIANGLES, r.count, GL_UNSIGNED_SHORT, reinterpret_cast<void*>(static_cast<intptr_t>(r.first * 2))); };
   for (int i = 0; i < kPlayers; ++i) {
-    if (!(show >> i & 1)) continue;
+    if (!(show >> i & 1) || !in_view(m.pl[i])) continue;
     const int side = side_of(i), number = i % kTeam, team = look.team[side];
     const bool keeper = is_keeper(i);
     const Kit& kit = keeper ? look.keepers[side] : look.kits[side];
@@ -522,16 +534,11 @@ void Renderer::draw_players(const Match& m, const Look& look, V3 light, float ti
     const Bones bones = pose(m.pl[i], i, time);
     glUniform4fv(bb_, kBones * 3, bones.rows);
     glUniform4fv(bc_, kMaterials, paint);
-    // All shadow points share one height, so GL_LESS darkens every pixel only once per figure.
-    glEnable(GL_BLEND);
-    glUniform1f(bs_, 1);
-    draw(body_shadow_);
-    glDisable(GL_BLEND);
-    glUniform1f(bs_, 0);
     draw(body_figure_);
     draw(body_hair_[style]);
     if (near) draw(body_face_);
   }
+  glDisable(GL_CULL_FACE);
   glDisableVertexAttribArray(2);
   glDisableVertexAttribArray(3);
 }
@@ -638,6 +645,10 @@ void Renderer::draw_solids() {
 }
 
 void Renderer::world(const Match& m, const Look& look, const Camera& camera, float time, float cheer, uint32_t show) {
+  if (smooth_ && !out_.fbo && !big_.fbo) {
+    big_ = make_target(kScreenW * 2, kScreenH * 2, true);
+    if (!big_.fbo) smooth_ = false;  // no room: rough edges are better than no picture
+  }
   const Target& target = out_.fbo ? out_ : smooth_ ? big_ : small_;
   view(camera, wide_view_, high_view_, out_.fbo != 0, matrix_);
   V3 light{1, 1, 1}, seats{1, 1, 1}, sky{.47f, .7f, .92f};
@@ -652,6 +663,10 @@ void Renderer::world(const Match& m, const Look& look, const Camera& camera, flo
   glDepthFunc(GL_LESS);
   glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
+  // From the front to the back: what is hidden costs the chip nearly nothing then.
+  // Faces only where they are more than a pixel or two
+  const V3 way = camera.at - camera.eye;
+  draw_players(m, look, light, time, show, out_.fbo != 0 || camera.focal > 26 * std::sqrt(dot(way, way)));
   glUseProgram(world_);
   glUniformMatrix4fv(wm_, 1, GL_FALSE, matrix_);
   glBindBuffer(GL_ARRAY_BUFFER, world_vbo_);
@@ -661,8 +676,6 @@ void Renderer::world(const Match& m, const Look& look, const Camera& camera, flo
   glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex), reinterpret_cast<void*>(16));
   glUniform2f(wo_, 0, 0);
   glUniform4f(wt_, light.x, light.y, light.z, 1);
-  glBindTexture(GL_TEXTURE_2D, ground_);
-  glDrawArrays(GL_TRIANGLES, 0, kGround);
   glBindTexture(GL_TEXTURE_2D, out_.fbo ? sharp_boards_ : boards_);
   glDrawArrays(GL_TRIANGLES, kGround + kStands, kBoardVerts);
   glBindTexture(GL_TEXTURE_2D, crowd_);
@@ -671,10 +684,11 @@ void Renderer::world(const Match& m, const Look& look, const Camera& camera, flo
     glUniform2f(wo_, 0, -.016f * cheer * std::fabs(std::sin(time * 8 + static_cast<float>(stand) * 1.1f)));
     glDrawArrays(GL_TRIANGLES, kGround + stand * 6, 6);
   }
+  glUniform2f(wo_, 0, 0);
+  glUniform4f(wt_, light.x, light.y, light.z, 1);
+  glBindTexture(GL_TEXTURE_2D, ground_);
+  glDrawArrays(GL_TRIANGLES, 0, kGround);
 
-  // Faces only where they are more than a pixel or two
-  const V3 way = camera.at - camera.eye;
-  draw_players(m, look, light, time, show, out_.fbo != 0 || camera.focal > 26 * std::sqrt(dot(way, way)));
   glUseProgram(figure_);
   glUniformMatrix4fv(fm_, 1, GL_FALSE, matrix_);
   glUniform3f(fl_, light.x, light.y, light.z);
