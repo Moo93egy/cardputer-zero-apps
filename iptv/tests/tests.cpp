@@ -487,6 +487,25 @@ void test_desktop_detect() {
   if (std::system(("rm -rf " + run + " " + x11).c_str()) != 0) std::fprintf(stderr, "cleanup failed\n");
 }
 
+void test_audio_choice() {
+  const std::vector<player::AudioDevice> both = {{"auto", "Autoselect device"},
+                                                 {"pipewire", "Default (pipewire)"},
+                                                 {"pipewire/alsa_output.platform-soc_sound.stereo-fallback", "Built-in Audio Stereo"},
+                                                 {"pipewire/alsa_output.platform-3f902000.hdmi.hdmi-stereo", "Built-in Audio Digital Stereo (HDMI)"},
+                                                 {"alsa/hdmi:CARD=vc4hdmi,DEV=0", "vc4-hdmi, HDMI Audio Output"}};
+  CHECK(player::choose_audio_device(both, true) == "pipewire/alsa_output.platform-3f902000.hdmi.hdmi-stereo");
+  CHECK(player::choose_audio_device(both, false) == "pipewire/alsa_output.platform-soc_sound.stereo-fallback");
+  // The sound server knows only the speaker: the monitor's ALSA card, the name that converts formats first.
+  const std::vector<player::AudioDevice> alsa = {{"pulse/speaker", "Speaker"},
+                                                 {"alsa/hdmi:CARD=vc4hdmi,DEV=0", "HDMI Audio Output"},
+                                                 {"alsa/default:CARD=vc4hdmi", "Default Audio Device"}};
+  CHECK(player::choose_audio_device(alsa, true) == "alsa/default:CARD=vc4hdmi");
+  CHECK(player::choose_audio_device({{"auto", ""}, {"alsa/default:CARD=es8389", ""}}, true).empty());
+  // The device's own output must come first, or mpv plays on another output's default device.
+  CHECK(player::audio_outputs_for("alsa/default:CARD=vc4hdmi") == "alsa,pipewire,pulse,");
+  CHECK(player::audio_outputs_for("pulse/x") == "pulse,pipewire,alsa,");
+}
+
 }  // namespace
 
 int main() {
@@ -505,6 +524,7 @@ int main() {
   test_keys();
   test_hdmi_detect();
   test_desktop_detect();
+  test_audio_choice();
   std::printf("%d checks, %d failed\n", g_checks, g_failed);
   return g_failed == 0 ? 0 : 1;
 }

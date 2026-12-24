@@ -101,6 +101,30 @@ bool find_desktop_session(DesktopSession& out) {
   return out.valid();
 }
 
+std::string choose_audio_device(const std::vector<AudioDevice>& devices, bool monitor) {
+  // The desktop's sound server first, as it may hold the sound card; then ALSA, where "default" converts the
+  // sound to what the monitor takes.
+  static const char* const kOrder[] = {"pipewire/", "pulse/", "alsa/default:", "alsa/sysdefault:", "alsa/hdmi:", "alsa/"};
+  for (const char* prefix : kOrder) {
+    // The Cardputer's speaker is only picked from the sound server: ALSA lists many names that are no speaker.
+    if (!monitor && std::strncmp(prefix, "alsa/", 5) == 0) break;
+    for (const AudioDevice& d : devices) {
+      if (d.name.rfind(prefix, 0) != 0) continue;
+      std::string all = d.name + " " + d.description;
+      for (auto& c : all) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+      if ((all.find("hdmi") != std::string::npos) == monitor) return d.name;
+    }
+  }
+  return "";
+}
+
+std::string audio_outputs_for(const std::string& device) {
+  std::string out = device.substr(0, device.find('/'));
+  for (const char* other : {"pipewire", "pulse", "alsa"})
+    if (device.rfind(std::string(other) + "/", 0) != 0) out += std::string(out.empty() ? "" : ",") + other;
+  return out + ",";
+}
+
 namespace {
 
 // mpv's lines end in a newline; the log adds its own.
@@ -535,29 +559,32 @@ class MpvPlayer : public Player {
   void pick_audio_device(bool monitor) {
     mpv_node list;
     if (mpv_get_property(mpv_, "audio-device-list", MPV_FORMAT_NODE, &list) < 0) return;
-    std::string chosen;
+    std::vector<AudioDevice> devices;
     if (list.format == MPV_FORMAT_NODE_ARRAY) {
-      for (int i = 0; i < list.u.list->num && chosen.empty(); ++i) {
+      for (int i = 0; i < list.u.list->num; ++i) {
         const mpv_node& e = list.u.list->values[i];
         if (e.format != MPV_FORMAT_NODE_MAP) continue;
-        std::string name, desc;
+        AudioDevice d;
         for (int k = 0; k < e.u.list->num; ++k) {
           const mpv_node& v = e.u.list->values[k];
           if (v.format != MPV_FORMAT_STRING) continue;
-          if (std::strcmp(e.u.list->keys[k], "name") == 0) name = v.u.string;
-          if (std::strcmp(e.u.list->keys[k], "description") == 0) desc = v.u.string;
+          if (std::strcmp(e.u.list->keys[k], "name") == 0) d.name = v.u.string;
+          if (std::strcmp(e.u.list->keys[k], "description") == 0) d.description = v.u.string;
         }
-        std::string all = name + " " + desc;
-        for (auto& c : all) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-        log::info("player: audio device %s (%s)", name.c_str(), desc.c_str());
-        const bool hdmi = all.find("hdmi") != std::string::npos;
-        if (name == "auto" || name.empty()) continue;
-        if (monitor == hdmi) chosen = name;
+        log::info("player: audio device %s (%s)", d.name.c_str(), d.description.c_str());
+        devices.push_back(std::move(d));
       }
     }
     mpv_free_node_contents(&list);
-    if (chosen.empty()) return;
+    const std::string chosen = choose_audio_device(devices, monitor);
+    if (chosen.empty()) {
+      if (monitor) log::warn("player: no sound output for the monitor, using the default one");
+      return;
+    }
     log::info("player: sound to %s", chosen.c_str());
+    if (const char* env = std::getenv("SMARTZEROS_AO"); !env || !*env) {
+      mpv_set_property_string(mpv_, "ao", audio_outputs_for(chosen).c_str());
+    }
     mpv_set_property_string(mpv_, "audio-device", chosen.c_str());
   }
 
