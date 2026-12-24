@@ -15,6 +15,7 @@ install -D -m 644 packaging/zerolink.service "$ROOT/usr/lib/systemd/system/zerol
 install -D -m 644 packaging/zerolink.socket "$ROOT/usr/lib/systemd/system/zerolink.socket"
 install -D -m 644 LICENSE "$ROOT/usr/share/doc/zerolink/copyright"
 cat THIRD_PARTY_NOTICES.md >> "$ROOT/usr/share/doc/zerolink/copyright"
+(echo; cat android/licenses/Lucide-LICENSE.txt) >> "$ROOT/usr/share/doc/zerolink/copyright"
 mkdir "$ROOT/DEBIAN"
 install -m 755 packaging/postinst packaging/prerm packaging/postrm "$ROOT/DEBIAN/"
 cat > "$ROOT/DEBIAN/control" <<EOF

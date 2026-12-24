@@ -5,21 +5,13 @@
 <meta name="color-scheme" content="dark light">
 <title>ZeroLink</title>
 <link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
 <link rel="stylesheet" href="style.css">
-<script type="module" src="app.js"></script>
+<script type="module" src="screens.js"></script>
 <body>
-<header>
-  <img src="icon.png" alt="" width="34" height="34">
-  <h1 id="name">ZeroLink</h1>
-  <span id="conn" class="off" role="status">Connecting</span>
-</header>
-<div id="jobs" role="status"></div>
 <main id="page"></main>
-<nav id="tabs" hidden>
-  <button data-tab="zero">Zero</button>
-  <button data-tab="apps">Apps</button>
-  <button data-tab="files">Files</button>
-</nav>
+<nav id="tabs" hidden></nav>
 <div id="toast" role="alert"></div>
-<dialog id="dialog"><form method="dialog"></form></dialog>
+<dialog id="dialog"></dialog>
+<input type="file" id="files" multiple hidden>
 <noscript>ZeroLink needs JavaScript.</noscript>

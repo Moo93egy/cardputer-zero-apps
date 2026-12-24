@@ -289,6 +289,7 @@ func TestFetchFromALink(t *testing.T) {
 	p := pairPhone(t, s, addr)
 	p.want("bad_request", "apps.fetch", map[string]any{"url": "http://x/a.deb", "name": "a", "sudo": "zero"})
 	p.want("bad_request", "apps.fetch", map[string]any{"url": "https://x/a.deb", "pkg": "--root", "sudo": "zero"})
+	p.want("bad_request", "apps.fetch", map[string]any{"url": "https://x/a.deb", "token": "key", "sudo": "zero"})
 	p.want("need_password", "apps.fetch", map[string]any{"url": "https://x/a.deb", "name": "a"})
 	p.ok("apps.fetch", map[string]any{"url": "https://x/a.deb", "name": "a.deb", "sudo": "zero"})
 	for end := time.Now().Add(10 * time.Second); s.listJobs()[0].State != "done"; time.Sleep(50 * time.Millisecond) {

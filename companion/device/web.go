@@ -50,7 +50,7 @@ func (s *server) webHandler() http.Handler {
 	m.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https:; "+
-			"connect-src 'self' ws:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+			"connect-src 'self' ws: https://cardputer.cc https://api.github.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("Cache-Control", "no-store") // an update of the package must not meet an old page

@@ -296,7 +296,7 @@ type params struct {
 	Name, URL            string
 	SSID, PSK, Sudo, Pkg string
 	Kind, SHA256         string
-	Action, Phone        string
+	Action, Phone, Token string
 	Hidden, Cached       bool
 	Size                 int64
 	Upload               uint32
@@ -601,7 +601,7 @@ func (s *server) install(ctx context.Context, pkg, sudo string) (any, error) {
 		path := filepath.Join(s.st.dir, "staging", fmt.Sprintf("job%d.deb", j.ID))
 		defer os.Remove(path)
 		s.publish(j, func() { j.State = "downloading" })
-		if err := s.sys.Download(ctx, e.Download.URL, path, e.Download.SHA256, func(p int) {
+		if err := s.sys.Download(ctx, e.Download.URL, "", path, e.Download.SHA256, func(p int) {
 			s.publish(j, func() { j.Percent = p })
 		}); err != nil {
 			return err
@@ -620,6 +620,9 @@ func (s *server) fetch(ctx context.Context, p params) (any, error) {
 	if !strings.HasPrefix(p.URL, "https://") || len(p.URL) > 8<<10 {
 		return nil, sysx.Errf("bad_request", "This is not a secure download link.")
 	}
+	if p.Token != "" && (!strings.HasPrefix(p.URL, "https://api.github.com/") || strings.ContainsFunc(p.Token, unicode.IsControl)) {
+		return nil, sysx.Errf("bad_request", "A token is only for GitHub.")
+	}
 	if p.Pkg != "" && !sysx.PkgName.MatchString(p.Pkg) {
 		return nil, sysx.Errf("bad_request", "This is not a package name.")
 	}
@@ -635,7 +638,7 @@ func (s *server) fetch(ctx context.Context, p params) (any, error) {
 		path := filepath.Join(s.st.dir, "staging", fmt.Sprintf("job%d.deb", j.ID))
 		defer os.Remove(path)
 		s.publish(j, func() { j.State = "downloading" })
-		if err := s.sys.Download(ctx, p.URL, path, p.SHA256, func(n int) {
+		if err := s.sys.Download(ctx, p.URL, p.Token, path, p.SHA256, func(n int) {
 			s.publish(j, func() { j.Percent = n })
 		}); err != nil {
 			return err

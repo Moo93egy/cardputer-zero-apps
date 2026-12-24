@@ -1,144 +1,213 @@
+// The connection to the Zero, and what is known about it. The screens are in screens.js.
 import { Link, LinkError, unb64 } from './link.js'
 import { newer } from './version.js'
+import { loadStore, fromZero } from './store.js'
+import { $, el, s, morph, icon, toast, dialog, secret } from './ui.js'
 
-const $ = (id) => document.getElementById(id)
 const ws = `ws://${location.host}/ws`
-const device = /iPhone/.test(navigator.userAgent) ? 'iPhone'
+export const device = /iPhone/.test(navigator.userAgent) ? 'iPhone'
   : /iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) ? 'iPad'
   : /Android/.test(navigator.userAgent) ? 'Android browser' : 'Browser'
 
-let link = null, tab = 'zero', shelf = 'installed', query = ''
-let status = null, details = null, apps = null, store = null
-const jobs = new Map()
+/** Draws each screen, by its name. Filled in screens.js. */
+export const screens = {}
 
-// ---- small helpers ----
-
-/** Makes an element. Text always goes in as text, because names come from the store and from files. */
-function el(tag, props = {}, ...children) {
-  const e = document.createElement(tag)
-  for (const [k, v] of Object.entries(props)) {
-    if (k.startsWith('on')) e.addEventListener(k.slice(2), v)
-    else if (k in e) e[k] = v
-    else e.setAttribute(k, v)
-  }
-  e.append(...children.filter((c) => c !== null && c !== undefined && c !== false))
-  return e
+/** Everything that the screens show. */
+export const S = {
+  stop: null, online: false, status: null, details: null, installed: null,
+  store: [], limited: false, storeError: false, storeBusy: false,
+  tasks: [], busy: new Set(), broken: new Set(),
+  tab: 'zero', stack: [], count: 40, // of the apps in the list, which grows on the way down
 }
 
-const size = (n) => n >= 10 * 2 ** 30 ? `${Math.round(n / 2 ** 30)} GB` : n >= 2 ** 30 ? `${(n / 2 ** 30).toFixed(1)} GB` : `${Math.round(n / 2 ** 20)} MB`
-const time = (s) => s >= 86400 ? `${Math.floor(s / 86400)}d ${Math.floor(s % 86400 / 3600)}h` : s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.floor(s % 3600 / 60)}m` : `${Math.floor(s / 60)} min`
+// ---- kept on this device ----
 
-let toastTimer
-function toast(text) {
-  $('toast').textContent = text
-  $('toast').classList.add('show')
-  clearTimeout(toastTimer)
-  toastTimer = setTimeout(() => $('toast').classList.remove('show'), 5000)
+const read = (key, other) => { try { return JSON.parse(localStorage.getItem(key)) ?? other } catch { return other } }
+export const keep = (key, value) => { S[key] = value; localStorage.setItem(key, JSON.stringify(value)); draw() }
+S.saved = read('saved', [])
+S.history = read('history', [])
+S.repos = read('repos', [])
+S.look = read('look', 'system')
+export const me = () => read('zerolink', null)
+
+export function setLook(look) {
+  document.documentElement.dataset.look = look
+  if (look !== S.look) keep('look', look)
+}
+setLook(S.look)
+
+// ---- drawing ----
+
+let queued = false, last = 0
+const more = new IntersectionObserver((l) => { if (l.some((e) => e.isIntersecting)) { S.count += 40; draw() } }, { rootMargin: '900px' })
+
+/** Draws soon, and not more than about seven times a second. */
+export function draw() {
+  if (queued) return
+  queued = true
+  setTimeout(() => requestAnimationFrame(() => { queued = false; last = Date.now(); drawNow() }), Math.max(0, last + 150 - Date.now()))
 }
 
-/** Asks and answers with the text, true without an input, or null when cancelled. */
-function ask({ title, text, yes, bad, password, wrong }) {
-  const d = $('dialog')
-  const input = password && el('input', { type: 'password', autocomplete: 'off', autocapitalize: 'off', placeholder: 'Password', 'aria-label': 'Password' })
-  const form = el('form', { method: 'dialog' },
-    el('h2', {}, title), el('p', {}, text), wrong && el('p', { className: 'wrong' }, 'That password was not right. Try again.'), input,
-    el('div', { className: 'row' }, el('button', { type: 'button', onclick: () => d.close() }, 'Cancel'),
-      el('button', { className: bad ? 'bad' : 'main', value: 'yes' }, yes)))
-  d.replaceChildren(form)
-  d.returnValue = ''
-  d.showModal()
-  return new Promise((done) => d.addEventListener('close', () => {
-    done(d.returnValue !== 'yes' ? null : password ? input.value : true)
-    d.replaceChildren()
-  }, { once: true }))
+const top = () => S.stack.at(-1)
+
+function drawNow() {
+  const t = S.stop ? null : top()
+  const key = S.stop ? 'stop' : t ? `${S.stack.length} ${t.name} ${t.arg}` : S.tab
+  morph($('page'), [el('div.view', { key }, ...(S.stop ? screens.stop() : screens[t ? t.name : S.tab](t?.arg)))])
+  $('tabs').hidden = !!(S.stop || t)
+  morph($('tabs'), [['zero', 'smartphone', 'tab_short_device'], ['apps', 'layout_grid', 'tab_apps'], ['me', 'user', 'tab_me']].map(([id, ic, label]) =>
+    el('button', { type: 'button', 'aria-current': S.tab === id && 'page', onclick: () => home(id) }, icon(ic), s(label))))
+  more.disconnect()
+  if ($('more')) more.observe($('more'))
 }
 
-/** Runs a step that may need the password of the Zero's user, and asks for it then. */
-async function withPassword(step) {
+const at = {} // how far each tab is scrolled
+
+export function open(name, arg = '') {
+  if (top()?.name === name && top().arg === arg) return
+  const y = scrollY
+  if (!S.stack.length) at[S.tab] = y
+  else top().y = y
+  S.stack.push({ name, arg, y: 0 })
+  history.pushState({ n: S.stack.length }, '')
+  opened(name, arg)
+  drawNow()
+  scrollTo(0, 0)
+}
+
+export const back = () => history.back()
+
+export function home(tab) {
+  if (!S.stack.length) at[S.tab] = scrollY
+  S.tab = tab
+  if (tab === 'apps') refreshStore()
+  if (S.stack.length) return history.go(-S.stack.length)
+  drawNow()
+  scrollTo(0, at[tab] || 0)
+}
+
+addEventListener('popstate', (e) => {
+  const n = e.state?.n || 0
+  if (n >= S.stack.length) return
+  S.stack.length = n
+  $('dialog').close()
+  drawNow()
+  scrollTo(0, (top() ? top().y : at[S.tab]) || 0)
+})
+history.scrollRestoration = 'manual'
+
+function opened(name, arg) {
+  if (name === 'detail') keep('history', [arg, ...S.history.filter((p) => p !== arg)].slice(0, 60))
+  if (name === 'resources') { S.details = null; poll() }
+  if (name === 'phones') { S.phones = null; loadPhones() }
+}
+
+// ---- asking the Zero ----
+
+let link = null
+
+export const call = (m, p, wait) => link ? link.call(m, p, wait) : Promise.reject(new LinkError('connection', ''))
+
+const codes = {
+  wrong_password: 'error_password', need_password: 'error_password', needs_wifi: 'error_internet', wrong_wifi_password: 'error_wifi_password',
+  wifi_failed: 'error_wifi', unsupported: 'error_old_zerolink', busy: 'error_busy', connection: 'error_connection',
+}
+/** What to say about a problem. The Zero's own words are used where they say more. */
+export const problem = (e) => e.code === 'needs_wifi' && e.message ? e.message : codes[e.code] ? s(codes[e.code]) : e.name === 'GitHubError' || /^error_/.test(e.message) ? s(e.message) : e.message || s('error_failed')
+
+/** Runs a step that may need the password of the Zero's user, and asks for it then. Several steps ask only once. */
+let asking = null
+export async function withPassword(step) {
   let sudo = ''
   for (;;) {
     try { return await step(sudo) } catch (e) {
       if (e.code !== 'need_password' && e.code !== 'wrong_password') throw e
-      sudo = await ask({
-        title: 'Password of your Zero', yes: 'Continue', password: true, wrong: e.code === 'wrong_password',
-        text: 'This step needs the password of the user on your Zero. It is sent encrypted and not saved here.',
-      })
-      if (sudo === null) throw new LinkError('cancelled', '')
+      if (asking) { // for another step, and the Zero remembers it for this one
+        await asking
+        continue
+      }
+      const wrong = e.code === 'wrong_password'
+      const field = secret(s('password'))
+      const input = field.firstChild
+      asking = dialog(s('password_title'), [el('p', {}, s('password_text')), field, wrong && el('p.wrong', {}, s('error_password'))].filter(Boolean), s('next'), { ready: () => input.value !== '' })
+      const ok = await asking
+      asking = null
+      if (!ok) throw new LinkError('cancelled', '')
+      sudo = input.value
     }
   }
 }
 
-const run = (step) => async () => { try { await step() } catch (e) { if (e.code !== 'cancelled') toast(e.message) } }
+/** Runs the step of a button. `key` marks it as busy until then, and problems are shown. */
+export async function run(key, step) {
+  if (S.busy.has(key)) return
+  S.busy.add(key)
+  draw()
+  try { await step() } catch (e) { if (e.code !== 'cancelled') toast(problem(e)) } finally {
+    S.busy.delete(key)
+    draw()
+  }
+}
 
 // ---- connection ----
 
-const saved = () => { try { return JSON.parse(localStorage.getItem('zerolink')) } catch { return null } }
-
-function online(on) {
-  $('conn').textContent = on ? 'Connected' : 'Connecting'
-  $('conn').className = on ? 'on' : 'off'
-}
-
 function stop(title, text, again) {
-  $('conn').textContent = 'Not connected'
-  $('tabs').hidden = true
-  $('jobs').replaceChildren()
-  $('page').replaceChildren(el('div', { className: 'center' }, el('h2', {}, title), el('p', {}, text),
-    again && el('div', { className: 'row' }, el('button', { className: 'main', onclick: () => location.reload() }, 'Try again'))))
+  S.stop = { title, text, again }
+  draw()
 }
 
-const scan = 'On your Zero, open ZeroLink, go to the pairing page, press ENTER until it says iPhone or iPad, and scan the code with the camera.'
-
-async function pair(secret) {
+async function pair(code) {
+  S.stop = { wait: true }
+  draw()
   let l
   for (let left = 3; !l; left--) {
-    try { l = await Link.open(ws, 'pair', unb64(secret)) } catch (e) {
-      if (e.code === 'unknown_key') return stop('This code is too old', 'Each code works once and for 10 minutes. ' + scan)
-      if (left === 1) return stop('Your Zero does not answer', 'Is this ' + device + ' on the same Wi-Fi as your Zero?', false)
+    try { l = await Link.open(ws, 'pair', unb64(code)) } catch (e) {
+      if (e.code === 'unknown_key') return stop(s('old_code'), s('old_code_text') + ' ' + s('connect_text'))
+      if (left === 1) return stop(s('no_answer'), s('no_answer_text'), true)
       await new Promise((r) => setTimeout(r, 700))
     }
   }
   try {
-    const old = saved()
+    const old = me()
     const p = await l.call('pair', { name: device }, 15000)
     localStorage.setItem('zerolink', JSON.stringify({ phone: p.phone, key: p.key, name: p.name }))
     l.close()
+    S.stop = null
     await connect()
-    if (old) link?.call('phones.remove', { phone: old.phone }).catch(() => {}) // this phone's pairing from before
-    toast('Paired with ' + p.name)
+    if (old) call('phones.remove', { phone: old.phone }).catch(() => {}) // this phone's pairing from before
+    toast(s('paired', p.name))
   } catch (e) {
-    stop('Pairing did not work', e.message + ' ' + scan)
+    stop(s('error_failed'), problem(e) + ' ' + s('connect_text'))
   }
 }
 
 let connecting = false, retry = 0, retryTimer
-async function connect() {
-  const me = saved()
-  if (!me) return stop('Pair this ' + device, scan)
+export async function connect() {
+  const m = me()
+  if (!m) return stop(s('connect_title'), s('connect_text'))
   if (connecting || link) return
   connecting = true
   clearTimeout(retryTimer)
-  $('name').textContent = me.name
-  $('tabs').hidden = false
-  online(false)
   try {
-    const l = await Link.open(ws, me.phone, unb64(me.key))
+    const l = await Link.open(ws, m.phone, unb64(m.key))
     l.onjob = job
-    l.onclose = () => { if (link === l) { link = null; online(false); again() } }
-    status = await l.call('status', {}, 10000) // proves that it is the Zero
+    l.onclose = () => { if (link === l) { link = null; S.online = false; draw(); again() } }
+    S.status = await l.call('status', {}, 10000) // proves that it is the Zero
     link = l
+    S.online = true
     retry = 0
-    online(true)
-    jobs.clear()
-    for (const j of (await l.call('jobs')).jobs) if (j.state !== 'done' && j.state !== 'failed') jobs.set(j.id, j)
-    drawJobs()
-    apps = null
-    show(tab)
+    const jobs = (await l.call('jobs')).jobs
+    S.tasks = S.tasks.filter((t) => over(t) || t.kind === 'send')
+    for (const j of jobs) if (!over(j)) S.tasks.push({ ...j, job: j.id })
+    draw()
+    refreshApps()
+    refreshStore()
+    poll()
   } catch (e) {
     if (e.code === 'unknown_key') {
       localStorage.removeItem('zerolink')
       connecting = false
-      return stop('This ' + device + ' is not paired any more', scan)
+      return stop(s('not_paired'), s('connect_text'))
     }
     if (!link) again()
   } finally {
@@ -147,201 +216,179 @@ async function connect() {
 }
 
 function again() {
-  if (!status) {
-    $('page').replaceChildren(el('div', { className: 'center' }, el('h2', {}, 'Looking for your Zero'),
-      el('p', {}, 'Is it on, on the same Wi-Fi, and is ZeroLink running? If it was closed there, open it again.')))
-  }
+  draw()
   clearTimeout(retryTimer)
   if (!document.hidden) retryTimer = setTimeout(connect, Math.min(10000, 500 * 2 ** retry++))
+}
+export const retryNow = () => { retry = 0; connect() }
+
+export async function unpair() {
+  if (!await dialog(s('unpair'), [el('p', {}, s('unpair_text'))], s('forget'), { bad: true })) return
+  await call('phones.remove', { phone: me().phone })
+  localStorage.removeItem('zerolink')
+  const l = link
+  link = null
+  l.close()
+  S.online = false
+  stop(s('unpaired'), s('connect_text'))
 }
 
 // Safari cuts connections of pages in the background, sometimes without telling.
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return
-  retry = 0
   const l = link
-  if (l) l.call('status', {}, 3000).then((s) => { status = s; refresh() }, () => l.close())
-  else connect()
+  if (l) l.call('status', {}, 3000).then((st) => { S.status = st; draw(); poll() }, () => l.close())
+  else if (!S.stop) retryNow()
 })
 
-setInterval(async () => {
-  if (document.hidden || !link) return
+/** Asks for the numbers again and again: often while they are looked at, and never in the background. */
+let pollTimer
+async function poll() {
+  clearTimeout(pollTimer)
   const l = link
+  if (!l || document.hidden) return
+  const full = top()?.name === 'resources'
   try {
-    status = await l.call('status', {}, 15000)
-    refresh()
-  } catch { l.close() }
-}, 5000)
+    S.status = await l.call('status', {}, 15000)
+    if (full) S.details = await l.call('details', {}, 15000)
+    draw()
+  } catch (e) { if (e.code === 'connection') l.close() }
+  clearTimeout(pollTimer)
+  if (link === l) pollTimer = setTimeout(poll, full ? 3000 : 5000)
+}
 
-// ---- jobs ----
+export async function refreshApps() {
+  try { S.installed = (await call('apps.list')).apps } catch (e) { if (e.code !== 'connection') toast(problem(e)) }
+  draw()
+}
 
-const doing = { queued: 'Waiting', downloading: 'Downloading', installing: 'Installing', removing: 'Removing' }
+export async function loadPhones() {
+  try { S.phones = (await call('phones')).phones } catch { S.phones = [] }
+  draw()
+}
+
+let fetched = 0
+export async function refreshStore(force) {
+  if (S.storeBusy || (!force && Date.now() - fetched < 15 * 60000)) return
+  S.storeBusy = true
+  S.storeError = false
+  draw()
+  try {
+    S.store = await loadStore()
+    S.limited = false
+    fetched = Date.now()
+  } catch {
+    if (!S.store.length || S.limited) {
+      try {
+        S.store = fromZero((await call('store')).apps)
+        S.limited = true
+      } catch { S.storeError = true }
+    }
+  }
+  S.storeBusy = false
+  draw()
+}
+
+// ---- jobs of the Zero, and files that are sent ----
+
+export const over = (t) => t.state === 'done' || t.state === 'failed'
+let taskNumber = 0
 
 function job(j) {
-  if (j.state === 'done' || j.state === 'failed') {
-    jobs.delete(j.id)
-    toast(j.state === 'failed' ? `${j.title}: ${j.error}` : `${j.title} was ${j.kind === 'remove' ? 'removed' : 'installed'}`)
-    apps = null
-    if (tab === 'apps') loadApps()
-  } else {
-    const known = jobs.has(j.id)
-    jobs.set(j.id, j)
-    if (!known && tab === 'apps') drawApps()
+  let t = S.tasks.find((x) => x.job === j.id && !over(x))
+  if (!t) {
+    // An old problem with the same app is of no interest any more.
+    S.tasks = S.tasks.filter((x) => !(x.state === 'failed' && x.pkg && x.pkg === j.pkg))
+    S.tasks.push(t = {})
   }
-  drawJobs()
-}
-
-function drawJobs() {
-  $('jobs').replaceChildren(...[...jobs.values()].map((j) => el('div', { className: 'card' }, el('b', {}, `${doing[j.state]} ${j.title}`),
-    el('progress', j.state === 'downloading' ? { max: 100, value: j.percent } : { max: 100, value: j.state === 'queued' ? 0 : 100 }))))
-}
-
-// ---- pages ----
-
-// Only the numbers change: a new button under a finger would lose the tap.
-function refresh() { if (tab === 'zero' && status) $('numbers')?.replaceChildren(...numbers()) }
-
-function show(name) {
-  tab = name
-  for (const b of $('tabs').children) b.dataset.tab === name ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')
-  if (status) $('page').replaceChildren(...{ zero, apps: appsPage, files }[name]())
-}
-
-for (const b of $('tabs').children) b.onclick = () => { show(b.dataset.tab); scrollTo(0, 0); if (tab === 'apps') loadApps() }
-
-function cell(label, value, used) {
-  return el('div', { className: 'card' }, el('span', {}, label), el('b', {}, value), used >= 0 && el('progress', { max: 1, value: used, 'aria-label': label + ' used' }))
-}
-
-function numbers() {
-  const s = status, d = details
-  const part = (free, total) => total > 0 ? 1 - free / total : -1
-  return [
-    cell('Battery', s.battery < 0 ? '-' : `${s.battery}%${s.charging ? ', charging' : ''}`, s.battery / 100),
-    cell('Processor', s.cpu < 0 ? '-' : `${s.cpu}%`, s.cpu / 100),
-    cell('Memory', size(s.memFree) + ' free', part(s.memFree, s.memTotal)),
-    cell('Storage', size(s.diskFree) + ' free', part(s.diskFree, s.diskTotal)),
-    cell('Temperature', s.temp > 0 ? `${Math.round(s.temp)} °C` : '-'),
-    cell('Running for', time(s.uptime)),
-    cell('Wi-Fi', s.ssid || '-'),
-    cell('Address', s.ip || '-'),
-    ...(d ? [cell('Packages', String(d.packages)), cell('Apps', String(d.apps)),
-      cell('Swap', s.swapTotal ? size(s.swapFree) + ' free' : 'none', part(s.swapFree, s.swapTotal)), cell('Processes', String(d.processes))] : []),
-  ]
-}
-
-function zero() {
-  const d = details
-  const power = (action, title, yes) => run(async () => {
-    if (!await ask({ title, yes, bad: true, text: 'Anything open on your Zero is closed.' })) return
-    await withPassword((sudo) => link.call('power', { action, sudo }))
-    toast('Your Zero is ' + (action === 'reboot' ? 'restarting' : 'turning off'))
-  })
-  return [
-    el('div', { className: 'grid', id: 'numbers' }, ...numbers()),
-    ...(d ? [el('h2', {}, 'What uses the memory'), el('div', { className: 'card list' }, ...d.top.map((p) => el('div', { className: 'item' }, el('div', {}, p.name), size(p.memory))))]
-      : [el('div', { className: 'row' }, el('button', { onclick: run(async () => { details = await link.call('details'); show('zero') }) }, 'More details'))]),
-    el('h2', {}, 'Power'),
-    el('div', { className: 'row' }, el('button', { onclick: power('reboot', 'Restart your Zero?', 'Restart') }, 'Restart'),
-      el('button', { className: 'bad', onclick: power('poweroff', 'Turn your Zero off?', 'Turn off') }, 'Turn off')),
-    el('h2', {}, 'This ' + device),
-    el('div', { className: 'row' }, el('button', { className: 'bad', onclick: run(async () => {
-      if (!await ask({ title: `Unpair this ${device}?`, yes: 'Unpair', bad: true, text: 'To use it again, scan a new code on your Zero.' })) return
-      await link.call('phones.remove', { phone: saved().phone })
-      localStorage.removeItem('zerolink')
-      const l = link
-      link = null
-      l.close()
-      stop('Unpaired', scan)
-    }) }, 'Unpair')),
-  ]
-}
-
-async function loadApps() {
-  try {
-    if (!apps) apps = (await link.call('apps.list')).apps
-    if (tab === 'apps') drawApps()
-    if (!store) store = (await link.call('store')).apps
-  } catch (e) {
-    toast(e.message)
-    store ??= apps && []
+  Object.assign(t, j, { job: j.id })
+  t.source ??= sources.get(j.id)
+  if (over(t)) {
+    if (t.state === 'failed') toast(`${t.title}: ${t.error}`)
+    else toast(`${t.title}: ${taskText(t)}`)
+    sources.delete(j.id)
+    refreshApps()
   }
-  if (tab === 'apps') drawApps()
-  if (!store?.length) store = null // tried again next time
+  draw()
 }
 
-function appsPage() {
-  const seg = (id, text) => el('button', { 'aria-pressed': String(shelf === id), onclick: () => { shelf = id; show('apps') } }, text)
-  const search = el('input', { type: 'search', placeholder: 'Search', 'aria-label': 'Search apps', value: query, oninput: () => { query = search.value; drawApps() } })
-  const out = [el('div', { className: 'segment' }, seg('installed', 'On your Zero'), seg('store', 'Store')), search, el('div', { id: 'list' })]
-  queueMicrotask(drawApps)
-  return out
+export function taskText(t) {
+  switch (t.state) {
+    case 'failed': return t.error
+    case 'done': return s({ remove: 'task_removed', send: 'task_sent' }[t.kind] || 'task_installed')
+    case 'queued': return s('task_waiting')
+    case 'removing': return s('task_removing')
+    case 'sending': return s('task_sending', t.percent)
+    case 'downloading': return s('task_downloading', t.percent)
+    default: return s('task_installing')
+  }
 }
 
-function drawApps() {
-  const box = $('list')
-  if (!box) return
-  if (!apps || (shelf === 'store' && !store)) return box.replaceChildren(el('p', { className: 'center' }, 'Loading...'))
-  const here = new Map(apps.map((a) => [a.pkg, a])), there = new Map((store || []).map((a) => [a.pkg, a]))
-  const busy = new Set([...jobs.values()].map((j) => j.pkg))
-  const update = (pkg) => here.has(pkg) && there.has(pkg) && newer(there.get(pkg).version, here.get(pkg).version)
-  const install = (pkg, text) => el('button', { className: 'main', disabled: busy.has(pkg), onclick: run(() => withPassword((sudo) => link.call('apps.install', { pkg, sudo }))) }, text)
-  const remove = (a) => el('button', { className: 'bad', disabled: busy.has(a.pkg), onclick: run(async () => {
-    if (await ask({ title: `Remove ${a.title}?`, yes: 'Remove', bad: true, text: 'The app is deleted from your Zero.' })) await withPassword((sudo) => link.call('apps.remove', { pkg: a.pkg, sudo }))
-  }) }, 'Remove')
-  const q = query.trim().toLowerCase()
-  const list = (shelf === 'store' ? store : apps).filter((a) => !q || `${a.title} ${a.pkg} ${a.summary || ''}`.toLowerCase().includes(q))
-  if (shelf === 'installed') list.sort((a, b) => update(b.pkg) - update(a.pkg))
-  if (!list.length) return box.replaceChildren(el('p', { className: 'center' }, q ? 'Nothing found.' : 'Nothing here.'))
-  box.replaceChildren(el('h2', {}, `${list.length} ${list.length === 1 ? 'app' : 'apps'}`), el('div', { className: 'card list' }, ...list.map((a) => {
-    const icon = there.get(a.pkg)?.icon
-    return el('div', { className: 'item' },
-      icon?.startsWith('https://') ? el('img', { src: icon, alt: '', loading: 'lazy' }) : el('i', { 'aria-hidden': 'true' }, a.title.slice(0, 1).toUpperCase()),
-      el('div', {}, el('b', {}, a.title), el('span', {}, shelf === 'store' ? a.summary : a.version + (update(a.pkg) ? `, new: ${there.get(a.pkg).version}` : ''))),
-      update(a.pkg) ? install(a.pkg, 'Update')
-        : shelf === 'store' ? (here.has(a.pkg) ? el('span', {}, 'Installed') : install(a.pkg, 'Install'))
-        : a.removable && remove(a))
-  })))
+export const install = (pkg) => run(pkg, () => withPassword((sudo) => call('apps.install', { pkg, sudo })))
+export const updates = () => {
+  const have = new Map((S.installed || []).map((a) => [a.pkg, a.version]))
+  return S.store.filter((a) => have.has(a.pkg) && newer(a.version, have.get(a.pkg)))
+}
+export const updateAll = () => run('all', async () => {
+  // The Zero keeps 32 in its queue.
+  for (const a of updates().filter((u) => !S.tasks.some((t) => t.pkg === u.pkg && !over(t))).slice(0, 30)) await withPassword((sudo) => call('apps.install', { pkg: a.pkg, sudo }))
+})
+export async function remove(pkg, title) {
+  if (await dialog(s('remove_title', title), [el('p', {}, s('remove_text'))], s('remove'), { bad: true })) run(pkg, () => withPassword((sudo) => call('apps.remove', { pkg, sudo })))
 }
 
-let sending = null
-function files() {
-  const input = el('input', { type: 'file', multiple: true, hidden: true, onchange: run(() => send([...input.files])) })
-  return [
-    el('div', { className: 'card' }, el('b', {}, 'Send files to your Zero'), el('p', {}, 'They are saved in the Downloads folder. A .deb file is installed instead.'),
-      el('div', { className: 'row' }, el('button', { className: 'main', disabled: !!sending, onclick: () => input.click() }, 'Choose files')), input),
-    sending && el('div', { className: 'card row' }, el('b', { id: 'sending' }, sending.name), el('progress', { id: 'sent', max: 1, value: sending.part })),
-  ].filter(Boolean)
-}
+const sources = new Map() // the job for a file of a repository
+/** Lets the Zero install a file of a GitHub repository. */
+export const fetchFile = (f, token) => run(f.api, async () => {
+  const from = token ? { url: f.api, token } : { url: f.web }
+  const { job: j } = await withPassword((sudo) => call('apps.fetch', { ...from, name: f.name, pkg: f.pkg, size: f.size, sha256: f.sha256, sudo }))
+  const t = S.tasks.find((x) => x.job === j.id)
+  if (t) t.source = f.api
+  else sources.set(j.id, f.api)
+})
 
-async function send(list) {
-  if (sending || !list.length) return
-  let done = 0
-  try {
-    for (const file of list) {
-      sending = { name: file.name, part: 0 }
-      if (tab === 'files') show(tab)
-      const deb = /\.deb$/i.test(file.name), l = link
-      if (!l) throw new LinkError('connection', 'No connection to your Zero.')
-      const up = await l.upload(deb ? 'deb' : 'file', file, (p) => { sending.part = p; if ($('sent')) $('sent').value = p })
-      try { await withPassword((sudo) => l.call('upload.end', { ...up, sudo })) } catch (e) {
-        l.call('upload.cancel', { upload: up.upload }).catch(() => {})
-        throw e
-      }
-      if (!deb) done++
+let sending = false
+export async function send(files) {
+  for (const file of files) S.tasks.push({ id: 's' + taskNumber++, kind: 'send', title: file.name, state: 'queued', percent: 0, file })
+  draw()
+  if (sending) return
+  sending = true
+  for (let t; (t = S.tasks.find((x) => x.file)); draw()) {
+    const { file } = t
+    const deb = /\.deb$/i.test(file.name), l = link
+    let up
+    t.state = 'sending'
+    try {
+      if (!l) throw new LinkError('connection', '')
+      up = await l.upload(deb ? 'deb' : 'file', file, (p) => { t.percent = Math.floor(p * 100); draw() })
+      await withPassword((sudo) => l.call('upload.end', { ...up, sudo }))
+      t.state = 'done'
+      if (deb) S.tasks = S.tasks.filter((x) => x !== t) // goes on as a job of the Zero
+      else toast(`${t.title}: ${taskText(t)}`)
+    } catch (e) {
+      if (up) l.call('upload.cancel', { upload: up.upload }).catch(() => {})
+      t.state = 'failed'
+      t.error = e.code === 'cancelled' ? s('cancel') : e.name === 'NotReadableError' || e.name === 'NotFoundError' ? s('error_file') : problem(e)
+      if (e.code !== 'cancelled') toast(`${t.title}: ${t.error}`)
     }
-    if (done) toast(done === 1 && list.length === 1 ? `${list[0].name} is in Downloads` : `${done} ${done === 1 ? 'file is' : 'files are'} in Downloads`)
-  } finally {
-    sending = null
-    if (tab === 'files') show(tab)
+    delete t.file
   }
+  sending = false
+}
+$('files').onchange = () => {
+  S.files = [...$('files').files]
+  $('files').value = ''
+  if (S.files.length) open('send')
 }
 
 // ---- start ----
 
-const secret = location.hash.slice(1)
-if (secret) history.replaceState(null, '', location.pathname) // the code is not kept in the history
-if (/^[\w-]{22}$/.test(secret)) pair(secret)
-else connect()
-// Scanning while this page is open changes only the part behind the #.
-addEventListener('hashchange', () => { if (location.hash.length > 1) location.reload() })
+export function start() {
+  const code = location.hash.slice(1)
+  history.replaceState({ n: 0 }, '', location.pathname) // the code is not kept in the history
+  if (/^[\w-]{22}$/.test(code)) pair(code)
+  else connect()
+  draw()
+  // Scanning while this page is open changes only the part behind the #.
+  addEventListener('hashchange', () => { if (location.hash.length > 1) location.reload() })
+}

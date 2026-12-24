@@ -54,6 +54,7 @@ jobs:
       - name: Pair, install, remove, send a file
         working-directory: companion
         run: |
+          python3 tools/make_web.py --check
           (cd device && go build -o /tmp/zerolink .)
           export NODE_PATH=/tmp/pw/node_modules
           for b in webkit chromium; do BROWSER=$b node scripts/web-test.mjs /tmp/zerolink web-shots/$b; done
