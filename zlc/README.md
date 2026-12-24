@@ -113,7 +113,7 @@ scripts/build-deb.sh               # arm64 package in dist/, cross-built on Ubun
 ```
 
 `tools/demo-media.sh` makes films and songs to try, `tools/screenshots.sh` takes the pictures above, `tools/stress.sh`
-presses random keys under the sanitizers, and `vm-test.sh` plays from the card and from a pretend USB drive in the
+presses random keys under the sanitizers, and `vm-test.sh` plays from the card in the
 [test VM](../test-env/). `tools/hdmi-check.sh`, run on the Zero while a film plays on a monitor, collects what to look at
 when picture or sound are wrong.
 
