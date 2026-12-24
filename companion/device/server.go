@@ -48,6 +48,8 @@ type server struct {
 	reg  *registry
 	home string
 
+	webPort int // of the page for other phones, 0 if there is none
+
 	mu       sync.Mutex
 	pairing  string // secret of the QR code on the screen
 	pairEnd  time.Time
@@ -353,6 +355,9 @@ func (ss *session) call(r request) (any, error) {
 	case "apps.list":
 		apps, err := s.apps(ctx)
 		return map[string]any{"apps": apps}, err
+	case "store":
+		list, err := s.catalogue(ctx)
+		return map[string]any{"apps": list}, err
 	case "apps.install":
 		return s.install(ctx, p.Pkg, p.Sudo)
 	case "apps.fetch":
@@ -549,6 +554,28 @@ func (s *server) apps(ctx context.Context) ([]sysx.App, error) {
 	return apps, nil
 }
 
+type storeApp struct {
+	Pkg     string `json:"pkg"`
+	Title   string `json:"title"`
+	Version string `json:"version"`
+	Summary string `json:"summary"`
+	Icon    string `json:"icon"`
+}
+
+// catalogue is the store for the web page. The Android app reads it by itself, with pictures and languages.
+func (s *server) catalogue(ctx context.Context) ([]storeApp, error) {
+	reg, err := s.reg.get(ctx, true)
+	if err != nil {
+		return nil, err
+	}
+	list := make([]storeApp, 0, len(reg))
+	for pkg, e := range reg {
+		list = append(list, storeApp{pkg, e.Title, e.Version, clean(e.Summary, 160), e.Icon})
+	}
+	sort.Slice(list, func(i, j int) bool { return strings.ToLower(list[i].Title) < strings.ToLower(list[j].Title) })
+	return list, nil
+}
+
 func (s *server) installed(pkg, version string) {
 	if m, ok := s.sys.(*sysx.Mock); ok {
 		m.Installed(pkg, version)
@@ -653,7 +680,7 @@ func (s *server) remove(ctx context.Context, pkg, sudo string) (any, error) {
 // ---- uploads ----
 
 func (ss *session) beginUpload(p params) (any, error) {
-	if ss.ch.Kind() != "tcp" {
+	if ss.ch.Kind() == "ble" {
 		return nil, sysx.Errf("needs_wifi", "Files need Wi-Fi. Bluetooth is too slow for them.")
 	}
 	limit := int64(maxUpload)

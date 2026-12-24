@@ -16,6 +16,8 @@ const registryURL = "https://cardputer.cc/generated/registry.json"
 type entry struct {
 	Title    string `json:"title"`
 	Version  string `json:"version"`
+	Summary  string `json:"summary"`
+	Icon     string `json:"icon"`
 	Download struct {
 		Package string `json:"package"`
 		URL     string `json:"url"`
@@ -23,7 +25,7 @@ type entry struct {
 	} `json:"download"`
 }
 
-// registry keeps the parts of the store catalogue that installing needs.
+// registry keeps the parts of the store catalogue that installing and the web page need.
 type registry struct {
 	mu   sync.Mutex
 	url  string

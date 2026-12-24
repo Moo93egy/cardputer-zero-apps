@@ -1,0 +1,64 @@
+:root { --bg: #080a0b; --card: #17181b; --raised: #222427; --line: #353a37; --text: #f5f6f2; --dim: #a0a5a1;
+  --green: #20e47c; --on: #04130a; --tint: #122a1e; --red: #ff6b6b; --amber: #ffb547; }
+@media (prefers-color-scheme: light) {
+  :root { --bg: #f4f6f4; --card: #fff; --raised: #e9edea; --line: #dce2dd; --text: #101412; --dim: #58605a;
+    --green: #087a3d; --on: #fff; --tint: #ddf5e7; --red: #c62f2f; --amber: #9a5b00; }
+}
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+body { background: var(--bg); color: var(--text); font: 16px/1.4 -apple-system, system-ui, sans-serif; max-width: 720px;
+  margin: 0 auto; padding: calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 90px); }
+header { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+header img { border-radius: 9px; }
+h1 { font-size: 21px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+h2 { font-size: 17px; margin: 22px 0 10px; }
+p { color: var(--dim); }
+#conn { font-size: 13px; font-weight: 600; padding: 4px 10px; border-radius: 99px; background: var(--raised); color: var(--amber); }
+#conn.on { background: var(--tint); color: var(--green); }
+button { font: inherit; font-weight: 600; color: var(--text); background: var(--raised); border: 0; border-radius: 12px;
+  min-height: 44px; padding: 8px 16px; cursor: pointer; touch-action: manipulation; }
+button.main { background: var(--green); color: var(--on); }
+button.bad { color: var(--red); }
+button:disabled { opacity: .5; }
+:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.grid .card span { display: block; color: var(--dim); font-size: 13px; }
+.grid .card b { font-size: 18px; }
+progress { display: block; appearance: none; -webkit-appearance: none; width: 100%; height: 5px; margin-top: 8px; border: 0;
+  border-radius: 9px; background: var(--line); overflow: hidden; }
+progress::-webkit-progress-bar { background: var(--line); }
+progress::-webkit-progress-value { background: var(--green); }
+progress::-moz-progress-bar { background: var(--green); }
+.row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+.row > button { flex: 1; }
+.list { padding: 0 14px; }
+.item { display: flex; align-items: center; gap: 12px; padding: 11px 0; }
+.item + .item { border-top: 1px solid var(--line); }
+.item img, .item i { width: 42px; height: 42px; border-radius: 10px; background: var(--raised); flex: none; }
+.item i { display: grid; place-items: center; font-style: normal; font-weight: 700; color: var(--green); }
+.item div { flex: 1; min-width: 0; }
+.item b, .item span { display: block; overflow-wrap: anywhere; }
+.item span { color: var(--dim); font-size: 13px; }
+.item button { padding: 8px 14px; flex: none; }
+input { font: inherit; font-size: 16px; width: 100%; min-height: 46px; padding: 8px 14px; color: var(--text); background: var(--raised);
+  border: 1px solid var(--line); border-radius: 12px; }
+.segment { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; background: var(--card); border-radius: 14px; padding: 4px; margin-bottom: 12px; }
+.segment button { background: none; }
+.segment button[aria-pressed=true] { background: var(--raised); }
+#tabs { position: fixed; inset: auto 0 0; display: flex; justify-content: center; gap: 6px; padding: 8px 16px calc(env(safe-area-inset-bottom) + 8px);
+  background: var(--card); border-top: 1px solid var(--line); }
+#tabs button { flex: 1; max-width: 220px; background: none; color: var(--dim); }
+#tabs button[aria-current=page] { background: var(--tint); color: var(--green); }
+#jobs .card { background: var(--tint); margin-bottom: 10px; }
+#toast { position: fixed; left: 16px; right: 16px; bottom: calc(env(safe-area-inset-bottom) + 82px); max-width: 600px; margin: 0 auto; padding: 12px 16px;
+  border-radius: 14px; background: var(--text); color: var(--bg); opacity: 0; pointer-events: none; transition: opacity .2s; }
+#toast.show { opacity: 1; }
+dialog { margin: auto; width: min(420px, calc(100vw - 32px)); color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 20px; }
+dialog::backdrop { background: #000a; }
+dialog h2 { margin: 0 0 8px; }
+dialog input { margin-top: 12px; }
+dialog .wrong { color: var(--red); }
+.center { text-align: center; padding: 40px 10px; }
+.center h2 { font-size: 21px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
