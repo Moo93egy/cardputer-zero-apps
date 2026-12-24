@@ -94,7 +94,10 @@ GL_FUNCS(X)
 // False with a reason if there is no usable OpenGL ES 2.
 bool start_gl(std::string& error);
 void stop_gl();
-bool software_gl();  // drawn by the processor, e.g. in the test VM
+bool software_gl();
+// The desktop, the monitor and the game share one small pool of graphics memory. Running out of it while drawing ends the
+// program, so ask for some more than needed beforehand, and give it back.
+bool room_left();  // drawn by the processor, e.g. in the test VM
 
 // A picture in memory that the 3D chip draws into and that the desktop or the HDMI output can show without copying it.
 struct SharedPicture {

@@ -17,7 +17,7 @@
 
 namespace zk {
 
-enum class Screen : uint8_t { Title, Mine, Theirs, Options, Match, Pause, Result, Help, Lobby, Room, Setup, Buttons, Cup };
+enum class Screen : uint8_t { Title, Mine, Theirs, Options, Match, Pause, Result, Help, Lobby, Room, Setup, Buttons, Cup, Join };
 
 struct Settings {
   int team = 2, rival = 13;  // Egypt against Germany
@@ -37,23 +37,30 @@ struct Settings {
 struct Rumble {
   float force = 0;  // 0..1
   int ms = 0;
+  int source = kLastUsed;
 };
 
 class Game {
  public:
   using Held = std::function<bool(unsigned)>;  // is this key down?
 
+  using HeldBy = std::function<bool(unsigned, int)>;  // is it down on this keyboard or controller?
+
   // Without a link there is no play over Wi-Fi.
   Game(uint32_t seed, const Settings& settings, Link* link = nullptr);
-  void key(unsigned code);
-  void update(float dt, const Held& held);
+  void key(unsigned code, int source = kKeyboards);
+  // Two players on one device need held_by, which tells their keys apart.
+  void update(float dt, const Held& held, const HeldBy& held_by = {});
   void draw(Renderer& r);
 
   // What the lobby says about the network; empty name: not connected.
   void set_network(const std::string& name) { network_ = name; }
   // The controller in use, for the names of the keys; null: the keyboard.
   void set_pad(const Pad* pad);
-  Rumble take_rumble() { return std::exchange(rumble_, {}); }
+  // All that are connected. Call it before key and update.
+  void set_controllers(const std::vector<Controller>& all);
+  // 0 and 1: the two players on this device; alone, only 0.
+  Rumble take_rumble(int player = 0) { return std::exchange(rumble_[player], {}); }
   // What the settings say about the HDMI output.
   void set_tv(const std::string& text) { tv_ = text; }
   // The Zero's own screen while the picture is on a monitor. The text changes rarely; draw it only then.
@@ -67,6 +74,14 @@ class Game {
   Match& match() { return m_; }
 
  private:
+  // One player at this device
+  struct Hand {
+    int source = kNoSource;  // only for two players
+    int pad = -1;            // the style of the controller, or -1: a keyboard
+    float x = 0, y = 0;      // the stick
+    bool sprint_down = false, running = false;  // a short tap on sprint keeps running
+    double sprint_since = 0;
+  };
   struct Banner {
     std::string big, small;
     Color color{255, 255, 255, 255};
@@ -76,14 +91,17 @@ class Game {
   void dress();
   void demo();
   void kick_off();
-  void tick(const Input& in);
+  void tick(const Input& in, const Input& second = {});
   void listen(const Match& m);
-  Input read_keys(const Held& held);
+  Input read_keys(const Held& held, Hand& hand, int side);
+  bool key_join(unsigned code, int source);  // a player takes a place
+  bool places_taken() const { return hands_[0].source != kNoSource && hands_[1].source != kNoSource; }
+  int asked() const;  // the style of the controller that the screen is meant for
   void choose_setting(int by);
   void key_buttons(unsigned code, int dx, int dy, bool ok, bool esc);
-  void shake(float force, int ms);
+  void shake(int side, float force, int ms);
   std::string label(Action a) const;  // the controller's button for it
-  void solo(float dt, const Held& held);
+  void solo(float dt, const Held& held, const HeldBy& held_by);
   void online(float dt, const Held& held);
   void watch_link();
   void open_lobby();
@@ -111,6 +129,7 @@ class Game {
   void draw_setup(Renderer& r);
   void draw_buttons(Renderer& r);
   void draw_cup(Renderer& r);
+  void draw_join(Renderer& r);
   void draw_group(Renderer& r, int group);
   void draw_knockout(Renderer& r);
   // For the keyboard, or for a controller, where "A: ", "B: " and "X: " turn into the names of its buttons.
@@ -118,7 +137,8 @@ class Game {
   void draw_menu(Renderer& r, const std::vector<std::string>& items, float x, float y, float w,
                  float step = 19);
   void draw_radar(Renderer& r);
-  void draw_marker(Renderer& r);
+  void draw_marker(Renderer& r, int side);
+  void draw_player(Renderer& r, int side, bool right);
   void draw_shootout(Renderer& r);
 
   Settings set_;
@@ -130,6 +150,8 @@ class Game {
   bool found_any_ = false;
   bool online_ = false;       // this match runs on two devices
   int me_ = 0;                // my side in it
+  bool duo_ = false;          // two players on this device
+  Hand hands_[2];             // alone, only the first
   bool for_cup_ = false;      // the team is being chosen for a cup
   bool cup_match_ = false;    // this match belongs to the cup
   bool giving_up_ = false;    // asked once
@@ -137,11 +159,8 @@ class Game {
   int teams_[2] = {0, 0};     // of the match on the screen
   std::string network_, notice_, tv_;
   int pad_ = -1, page_ = 0;
-  float stick_x_ = 0, stick_y_ = 0;
   int asking_ = -1;  // Screen::Buttons: the action that waits for its new button
-  Rumble rumble_;
-  bool sprint_down_ = false, running_ = false;  // a short tap on sprint keeps running
-  double sprint_since_ = 0;
+  Rumble rumble_[2];
   double clock_ = 0;
   Match m_;
   Look look_;

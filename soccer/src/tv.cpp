@@ -17,6 +17,7 @@ namespace zk {
 
 bool Frames::make(int width, int height, bool share, bool plain) {
   drop();
+  while (glGetError()) {}
   w = width, h = height, shared = share;
   glGenRenderbuffers(1, &depth_);
   glBindRenderbuffer(GL_RENDERBUFFER, depth_);
@@ -38,6 +39,7 @@ bool Frames::make(int width, int height, bool share, bool plain) {
     glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, depth_);
     if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) break;
     if (&f != &all.back()) continue;
+    if (glGetError() || !room_left()) break;
     // Mesa can hand over the bytes in the order of the screen.
     const char* extensions = reinterpret_cast<const char*>(glGetString(GL_EXTENSIONS));
     blue_first_ = extensions && std::strstr(extensions, "GL_EXT_read_format_bgra");

@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <set>
 #include <string>
+#include <vector>
 
 #include "bot.h"
 #include "device.h"
@@ -98,13 +99,13 @@ int main(int argc, char** argv) {
     const Axis axes[Pad::kAxes]{};
     std::getenv("ZEROKICK_RETRO") ? pad.start(0x081f, 0xe401, axes) : pad.start(0x054c, 0x0268, axes);
     game.set_pad(style > 0 ? &pad : nullptr);
-    keys(key::kDown, 4), keys(key::kEnter, 1), run(20), save("settings");
+    keys(key::kDown, 5), keys(key::kEnter, 1), run(20), save("settings");
     keys(key::kDown, 3), keys(key::kEnter, 1), run(4), save("buttons");
     if (style > 0) keys(key::kDown, 1), keys(key::kEnter, 1), save("buttons-ask"), keys(key::kEsc, 1);
     keys(key::kEsc, 1);
     keys(key::kEsc, 1), keys(key::kUp, 1), keys(key::kEnter, 1), run(20), save("help");
     keys(key::kRight, 1), run(10), save("help2");
-    keys(key::kEsc, 1), keys(key::kUp, 3);
+    keys(key::kEsc, 1), keys(key::kUp, 4);
   }
   // A cup from the first match to its end
   {
@@ -131,6 +132,43 @@ int main(int argc, char** argv) {
     last.match().score[0] = 2, last.match().phase = Phase::FullTime, last.match().timer = 3;
     for (int i = 0; i < 90; ++i) last.update(kDt, held);
     save("cup-result");
+    shown = &game;
+  }
+  // Two players on this device, each with a controller
+  {
+    Game two(1, settings);
+    shown = &two;
+    Pad pads[2];
+    const Axis axes[Pad::kAxes]{};
+    pads[0].start(0x054c, 0x0268, axes), pads[1].start(0x081f, 0xe401, axes);
+    std::vector<Controller> all{{1, &pads[0]}, {2, &pads[1]}};
+    Bot bots[2];
+    Input keys[2];
+    const Game::HeldBy by = [&keys](unsigned code, int source) {
+      const Input& k = keys[source != 1];
+      return (code == key::kRight && k.mx > 0) || (code == key::kLeft && k.mx < 0) || (code == key::kUp && k.my > 0) ||
+             (code == key::kDown && k.my < 0) || (code == key::kSouth && k.pass) || (code == key::kEast && k.shoot);
+    };
+    const auto press = [&](unsigned code, int source) { two.set_pad(&pads[source != 1]), two.set_controllers(all), two.key(code, source); };
+    const auto play = [&](int steps) {
+      while (steps-- > 0) {
+        for (int s = 0; s < 2; ++s) keys[s] = two.screen() == Screen::Match ? bots[s].play(two.match(), s) : Input{};
+        two.set_controllers(all), two.update(kDt, held, by);
+      }
+    };
+    press(key::kDown, 1), press(key::kDown, 1), press(key::kSouth, 1), play(10), save("two-first");
+    press(key::kEast, 2), play(10), save("two-join");
+    press(key::kSouth, 1), save("two-team1"), press(key::kSouth, 1), save("two-team2");
+    press(key::kEast, 2), save("two-options"), press(key::kDown, 1), press(key::kSouth, 1);
+    std::set<std::string> done;
+    for (int i = 0; i < 60 * 60 * 15 && two.screen() == Screen::Match; ++i) {
+      play(1);
+      const Match& m = two.match();
+      const std::string name = m.phase == Phase::Shootout ? "two-penalties" : m.phase == Phase::Goal ? "two-goal" : m.charging[1] && m.power[1] > .3f ? "two-power" : i % 900 == 899 && i < 4000 ? "two-play" + std::to_string(i / 900) : "";
+      if (!name.empty() && done.insert(name).second) save(name);
+      if (i == 1000) all.pop_back(), play(5), save("two-lost"), all.push_back({3, &pads[1]}), press(key::kEast, 3), save("two-pause"), press(key::kSouth, 1);
+    }
+    play(20), save("two-result");
     shown = &game;
   }
   game.key(key::kEnter), run(20), save("team");

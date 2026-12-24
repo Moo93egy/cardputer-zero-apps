@@ -9,6 +9,15 @@ struct Axis {
   int value = 0, min = 0, max = 0;  // min == max: the controller does not have it
 };
 
+// Where a key comes from: all keyboards together, or one of the controllers, which count from 1 in the order they were
+// connected. A controller that is connected again gets a new number.
+constexpr int kNoSource = -2, kLastUsed = -1, kKeyboards = 0;
+
+struct Press {
+  unsigned code;
+  int source;
+};
+
 class Pad {
  public:
   enum Button : uint32_t {
@@ -41,6 +50,12 @@ class Pad {
   uint32_t way_ = 0, last_way_ = 0;  // the direction held, and the one before
   double tapped_ = -1;               // when the last direction began
   bool twice_ = false;
+};
+
+// A controller that is connected now
+struct Controller {
+  int source;
+  const Pad* pad;
 };
 
 }  // namespace zk
