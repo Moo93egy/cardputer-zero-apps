@@ -283,6 +283,61 @@ void test_source_xtream() {
   CHECK(!down.login().ok());
 }
 
+void test_refresh() {
+  MapHttp http;
+  http.pages["action=get_live_categories"] = R"J([{"category_id":"1","category_name":"News"},{"category_id":"2","category_name":"Sport"}])J";
+  http.pages["action=get_live_streams"] = R"J([{"num":1,"name":"A","stream_id":1,"category_id":"1"}])J";
+  http.pages["action=get_vod_streams"] = R"J([{"name":"Film","stream_id":9,"category_id":"7"}])J";
+  store::Profile prof;
+  prof.server = "tv.example.com";
+  prof.username = "u";
+  prof.password = "p";
+  iptv::Source src(http, prof);
+  CHECK(src.categories(Kind::Live).value.size() == 2);
+  CHECK(src.entries(Kind::Live, "1").value.size() == 1);
+  CHECK(src.all(Kind::Live).value.size() == 1);
+  CHECK(src.all(Kind::Movie).value.size() == 1);
+  // The server changes: the kept lists stay until a refresh.
+  http.pages["action=get_live_categories"] = R"J([{"category_id":"1","category_name":"News"}])J";
+  http.pages["action=get_live_streams"] = R"J([{"num":1,"name":"A","stream_id":1,"category_id":"1"},{"num":2,"name":"B","stream_id":2,"category_id":"1"}])J";
+  http.pages["action=get_vod_streams"] = "[]";
+  CHECK(src.entries(Kind::Live, "1").value.size() == 1);
+  CHECK(src.revision(Kind::Live) == 0);
+  CHECK(src.refresh(Kind::Live, "1").ok());
+  CHECK(src.revision(Kind::Live) == 1);
+  CHECK(src.revision(Kind::Movie) == 0);
+  CHECK(src.categories(Kind::Live).value.size() == 1);
+  CHECK(src.entries(Kind::Live, "1").value.size() == 2);
+  CHECK(src.all(Kind::Live).value.size() == 2);
+  CHECK(src.all(Kind::Movie).value.size() == 1);  // another kind is not touched
+  // The server is down, or fails half way: everything stays.
+  const auto live = http.pages["action=get_live_streams"];
+  http.pages.erase("action=get_live_streams");
+  http.pages["action=get_live_categories"] = "[]";
+  CHECK(!src.refresh(Kind::Live, "1").ok());
+  CHECK(src.categories(Kind::Live).value.size() == 1);
+  CHECK(src.entries(Kind::Live, "1").value.size() == 2);
+  CHECK(src.revision(Kind::Live) == 1);
+
+  // A playlist is read again as a whole.
+  MapHttp web;
+  web.pages["list.m3u"] = "#EXTM3U\n#EXTINF:-1 group-title=\"G\",One\nhttp://x/1.ts\n";
+  store::Profile m3u;
+  m3u.type = store::Profile::Type::M3u;
+  m3u.m3u_url = "http://h/list.m3u";
+  iptv::Source pl(web, m3u);
+  CHECK(pl.login().ok());
+  CHECK(pl.all(Kind::Live).value.size() == 1);
+  web.pages["list.m3u"] += "#EXTINF:-1 group-title=\"H\",Two\nhttp://x/2.ts\n";
+  CHECK(pl.refresh(Kind::Live, "").ok());
+  CHECK(pl.all(Kind::Live).value.size() == 2);
+  CHECK(pl.categories(Kind::Live).value.size() == 2);
+  CHECK(pl.revision(Kind::Movie) == 1);
+  web.pages.clear();
+  CHECK(!pl.refresh(Kind::Live, "").ok());
+  CHECK(pl.all(Kind::Live).value.size() == 2);
+}
+
 void test_fuzz() {
   // Random bytes and cut-off answers must never crash a parser.
   std::mt19937 rng(7);
@@ -531,6 +586,7 @@ int main() {
   test_m3u();
   test_xmltv_and_source_m3u();
   test_source_xtream();
+  test_refresh();
   test_fuzz();
   test_store();
   test_format();

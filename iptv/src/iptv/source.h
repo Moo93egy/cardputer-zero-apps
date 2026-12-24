@@ -34,6 +34,12 @@ class Source {
   // Every list of this kind, loaded once (search, "Recently added").
   Result<std::vector<Entry>> all(Kind kind) { return entries(kind, kAllCategory); }
 
+  // Downloads the categories of this kind again, and `category_id` when one is open (empty: none); its other lists
+  // follow when they are opened. An M3U playlist is read again as a whole. On a failure the old lists stay.
+  Result<bool> refresh(Kind kind, const std::string& category_id);
+  // Goes up when the lists of this kind were replaced, so other screens can tell that theirs are old.
+  int revision(Kind kind) const;
+
   Result<Entry> movie_info(const Entry& movie);
   Result<SeriesInfo> series_info(const Entry& show);
 
@@ -59,6 +65,8 @@ class Source {
   std::string api(const std::string& action, const std::string& extra = "") const;
   Result<std::string> get(const std::string& url, size_t max_body = 8 * 1024 * 1024, long timeout_ms = 15000) const;
   std::string base() const;
+  Result<std::vector<Category>> download_categories(Kind kind) const;
+  Result<std::vector<Entry>> download_entries(Kind kind, const std::string& category_id) const;
   Result<std::vector<Entry>> m3u_entries(Kind kind, const std::string& category_id);
   void build_m3u_series();
   void shift(std::vector<Programme>& list) const;
@@ -71,6 +79,7 @@ class Source {
   // Caches
   std::map<Kind, std::vector<Category>> categories_;
   std::map<std::string, std::vector<Entry>> lists_;  // "<kind>/<category>"
+  std::map<Kind, int> revisions_;
   struct EpgCache {
     std::vector<Programme> list;
     time_t fetched = 0;

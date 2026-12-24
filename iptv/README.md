@@ -51,11 +51,11 @@ IPTV Smarters or any IPTV provider; IPTV Smarters is a trademark of its owners.
 
 | Where | Keys |
 |---|---|
-| Lists and menus | Up/Down, Left/Right between panes, Enter open, Esc back (Esc twice on Home quits), a letter jumps in category lists |
+| Lists and menus | Up/Down, Left/Right between panes, Enter open, Esc back (Esc twice on Home quits), a letter jumps in category lists, `r` or the row ↻ Refresh downloads the lists again |
 | Profiles | Enter connect, `a` add, `e` edit, `d` delete |
-| Live channels | Enter watch, `/` or Tab search in the category, `f` favorite, `g` guide, digits: channel number, Space: back to the playing video |
-| Poster walls | arrows move, Enter open, `/` or Tab search in the category, `s` sort, `f` favorite |
-| Player (live) | Up/Down zap, Backspace last channel, `+`/`-` volume, `g` guide, `f` favorite, `o` LCD/HDMI, Tab info bar, Esc stop |
+| Live channels | Enter watch, `/` or Tab search in the category, `h` favorite, `r` refresh the lists, `g` guide, digits: channel number, Space: back to the playing video |
+| Poster walls | arrows move, Enter open, `/` or Tab search in the category, `s` sort, `h` favorite, `r` refresh the list |
+| Player (live) | Up/Down zap, Backspace last channel, `+`/`-` volume, `g` guide, `h` favorite, `o` LCD/HDMI, Tab info bar, Esc stop |
 | Player (movie, episode, catch-up) | Enter or Space pause, Left/Right seek 10 s (held: 30 s), Up/Down volume, `n`/`p` next/previous episode, `o` LCD/HDMI, Esc stop |
 
 ## Arabic
@@ -151,6 +151,8 @@ tests         unit tests (no framework)
 
 ## Changes
 
+- 0.3.1: `r`, or the row ↻ Refresh in the category lists, downloads the live channels, films or series again; when the
+  server does not answer, the old lists stay. Favorite is now `h` (heart) everywhere: `f` is the up arrow in lists.
 - 0.3.0: search inside a category of films, series or live channels, filtered while typing. Words in any order; accents
   and the different spellings of Arabic letters (أ/ا, ة/ه, ى/ي) do not matter, also in the search over everything.
 - 0.2.4: the app keeps the monitor as long as the output is Auto or HDMI: black between channels and in the menus

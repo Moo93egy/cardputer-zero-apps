@@ -94,7 +94,7 @@ class PlayerScreen : public Screen {
           case 'n': pb.next(); break;
           case 'p': pb.prev(); break;
           case 'o': pb.switch_output(); break;
-          case 'f': {
+          case 'h': {
             const bool on = app_.library->toggle_favorite(pb.current());
             app_.toast->show(on ? "Added to favorites" : "Removed from favorites", Toast::Kind::Info, 1500);
             break;

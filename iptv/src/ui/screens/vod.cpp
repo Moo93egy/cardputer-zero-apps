@@ -14,6 +14,7 @@ namespace {
 
 const char* kFav = "#fav";
 const char* kWatching = "#watching";
+const char* kRefresh = "#refresh";
 
 const char* kind_title(iptv::Kind k) { return k == iptv::Kind::Movie ? "Movies" : "Series"; }
 
@@ -24,31 +25,11 @@ class CategoriesScreen : public Screen {
   CategoriesScreen(App& app, iptv::Kind kind) : Screen(app), header_(root_, app.fonts, kind_title(kind)), kind_(kind) {
     list_ = std::make_unique<ListView>(root_, app.fonts, 2, 20, 316, 150);
     list_->set_empty_text("Loading...");
-    header_.set_hint("letters jump");
-    auto src = app.source;
-    app.api->run(
-        alive_, [src, kind] { return src->categories(kind); },
-        [this](iptv::Result<std::vector<iptv::Category>> r) {
-          if (!r.ok()) {
-            app_.error(r.error);
-            list_->set_empty_text("Could not load the categories");
-          }
-          ids_ = {iptv::kAllCategory, kFav};
-          names_ = {std::string("All ") + (kind_ == iptv::Kind::Movie ? "films" : "shows"), "\xE2\x99\xA5 Favorites"};
-          std::vector<ListView::Row> rows = {{names_[0], "", false}, {names_[1], std::to_string(app_.library->favorites(kind_).size()), false}};
-          if (has_watching()) {
-            ids_.push_back(kWatching);
-            names_.push_back("Continue watching");
-            rows.push_back({names_.back(), "", false});
-          }
-          for (const auto& c : r.value) {
-            if (app_.hidden_category(c.name)) continue;
-            ids_.push_back(c.id);
-            names_.push_back(c.name);
-            rows.push_back({c.name, c.count > 0 ? std::to_string(c.count) : "", false});
-          }
-          list_->set_rows(std::move(rows));
-        });
+    load();
+  }
+
+  void on_show() override {
+    if (loaded_ && app_.source->revision(kind_) != revision_) load();  // refreshed on a poster wall
   }
 
   bool on_key(const KeyEvent& k) override {
@@ -60,7 +41,9 @@ class CategoriesScreen : public Screen {
       const int i = list_->selected();
       if (i < 0 || i >= static_cast<int>(ids_.size())) return true;
       const std::string& id = ids_[static_cast<size_t>(i)];
-      if (id == kFav) {
+      if (id == kRefresh) {
+        refresh();
+      } else if (id == kFav) {
         app_.nav->push(make_grid_screen(app_, names_[static_cast<size_t>(i)], app_.library->favorites(kind_)));
       } else if (id == kWatching) {
         app_.nav->push(make_grid_screen(app_, "Continue watching", watching()));
@@ -70,11 +53,73 @@ class CategoriesScreen : public Screen {
       return true;
     }
     if (list_->handle_key(k)) return true;
+    if (k.key == Key::Char && k.ch == 'r') {
+      refresh();
+      return true;
+    }
     if (k.key == Key::Char && std::isalpha(static_cast<unsigned char>(k.ch))) list_->jump_to_letter(k.ch);
     return true;
   }
 
  private:
+  void load() {
+    header_.set_hint("r refresh");
+    revision_ = app_.source->revision(kind_);
+    auto src = app_.source;
+    const iptv::Kind kind = kind_;
+    app_.api->run(
+        alive_, [src, kind] { return src->categories(kind); },
+        [this](iptv::Result<std::vector<iptv::Category>> r) {
+          if (!r.ok()) {
+            app_.error(r.error);
+            list_->set_empty_text("Could not load the categories");
+          }
+          const int at = list_->selected();
+          const std::string keep = loaded_ && at >= 0 && at < static_cast<int>(ids_.size()) ? ids_[static_cast<size_t>(at)] : "";
+          loaded_ = true;
+          ids_ = {iptv::kAllCategory, kFav};
+          names_ = {std::string("All ") + (kind_ == iptv::Kind::Movie ? "films" : "shows"), "\xE2\x99\xA5 Favorites"};
+          std::vector<ListView::Row> rows = {{names_[0], "", false}, {names_[1], std::to_string(app_.library->favorites(kind_).size()), false}};
+          if (has_watching()) {
+            ids_.push_back(kWatching);
+            names_.push_back("Continue watching");
+            rows.push_back({names_.back(), "", false});
+          }
+          ids_.push_back(kRefresh);
+          names_.push_back("\xE2\x86\xBB Refresh the lists");
+          rows.push_back({names_.back(), "", false});
+          for (const auto& c : r.value) {
+            if (app_.hidden_category(c.name)) continue;
+            ids_.push_back(c.id);
+            names_.push_back(c.name);
+            rows.push_back({c.name, c.count > 0 ? std::to_string(c.count) : "", false});
+          }
+          list_->set_rows(std::move(rows));
+          const auto it = std::find(ids_.begin(), ids_.end(), keep);
+          if (it != ids_.end()) list_->select(static_cast<int>(it - ids_.begin()));
+        });
+  }
+
+  void refresh() {
+    if (refreshing_ || !loaded_) return;
+    refreshing_ = true;
+    header_.set_hint("Refreshing...");
+    auto src = app_.source;
+    const iptv::Kind kind = kind_;
+    app_.api->run(
+        alive_, [src, kind] { return src->refresh(kind, ""); },
+        [this](iptv::Result<bool> r) {
+          refreshing_ = false;
+          if (!r.ok()) {
+            header_.set_hint("r refresh");
+            app_.error(r.error);
+            return;
+          }
+          app_.toast->show(std::string(kind_title(kind_)) + " refreshed", Toast::Kind::Info, 1500);
+          load();
+        });
+  }
+
   bool has_watching() const { return !watching().empty(); }
 
   std::vector<iptv::Entry> watching() const {
@@ -101,6 +146,9 @@ class CategoriesScreen : public Screen {
   iptv::Kind kind_;
   std::unique_ptr<ListView> list_;
   std::vector<std::string> ids_, names_;
+  int revision_ = 0;
+  bool loaded_ = false;
+  bool refreshing_ = false;
 };
 
 // ---------- Poster wall ----------
@@ -108,7 +156,7 @@ class CategoriesScreen : public Screen {
 class GridScreen : public Screen {
  public:
   GridScreen(App& app, iptv::Kind kind, std::string title, std::string category, std::vector<iptv::Entry> fixed, bool use_fixed)
-      : Screen(app), kind_(kind), title_(std::move(title)) {
+      : Screen(app), kind_(kind), title_(std::move(title)), category_(use_fixed ? "" : std::move(category)) {
     const int grid_w = kCols * kCellW + (kCols - 1) * kGap;
     x0_ = (platform::kScreenW - grid_w) / 2;
     name_ = make_label(root_, app.fonts.bold, color::kText, title_);
@@ -120,9 +168,9 @@ class GridScreen : public Screen {
     lv_obj_align(count_, LV_ALIGN_TOP_RIGHT, -6, 5);
     info_ = make_label(root_, app.fonts.small, color::kAccent, title_);
     lv_obj_set_pos(info_, 6, 20);
-    lv_obj_set_width(info_, 256);
-    hint_ = make_label(root_, app.fonts.small, color::kDim, "/ search");
-    lv_obj_align(hint_, LV_ALIGN_TOP_RIGHT, -6, 20);
+    lv_obj_set_width(info_, kInfoW);
+    hint_ = make_label(root_, app.fonts.small, color::kDim, "");
+    show_hint();
     lv_label_set_long_mode(info_, LV_LABEL_LONG_MODE_DOTS);
     lv_obj_set_height(info_, lv_font_get_line_height(lv_obj_get_style_text_font(info_, LV_PART_MAIN)));
     for (int i = 0; i < kCols * 2; ++i) cards_.push_back(std::make_unique<Card>(root_, app.fonts, kCellW, kCellH, 0));
@@ -136,8 +184,9 @@ class GridScreen : public Screen {
       loaded_ = true;
     } else {
       auto src = app.source;
+      const std::string cat = category_;
       app.api->run(
-          alive_, [src, kind, category] { return src->entries(kind, category); },
+          alive_, [src, kind, cat] { return src->entries(kind, cat); },
           [this](iptv::Result<std::vector<iptv::Entry>> r) {
             loaded_ = true;
             if (!r.ok()) {
@@ -178,6 +227,10 @@ class GridScreen : public Screen {
       open_search();
       return true;
     }
+    if (k.key == Key::Char && k.ch == 'r') {
+      refresh();
+      return true;
+    }
     if (n == 0) return true;
     int s = sel_;
     switch (k.key) {
@@ -191,7 +244,7 @@ class GridScreen : public Screen {
       case Key::End: s = n - 1; break;
       case Key::Enter: open_entry(app_, item(sel_), all_, shown_[static_cast<size_t>(sel_)]); return true;
       case Key::Char:
-        if (k.ch == 'f') {
+        if (k.ch == 'h') {
           const bool on = app_.library->toggle_favorite(item(sel_));
           app_.toast->show(on ? "Added to favorites" : "Removed from favorites", Toast::Kind::Info, 1500);
           redraw();
@@ -225,8 +278,55 @@ class GridScreen : public Screen {
   static constexpr int kCellH = 62;
   static constexpr int kGap = 5;
   static constexpr int kGridTop = 36;
+  static constexpr int kInfoW = 190;  // beside the keys
 
   const iptv::Entry& item(int i) const { return all_[static_cast<size_t>(shown_[static_cast<size_t>(i)])]; }
+
+  void show_hint() {
+    lv_label_set_text(hint_, refreshing_          ? "Refreshing..."
+                             : category_.empty() ? "/ search \xC2\xB7 h \xE2\x99\xA5"
+                                                 : "/ search \xC2\xB7 h \xE2\x99\xA5 \xC2\xB7 r \xE2\x86\xBB");
+    lv_obj_align(hint_, LV_ALIGN_TOP_RIGHT, -6, 20);
+  }
+
+  // The list from the server again; the title, the order and a search stay.
+  void refresh() {
+    if (refreshing_ || !loaded_) return;
+    if (category_.empty()) {  // favorites, continue watching
+      app_.toast->show("This list is always up to date", Toast::Kind::Info, 1500);
+      return;
+    }
+    refreshing_ = true;
+    show_hint();
+    auto src = app_.source;
+    const iptv::Kind kind = kind_;
+    const std::string cat = category_;
+    app_.api->run(
+        alive_,
+        [src, kind, cat] {
+          const auto r = src->refresh(kind, cat);
+          return r.ok() ? src->entries(kind, cat) : iptv::Result<std::vector<iptv::Entry>>::fail(r.error.kind, r.error.message, r.error.status);
+        },
+        [this](iptv::Result<std::vector<iptv::Entry>> r) {
+          refreshing_ = false;
+          show_hint();
+          if (!r.ok()) {
+            app_.error(r.error);
+            return;
+          }
+          const std::string key = shown_.empty() ? "" : item(sel_).key();
+          original_ = std::move(r.value);
+          sort();
+          filter();
+          for (size_t i = 0; i < shown_.size(); ++i) {
+            if (item(static_cast<int>(i)).key() != key) continue;
+            sel_ = static_cast<int>(i);
+            break;
+          }
+          redraw();
+          app_.toast->show("Refreshed: " + std::to_string(all_.size()) + (kind_ == iptv::Kind::Movie ? " films" : " shows"), Toast::Kind::Info, 1500);
+        });
+  }
 
   void set_field(bool on) {
     in_field_ = on;
@@ -257,7 +357,7 @@ class GridScreen : public Screen {
     lv_obj_remove_flag(name_, LV_OBJ_FLAG_HIDDEN);
     lv_obj_set_y(info_, 20);
     lv_obj_remove_flag(hint_, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_set_width(info_, 256);
+    lv_obj_set_width(info_, kInfoW);
     sel_ = at;
     filter();
   }
@@ -280,6 +380,13 @@ class GridScreen : public Screen {
   void cycle_sort() {
     static const char* names[] = {"Server order", "A to Z", "Newest added", "Best rated", "Year"};
     sort_ = (sort_ + 1) % 5;
+    sort();
+    sel_ = top_row_ = 0;
+    app_.toast->show(std::string("Sorted: ") + names[sort_], Toast::Kind::Info, 1200);
+    filter();
+  }
+
+  void sort() {
     all_ = original_;
     folded_.clear();
     auto by = [this](auto cmp) { std::stable_sort(all_.begin(), all_.end(), cmp); };
@@ -290,9 +397,6 @@ class GridScreen : public Screen {
       case 4: by([](const iptv::Entry& a, const iptv::Entry& b) { return a.year > b.year; }); break;
       default: break;
     }
-    sel_ = top_row_ = 0;
-    app_.toast->show(std::string("Sorted: ") + names[sort_], Toast::Kind::Info, 1200);
-    filter();
   }
 
   int jump(char c) {
@@ -355,6 +459,8 @@ class GridScreen : public Screen {
 
   iptv::Kind kind_;
   std::string title_;
+  std::string category_;  // empty: a list kept on the Zero (favorites, continue watching)
+  bool refreshing_ = false;
   std::vector<iptv::Entry> original_, all_;  // as the server sends them; sorted
   std::vector<int> shown_;                   // the ones on the wall, places in all_
   std::vector<std::string> folded_;          // titles of all_ for the search, made when it opens
@@ -487,7 +593,7 @@ class MovieScreen : public Screen {
       case Key::Down: lv_obj_scroll_by_bounded(plot_box_, 0, -28, LV_ANIM_OFF); return true;
       case Key::Enter: press(actions_[static_cast<size_t>(buttons_->selected())]); return true;
       case Key::Char:
-        if (k.ch == 'f') press(Action::Favorite);
+        if (k.ch == 'h') press(Action::Favorite);
         else if (k.ch == ' ') press(actions_.front());
         return true;
       default: return false;
@@ -635,7 +741,7 @@ class SeriesScreen : public Screen {
         return true;
       case Key::Enter: play(); return true;
       case Key::Char:
-        if (k.ch == 'f') {
+        if (k.ch == 'h') {
           const bool on = app_.library->toggle_favorite(show_);
           app_.toast->show(on ? "Added to favorites" : "Removed from favorites", Toast::Kind::Info, 1500);
           show_info();
@@ -664,7 +770,7 @@ class SeriesScreen : public Screen {
     lv_label_set_text(title_, show_.name.c_str());
     lv_label_set_text(info_, iptv::info_line(show_).c_str());
     if (!info_data_.seasons.empty() || !show_.plot.empty()) lv_label_set_text(plot_, show_.plot.empty() ? "" : show_.plot.c_str());
-    lv_label_set_text(fav_, app_.library->is_favorite(show_) ? "\xE2\x99\xA5 favorite" : "f: favorite");
+    lv_label_set_text(fav_, app_.library->is_favorite(show_) ? "\xE2\x99\xA5 favorite" : "h: favorite");
   }
 
   // Opens at the episode watched last (or the one after it when it was finished).
