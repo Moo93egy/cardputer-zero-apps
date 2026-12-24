@@ -19,6 +19,7 @@ Each app has its own folder, and its README explains the keys and features.
 | **PodShelf** | Podcasts and Audiobookshelf player with offline downloads | [`podshelf/`](podshelf/) | Store |
 | **Finch** | Jellyfin client for films, shows and music, on the screen or HDMI | [`jellyfin/`](jellyfin/) | Store |
 | **IPTV SmartZeros** | Live TV, guide, films and series from your own Xtream or M3U provider | [`iptv/`](iptv/) | Store |
+| **ZeroStream** | Films and series from sources you choose; reads CloudStream repositories | [`zerostream/`](zerostream/) | [`dist/`](dist/) |
 
 ### Games
 

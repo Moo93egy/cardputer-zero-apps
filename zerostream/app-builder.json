@@ -1,0 +1,49 @@
+{
+  "package_name": "zerostream",
+  "version": "0.1.0",
+  "app_name": "ZeroStream",
+  "bin_name": "zerostream",
+  "description": "Films and series from sources you choose, with the feel of a phone streaming app.",
+  "store": {
+    "summary": "Films and series from sources you choose, on the screen or HDMI",
+    "description": "ZeroStream brings a phone style streaming app to the 320x170 screen and the keyboard of the Cardputer Zero: rows of posters on the home page, one search over all your sources, pages with plot, rating, seasons and episodes, and a library that remembers where you stopped.\n\nIt comes with one source: films in the public domain from the Internet Archive. You can add more by typing the address of a repository made for the CloudStream app. Extensions whose authors also built them for other systems than Android run on the Zero, closed off from your files; Android-only ones are listed but cannot run. ZeroStream ships with no repositories and recommends none. Only use sources that are allowed to share what they show.\n\nVideos play on the built-in screen or, with a monitor on the HDMI port, full screen with sound on the monitor or the Cardputer. Subtitles, several links per title and autoplay of the next episode are included.\n\nZeroStream is an unofficial app, not made or endorsed by the CloudStream project.",
+    "categories": [
+      "Media"
+    ],
+    "screenshots": [
+      "screenshots/02-home-rows.png",
+      "screenshots/03-film.png",
+      "screenshots/06-search.png",
+      "screenshots/16-extension-series.png",
+      "screenshots/10-repository.png",
+      "screenshots/17-library.png"
+    ],
+    "icon": "assets/images/zerostream-256.png",
+    "license": "MIT AND GPL-3.0-only",
+    "source_repo": "https://github.com/Moo93egy/cardputer-zero-apps",
+    "author": {
+      "github": "Moo93egy",
+      "display_name": "Osama"
+    },
+    "share_code": "ZSTR",
+    "permissions": {
+      "camera": false,
+      "microphone": false,
+      "imu": false,
+      "network": true,
+      "additional_hardware": false,
+      "background_service": false,
+      "external_display": true
+    },
+    "locales": {
+      "zh-CN": {
+        "title": "ZeroStream",
+        "summary": "从你选择的来源观看电影和剧集，支持内置屏幕或 HDMI"
+      },
+      "ar": {
+        "title": "ZeroStream",
+        "summary": "أفلام ومسلسلات من المصادر التي تختارها، على الشاشة أو HDMI"
+      }
+    }
+  }
+}

@@ -12,6 +12,7 @@
 | Beyond Earth | `beyond-earth/` | beyond-earth | BYND | yes |
 | Dirt Duel | `dirt-duel/` | dirt-duel | DIRT | in review |
 | ZeroKick | `soccer/` | zerokick | KICK | in review |
+| ZeroStream | `zerostream/` | zerostream | ZSTR | not submitted |
 | LabDash | `homelab-dashboard/` | labdash | LDSH | not submitted |
 | ZeroLink | `companion/` | zerolink | ZLNK | no: it can remove other apps, which the store does not allow |
 
