@@ -36,7 +36,7 @@ start /root/sample.mkv
 wait_for 30 "player: playing"; sleep 5; $CZ screenshot "$OUT/play-1-card.png"; alive
 
 # Format the drive in the VM, then unplug it. ntfs-3g goes again: the Zero reads NTFS with the kernel's driver.
-$CZ ssh 'kill $(cat /tmp/cz-app.pid); apt-get install -y -qq --no-install-recommends sudo fdisk exfatprogs ntfs-3g >/dev/null'
+$CZ ssh 'kill $(cat /tmp/cz-app.pid); apt-get update -qq; apt-get install -y -qq --no-install-recommends sudo fdisk exfatprogs ntfs-3g >/dev/null'
 usb plug; sleep 5
 $CZ ssh 'set -e; printf "size=60M,type=07\ntype=07\n" | sfdisk -q /dev/sda; sleep 2; mkfs.exfat -L STICK /dev/sda1 >/dev/null; mkfs.ntfs -q -f -L WINDISK /dev/sda2
   for p in 1 2; do mkdir -p /mnt/p$p; mount /dev/sda$p /mnt/p$p; cp /root/sample.mkv "/mnt/p$p/Clip $p.mkv"; umount /mnt/p$p; done; sync
