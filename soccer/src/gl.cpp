@@ -135,6 +135,19 @@ bool software_gl() {
   return name && (std::strstr(name, "llvmpipe") || std::strstr(name, "softpipe"));
 }
 
+bool room_left() {
+  if (software_gl()) return true;
+  while (glGetError()) {}
+  GLuint t = 0;
+  glGenTextures(1, &t);
+  glBindTexture(GL_TEXTURE_2D, t);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1024, 1536, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);  // 6 MB
+  const bool ok = glGetError() == GL_NO_ERROR;
+  glDeleteTextures(1, &t);
+  return ok;
+}
+
 bool make_shared(SharedPicture& p, int w, int h, bool plain) {
   p = {};
   if (!g_share.device || software_gl()) return false;
@@ -175,6 +188,15 @@ void drop_shared(SharedPicture& p) {
   if (p.fd >= 0) close(p.fd);
   if (p.memory) g_share.destroy(p.memory);
   p = {};
+}
+
+void forget_depth() {
+  static const auto discard = [] {
+    const char* all = reinterpret_cast<const char*>(glGetString(GL_EXTENSIONS));
+    return all && std::strstr(all, "GL_EXT_discard_framebuffer") ? reinterpret_cast<PFNGLDISCARDFRAMEBUFFEREXTPROC>(eglGetProcAddress("glDiscardFramebufferEXT")) : nullptr;
+  }();
+  const GLenum depth = GL_DEPTH_ATTACHMENT;
+  if (discard) discard(GL_FRAMEBUFFER, 1, &depth);
 }
 
 GLuint make_program(const char* vertex, const char* fragment) {

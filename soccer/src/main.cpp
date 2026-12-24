@@ -75,25 +75,30 @@ int main() {
   Keyboard keyboard;
   Tv tv;
   std::string remote = "-";  // what the LCD shows while the picture is on a monitor
-  std::vector<unsigned> pressed;
+  int remote_wait = 0;       // pictures until that is read back
+  std::vector<Press> pressed;
   const bool measure = std::getenv("ZEROKICK_FPS") != nullptr;
 
   double last = now(), next = last, report = last, busy = 0, asked = 0;
   int frames = 0;
   while (!g_stop && !game.quit()) {
     const double t = now();
+    bool paced = false;  // by the monitor
     pressed.clear();
     keyboard.poll(t, pressed);
-    for (const unsigned code : pressed) game.key(code);
+    game.set_pad(keyboard.pad());
+    game.set_controllers(keyboard.controllers());
+    for (const Press& p : pressed) game.key(p.code, p.source);
     if (game.screen() == Screen::Lobby && t - asked > 2) {
       asked = t;
       const NetStatus status = net_status();
       game.set_network(status.connected ? status.link : "");
     }
-    game.set_pad(keyboard.pad());
-    game.update(static_cast<float>(t - last), [&keyboard](unsigned code) { return keyboard.held(code); });
+    game.update(static_cast<float>(t - last), [&keyboard](unsigned code) { return keyboard.held(code); },
+                [&keyboard](unsigned code, int source) { return keyboard.held(code, source); });
     last = t;
-    if (const Rumble shake = game.take_rumble(); shake.ms > 0) keyboard.rumble(shake.force, shake.ms);
+    for (int i = 0; i < 2; ++i)
+      if (const Rumble shake = game.take_rumble(i); shake.ms > 0) keyboard.rumble(shake.source, shake.force, shake.ms);
     tv.poll(t, game.settings().tv);
     game.set_tv(tv.status());
     audio::monitor(tv.on() && game.settings().tv_sound);
@@ -103,15 +108,20 @@ int main() {
         game.draw(renderer);
         renderer.compose();
         tv.show();
+        paced = tv.sets_pace();
       }
       renderer.output(0, 0, 0);
       if (const std::string text = game.remote_text(); text != remote) {
         remote = text;
         game.draw_remote(renderer);
-        display.show(renderer.finish());
+        renderer.compose();
+        glFlush();
+        remote_wait = 4;  // by then the chip has drawn it; reading it now would make the match wait
+      } else if (remote_wait > 0 && --remote_wait == 0) {
+        display.show(renderer.read());
       }
     } else {
-      remote = "-";
+      remote = "-", remote_wait = 0;
       game.draw(renderer);
       display.show(renderer.finish());
     }
@@ -132,9 +142,9 @@ int main() {
       std::fprintf(stderr, "zerokick: %.1f pictures/s, %.1f ms each\n", frames / (done - report), busy / frames * 1e3);
       report = done, frames = 0, busy = 0;
     }
-    // 60 pictures per second; after a stall start counting again instead of rushing to catch up.
-    next += 1. / 60;
-    if (done > next) next = done;
+    // 60 pictures per second. One late picture is made up for; after a longer stall counting starts again. A second timer
+    // beside the monitor's would drift against it and miss some of its pictures, so there only a limit is kept.
+    next = paced ? t + .01 : std::max(next + 1. / 60, done - 1. / 60);
     sleep_until(next);
   }
   tv.close();

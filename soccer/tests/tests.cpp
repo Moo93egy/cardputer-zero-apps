@@ -528,7 +528,7 @@ static void test_buttons() {
   Pad pad;
   pad.start(0x045e, 0, hat);
   game.set_pad(&pad);
-  for (const unsigned k : {key::kDown, key::kDown, key::kDown, key::kDown, key::kSouth, key::kDown, key::kDown, key::kDown, key::kSouth}) game.key(k);
+  for (const unsigned k : {key::kDown, key::kDown, key::kDown, key::kDown, key::kDown, key::kSouth, key::kDown, key::kDown, key::kDown, key::kSouth}) game.key(k);
   CHECK(game.screen() == Screen::Buttons);
   for (const unsigned k : {key::kDown, key::kSouth, key::kNorth}) game.key(k);
   CHECK(game.settings().preset[0] == kOwn && game.settings().buttons(0) == b);
@@ -539,7 +539,7 @@ static void test_buttons() {
   CHECK(game.screen() == Screen::Title);
 
   // In the match: the chosen buttons, and the stick in every direction
-  for (const unsigned k : {key::kUp, key::kUp, key::kUp, key::kSouth, key::kSouth, key::kSouth, key::kSouth}) game.key(k);
+  for (const unsigned k : {key::kUp, key::kUp, key::kUp, key::kUp, key::kUp, key::kSouth, key::kSouth, key::kSouth, key::kSouth}) game.key(k);
   CHECK(game.screen() == Screen::Match);
   pad.event(EV_ABS, ABS_X, 30000), pad.event(EV_ABS, ABS_Y, -8000);
   game.set_pad(&pad);
@@ -630,6 +630,85 @@ static void test_receiving() {
   CHECK(won >= 14);
 }
 
+// Two players with two controllers of the same kind on one device
+static void test_duo() {
+  Settings settings;
+  Game game(3, settings);
+  Axis axes[Pad::kAxes];
+  axes[ABS_X] = axes[ABS_Y] = {127, 0, 255};
+  Pad pads[2];
+  for (Pad& p : pads) p.start(0x081f, 0xe401, axes);
+  std::vector<Controller> all{{1, &pads[0]}, {2, &pads[1]}};
+  std::set<std::pair<unsigned, int>> down;
+  const auto press = [&](unsigned code, int source) {
+    game.set_pad(source > 0 ? &pads[0] : nullptr), game.set_controllers(all);
+    game.key(code, source);
+  };
+  const auto run = [&](int steps) {
+    while (steps-- > 0) {
+      game.set_controllers(all);
+      game.update(kDt, [](unsigned) { return false; }, [&down](unsigned c, int source) { return down.count({c, source}) != 0; });
+    }
+  };
+  for (const unsigned k : {key::kDown, key::kDown, key::kEnter}) press(k, kKeyboards);
+  CHECK(game.screen() == Screen::Join);
+  press(key::kEast, 2);
+  press(key::kEast, 2);  // alone nothing goes on
+  CHECK(game.screen() == Screen::Join);
+  press(key::kStart, 1);
+  press(key::kLeft, 1);  // change places: 1 is the first player now
+  press(key::kEast, 2);
+  CHECK(game.screen() == Screen::Mine);
+  const int before = game.settings().team;
+  press(key::kDown, 2), press(key::kEast, 2);  // not theirs to choose
+  CHECK(game.screen() == Screen::Mine && game.settings().team == before);
+  press(key::kDown, 1), press(key::kEast, 1);
+  CHECK(game.screen() == Screen::Theirs && game.settings().team != before);
+  press(key::kEast, 1);
+  CHECK(game.screen() == Screen::Theirs);
+  press(key::kEast, 2);
+  CHECK(game.screen() == Screen::Options);
+  press(key::kDown, 1), press(key::kEast, 2);
+  CHECK(game.screen() == Screen::Match && !game.match().cpu[0] && !game.match().cpu[1]);
+
+  down = {{key::kRight, 1}, {key::kSouth, 1}, {key::kUp, 2}, {key::kWest, 2}};
+  run(3);
+  const Input &a = game.match().before[0], &b = game.match().before[1];
+  const Buttons layout = preset(kRetroStyle, 0);
+  CHECK(layout[kBottom] == Action::Pass && layout[kLeft] == Action::High);
+  CHECK(a.mx == kStick && a.my == 0 && a.pass && !a.high);
+  CHECK(b.mx == 0 && b.my == kStick && b.high && !b.pass);
+  down = {{key::kRight, kKeyboards}};  // the keyboard does not play
+  run(3);
+  CHECK(a.mx == 0 && b.mx == 0);
+
+  // The second controller is unplugged, then connected again under a new number
+  all.pop_back();
+  run(1);
+  CHECK(game.screen() == Screen::Join);
+  const float still = game.match().timer + game.match().clock;
+  run(30);
+  CHECK(game.match().timer + game.match().clock == still);
+  all.push_back({3, &pads[1]});
+  press(key::kEast, 3);
+  CHECK(game.screen() == Screen::Pause);
+  press(key::kEast, 1);
+  down = {{key::kLeft, 3}};
+  run(3);
+  CHECK(game.screen() == Screen::Match && b.mx == -kStick && a.mx == 0);
+  // The keyboard can take a place as well
+  all.erase(all.begin());
+  run(1);
+  press(key::kEnter, kKeyboards);
+  press(key::kEsc, kKeyboards);
+  down = {{key::kC, kKeyboards}};
+  run(3);
+  CHECK(game.screen() == Screen::Match && a.mx == kStick && b.mx == 0);
+  // Back to playing alone
+  for (const unsigned k : {key::kEsc, key::kUp, key::kEnter, key::kEnter, key::kEnter, key::kEnter, key::kEnter}) press(k, kKeyboards);
+  CHECK(game.screen() == Screen::Match && !game.match().cpu[0] && game.match().cpu[1]);
+}
+
 static void test_sprint() {
   Settings settings;
   Game game(3, settings);
@@ -685,6 +764,7 @@ int main() {
   test_moves();
   test_receiving();
   test_sprint();
+  test_duo();
   std::printf(g_failed ? "%d checks failed\n" : "all checks passed\n", g_failed);
   return g_failed != 0;
 }

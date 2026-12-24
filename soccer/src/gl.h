@@ -7,6 +7,7 @@
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
 #include <GLES2/gl2.h>
+#include <GLES2/gl2ext.h>
 
 #include <string>
 
@@ -94,7 +95,10 @@ GL_FUNCS(X)
 // False with a reason if there is no usable OpenGL ES 2.
 bool start_gl(std::string& error);
 void stop_gl();
-bool software_gl();  // drawn by the processor, e.g. in the test VM
+bool software_gl();
+// The desktop, the monitor and the game share one small pool of graphics memory. Running out of it while drawing ends the
+// program, so ask for some more than needed beforehand, and give it back.
+bool room_left();  // drawn by the processor, e.g. in the test VM
 
 // A picture in memory that the 3D chip draws into and that the desktop or the HDMI output can show without copying it.
 struct SharedPicture {
@@ -109,6 +113,9 @@ struct SharedPicture {
 // `plain`: rows of pixels one after the other; otherwise as the chip likes it best. False if it cannot be done.
 bool make_shared(SharedPicture& p, int w, int h, bool plain);
 void drop_shared(SharedPicture& p);
+
+// The depth of the bound picture is not needed any more; saves the chip from writing it to memory.
+void forget_depth();
 
 GLuint make_program(const char* vertex, const char* fragment);  // attributes a, b, c at 0, 1, 2
 

@@ -155,20 +155,25 @@ void Keyboard::scan() {
   }
   for (const std::string& path : paths) {
     if (std::any_of(devices_.begin(), devices_.end(), [&](const Device& d) { return d.path == path; })) continue;
+    struct stat about {};
+    if (stat(path.c_str(), &about) != 0) continue;
+    if (const auto it = others_.find(path); it != others_.end() && it->second == about.st_ino) continue;
     int fd = ::open(path.c_str(), O_RDWR | O_NONBLOCK | O_CLOEXEC);  // writing: rumble
     if (fd < 0) fd = ::open(path.c_str(), O_RDONLY | O_NONBLOCK | O_CLOEXEC);
     if (fd < 0) continue;
     const Source source = env ? Source::Keyboard : source_of(fd);
     if (source == Source::Other) {
+      others_[path] = about.st_ino;  // opening a USB device can take 50 ms, too long for every scan
       close(fd);
       continue;
     }
     devices_.push_back({fd, path, {}, source == Source::Pad, {}});
-    if (source == Source::Pad) devices_.back().pad = open_pad(fd);
+    if (source == Source::Pad) devices_.back().pad = open_pad(fd), devices_.back().source = ++count_;
   }
 }
 
-void Keyboard::poll(double now, std::vector<unsigned>& pressed) {
+void Keyboard::poll(double now, std::vector<Press>& pressed) {
+  now_ = now;
   if (now - scanned_ > 2) {  // a keyboard or controller may have been connected
     scanned_ = now;
     scan();
@@ -187,8 +192,8 @@ void Keyboard::poll(double now, std::vector<unsigned>& pressed) {
       }
       if (ev.type == EV_SYN && ev.code == SYN_DROPPED) d.held.clear();
       if (ev.type != EV_KEY) continue;
-      if (ev.value == 1 || (ev.value == 2 && is_arrow(ev.code))) pressed.push_back(ev.code);
-      if (ev.value == 1) d.held.push_back(ev.code), tapped_.push_back(ev.code), last_ = d.path;
+      if (ev.value == 1 || (ev.value == 2 && is_arrow(ev.code))) pressed.push_back({ev.code, d.source});
+      if (ev.value == 1) d.held.push_back(ev.code), tapped_.push_back({ev.code, d.source}), last_ = d.path;
       if (ev.value == 0) d.held.erase(std::remove(d.held.begin(), d.held.end(), ev.code), d.held.end());
     }
     if (n < 0 && errno == ENODEV) {  // unplugged
@@ -196,13 +201,16 @@ void Keyboard::poll(double now, std::vector<unsigned>& pressed) {
       devices_.erase(devices_.begin() + static_cast<long>(i));
     } else {
       if (d.is_pad) read_pad(d, now, pressed);
+      // A PlayStation 3 controller is told to rumble for ever and then, once, to stop. If that gets lost it never stops, and
+      // the kernel does not repeat it, so play an effect without any force.
+      if (d.stills > 0 && d.effect >= 0 && now >= d.still_at) shake(d, 0, 30), d.still_at = now + .15, --d.stills;
       ++i;
     }
   }
 }
 
 // Turns the controller's buttons into key codes. Held directions repeat, like the arrow keys of a keyboard.
-void Keyboard::read_pad(Device& d, double now, std::vector<unsigned>& pressed) {
+void Keyboard::read_pad(Device& d, double now, std::vector<Press>& pressed) {
   const uint32_t held = d.pad.held(now);
   bool direction = false;
   for (const auto& [button, code] : kPadCodes) {
@@ -213,35 +221,40 @@ void Keyboard::read_pad(Device& d, double now, std::vector<unsigned>& pressed) {
     }
     if (at == d.held.end()) {
       d.held.push_back(code);
-      tapped_.push_back(code);
-      pressed.push_back(code);
+      tapped_.push_back({code, d.source});
+      pressed.push_back({code, d.source});
       last_ = d.path;
       if (is_arrow(code)) d.repeat = now + .4;
     } else if (is_arrow(code) && now >= d.repeat) {
-      pressed.push_back(code);
+      pressed.push_back({code, d.source});
       direction = true;
     }
   }
   if (direction) d.repeat = now + .12;
 }
 
-void Keyboard::rumble(float force, int ms) {
+void Keyboard::shake(Device& d, float force, int ms) {
+  ff_effect e{};
+  e.type = FF_RUMBLE;
+  e.id = static_cast<__s16>(d.effect);
+  e.replay.length = static_cast<__u16>(ms);
+  e.u.rumble.strong_magnitude = static_cast<__u16>(force * 65535);
+  e.u.rumble.weak_magnitude = static_cast<__u16>(force * 40000);
+  if (ioctl(d.fd, EVIOCSFF, &e) < 0) {
+    d.effect = -2;
+    return;
+  }
+  d.effect = e.id;
+  input_event go{};
+  go.type = EV_FF, go.code = static_cast<__u16>(e.id), go.value = 1;
+  if (write(d.fd, &go, sizeof go) < 0) d.effect = -2;
+}
+
+void Keyboard::rumble(int source, float force, int ms) {
   for (Device& d : devices_) {
-    if (!d.is_pad || d.path != last_ || d.effect == -2) continue;
-    ff_effect e{};
-    e.type = FF_RUMBLE;
-    e.id = static_cast<__s16>(d.effect);
-    e.replay.length = static_cast<__u16>(ms);
-    e.u.rumble.strong_magnitude = static_cast<__u16>(force * 65535);
-    e.u.rumble.weak_magnitude = static_cast<__u16>(force * 40000);
-    if (ioctl(d.fd, EVIOCSFF, &e) < 0) {
-      d.effect = -2;
-      continue;
-    }
-    d.effect = e.id;
-    input_event go{};
-    go.type = EV_FF, go.code = static_cast<__u16>(e.id), go.value = 1;
-    if (write(d.fd, &go, sizeof go) < 0) d.effect = -2;
+    if (!d.is_pad || (source == kLastUsed ? d.path != last_ : d.source != source) || d.effect == -2) continue;
+    shake(d, force, ms);
+    d.still_at = now_ + ms / 1000. + .1, d.stills = 3;
   }
 }
 
@@ -251,10 +264,24 @@ const Pad* Keyboard::pad() const {
   return nullptr;
 }
 
+std::vector<Controller> Keyboard::controllers() const {
+  std::vector<Controller> out;
+  for (const Device& d : devices_)
+    if (d.is_pad) out.push_back({d.source, &d.pad});
+  return out;
+}
+
 bool Keyboard::held(unsigned code) const {
-  if (std::find(tapped_.begin(), tapped_.end(), code) != tapped_.end()) return true;
+  if (std::any_of(tapped_.begin(), tapped_.end(), [code](const Press& p) { return p.code == code; })) return true;
   return std::any_of(devices_.begin(), devices_.end(),
                      [code](const Device& d) { return std::find(d.held.begin(), d.held.end(), code) != d.held.end(); });
+}
+
+bool Keyboard::held(unsigned code, int source) const {
+  if (std::any_of(tapped_.begin(), tapped_.end(), [=](const Press& p) { return p.code == code && p.source == source; })) return true;
+  return std::any_of(devices_.begin(), devices_.end(), [=](const Device& d) {
+    return d.source == source && std::find(d.held.begin(), d.held.end(), code) != d.held.end();
+  });
 }
 
 }  // namespace zk

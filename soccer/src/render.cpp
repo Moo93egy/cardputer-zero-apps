@@ -143,11 +143,17 @@ struct Image {
   }
 };
 
+// Two bytes for each point: graphics memory is short when a monitor is connected.
 GLuint upload(const Image& im) {
+  std::vector<uint16_t> small(im.px.size() / 4);
+  for (size_t i = 0; i < small.size(); ++i) {
+    const uint8_t* p = &im.px[i * 4];
+    small[i] = static_cast<uint16_t>((p[0] * 31 + 127) / 255 << 11 | (p[1] * 63 + 127) / 255 << 5 | (p[2] * 31 + 127) / 255);
+  }
   GLuint t = 0;
   glGenTextures(1, &t);
   glBindTexture(GL_TEXTURE_2D, t);
-  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, im.w, im.h, 0, GL_RGBA, GL_UNSIGNED_BYTE, im.px.data());
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, im.w, im.h, 0, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, small.data());
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
   glGenerateMipmap(GL_TEXTURE_2D);
@@ -786,6 +792,7 @@ void Renderer::shadow_text(int size, float x, float y, const std::string& s, Col
 void Renderer::compose() {
   glDisable(GL_DEPTH_TEST);
   const Target& target = out_.fbo ? out_ : small_;
+  if (drawn_) forget_depth();  // of the picture from world(), which is still bound
   if (drawn_ && smooth_ && !out_.fbo) {  // twice the size, averaged: four samples for every pixel
     glBindFramebuffer(GL_FRAMEBUFFER, small_.fbo);
     glViewport(0, 0, small_.w, small_.h);
@@ -824,6 +831,11 @@ void Renderer::compose() {
 
 const std::vector<uint16_t>& Renderer::finish() {
   compose();
+  return read();
+}
+
+const std::vector<uint16_t>& Renderer::read() {
+  glBindFramebuffer(GL_FRAMEBUFFER, small_.fbo);
   if (direct_) {
     glReadPixels(0, 0, kScreenW, kScreenH, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, pixels_.data());
   } else {

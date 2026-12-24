@@ -21,4 +21,14 @@ sleep 14; $CZ screenshot "$OUT/monitor-5-pause.png"
 $CZ ssh 'grep -A8 "Test controller" /proc/bus/input/devices; cat /tmp/tv.log /tmp/pad.log; kill -0 $(cat /tmp/cz-app.pid)' | tee "$OUT/monitor.log"
 $CZ ssh 'kill $(cat /tmp/cz-app.pid); sleep 2'
 $CZ screenshot "$OUT/monitor-6-after.png"
+
+# Two players with two controllers of the same kind: joining, choosing teams, playing, and one of them unplugged
+$CZ ssh 'nohup /tmp/fakepad wait:24000 down down south wait:12700 south wait:5600 south wait:11600 down south wait:3000 right:15000 wait:30000 >/tmp/pad.log 2>&1 &
+  nohup /tmp/fakepad wait:32000 south wait:17600 south wait:10000 left:15000 wait:3000 >/tmp/pad2.log 2>&1 &
+  sleep 1; XDG_CONFIG_HOME=/tmp/cfg ZEROKICK_FPS=1 ZEROKICK_FB=/tmp/lcd ZEROKICK_CONNECTOR=Virtual- nohup /usr/share/APPLaunch/bin/zerokick >/tmp/tv2.log 2>&1 & echo $! >/tmp/cz-app.pid'
+sleep 34; $CZ screenshot "$OUT/two-1-join.png"
+sleep 11; $CZ screenshot "$OUT/two-2-team.png"
+sleep 22; $CZ screenshot "$OUT/two-3-match.png"
+sleep 20; $CZ screenshot "$OUT/two-4-lost.png"
+$CZ ssh 'cat /tmp/tv2.log /tmp/pad.log /tmp/pad2.log; kill -0 $(cat /tmp/cz-app.pid) && kill $(cat /tmp/cz-app.pid)' | tee "$OUT/two.log"
 grep -q "HDMI: .*direct" "$OUT/monitor.log"
