@@ -167,6 +167,13 @@ class Wayland : public Output {
   float refresh() const override { return refresh_; }
   std::string name() const override { return frames_.shared ? "desktop" : "desktop, copied"; }
 
+  bool smaller() override {
+    if (!viewport_ || level_ + 1 >= static_cast<int>(std::size(kHeights))) return false;
+    ++level_;
+    spare_ = 0;  // the video has its memory by now
+    return resize();
+  }
+
   bool idle() override {
     if (!read(0)) return false;
     return resized_ && resize();
@@ -338,7 +345,7 @@ class Wayland : public Output {
     int w = 0, h = 0;
     picture_size(w, h);
     for (const bool plain : {false, true}) {
-      if (!frames_.make(w, h, true, plain)) continue;
+      if (!frames_.make(w, h, true, plain, spare_)) continue;
       const uint64_t modifier = frames_.all[0].shared.modifier;
       if (std::find(modifiers_.begin(), modifiers_.end(), modifier) == modifiers_.end()) continue;
       for (Frames::Frame& f : frames_.all) {
@@ -359,7 +366,7 @@ class Wayland : public Output {
   bool copy_buffers() {
     int w = 0, h = 0;
     picture_size(w, h);
-    if (!frames_.make(w, h, false)) return false;
+    if (!frames_.make(w, h, false, false, 0)) return false;
     const size_t one = static_cast<size_t>(w) * 4 * static_cast<size_t>(h);
     memory_size_ = one * frames_.all.size();
     const int fd = memfd_create("smartzeros", MFD_CLOEXEC);
@@ -421,6 +428,8 @@ class Wayland : public Output {
   std::vector<uint64_t> modifiers_;
   std::string problem_;
   int screen_w_ = 0, screen_h_ = 0, level_ = 0;
+  // A 1080p picture is 3 MB, and the chip can hold a few at once.
+  int spare_ = 2;
   float refresh_ = 60;
   Frames frames_;
   uint8_t* memory_ = nullptr;

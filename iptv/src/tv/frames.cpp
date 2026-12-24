@@ -4,7 +4,7 @@
 
 namespace smartzeros::tv {
 
-bool Frames::make(int width, int height, bool share, bool plain) {
+bool Frames::make(int width, int height, bool share, bool plain, int spare) {
   drop();
   while (glGetError()) {}
   w = width, h = height, shared = share;
@@ -24,7 +24,7 @@ bool Frames::make(int width, int height, bool share, bool plain) {
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, f.shared.texture, 0);
     if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) break;
     if (&f != &all.back()) continue;
-    if (glGetError() || !room_left()) break;
+    if (glGetError() || !room_left(spare)) break;
     // Mesa can hand over the bytes in the order of the screen.
     const char* extensions = reinterpret_cast<const char*>(glGetString(GL_EXTENSIONS));
     blue_first_ = extensions && std::strstr(extensions, "GL_EXT_read_format_bgra");

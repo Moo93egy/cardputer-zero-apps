@@ -23,6 +23,8 @@ class DesktopVideo {
   void close();
   // The desktop closed the window or went away.
   bool lost() const { return lost_; }
+  // mpv ran out of graphics memory, which leaves pictures black: go on with a smaller window picture.
+  void save_memory() { short_of_memory_ = true; }
   int pictures() const { return pictures_; }
 
  private:
@@ -39,6 +41,7 @@ class DesktopVideo {
   bool wake_ = false;
   bool quit_ = false;
   std::atomic<bool> lost_{false};
+  std::atomic<bool> short_of_memory_{false};
   std::atomic<int> pictures_{0};
 };
 

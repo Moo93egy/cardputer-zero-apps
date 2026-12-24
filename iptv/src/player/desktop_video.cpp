@@ -18,6 +18,7 @@ bool DesktopVideo::open(mpv_handle* mpv, const std::vector<std::string>& sockets
   start_ = Start::Waiting;
   wake_ = quit_ = false;
   lost_ = false;
+  short_of_memory_ = false;
   pictures_ = 0;
   thread_ = std::thread(&DesktopVideo::run, this, mpv, sockets);
   std::unique_lock<std::mutex> lock(mutex_);
@@ -86,6 +87,7 @@ void DesktopVideo::draw(mpv_handle* mpv, const std::vector<std::string>& sockets
   log::info("player: HDMI window %dx%d, %s, %.0f Hz", out->width(), out->height(), out->name().c_str(), out->refresh());
   answer(Start::Ready, "");
 
+  auto shrunk = std::chrono::steady_clock::now() - std::chrono::hours(1);
   bool wanted = true;  // the first picture is black and covers the desktop while the stream loads
   for (;;) {
     {
@@ -96,6 +98,13 @@ void DesktopVideo::draw(mpv_handle* mpv, const std::vector<std::string>& sockets
     }
     if (mpv_render_context_update(render) & MPV_RENDER_UPDATE_FRAME) wanted = true;
     if (out->idle()) wanted = true;
+    if (short_of_memory_.exchange(false) && std::chrono::steady_clock::now() - shrunk > std::chrono::seconds(3)) {
+      shrunk = std::chrono::steady_clock::now();
+      if (out->smaller()) {
+        log::warn("player: graphics memory is short, HDMI window now %dx%d, %s", out->width(), out->height(), out->name().c_str());
+        wanted = true;
+      }
+    }
     if (!out->alive()) {
       log::warn("player: the window on the monitor is gone");
       lost_ = true;

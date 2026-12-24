@@ -23,7 +23,8 @@ class Frames {
     bool busy = false;
   };
   ~Frames() { drop(); }
-  bool make(int w, int h, bool share, bool plain = false);
+  // `spare`: refuse unless that many pieces of 6 MB of graphics memory stay free for the video itself.
+  bool make(int w, int h, bool share, bool plain, int spare);
   void drop();
   // Reads a finished frame, for outputs that need the pixels: 32 bits, blue first, the top row first.
   void read(const Frame& f, uint8_t* to, size_t stride);
@@ -45,6 +46,8 @@ class Output {
   virtual void show(Frames::Frame& f) = 0;
   // Between pictures (paused): answers the desktop. True when the window changed and wants a new picture.
   virtual bool idle() = 0;
+  // Fewer pixels, to save graphics memory. False: it is as small as it gets.
+  virtual bool smaller() = 0;
   virtual bool alive() const = 0;
   virtual int width() const = 0;
   virtual int height() const = 0;

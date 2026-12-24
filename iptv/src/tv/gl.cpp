@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstring>
 #include <type_traits>
+#include <vector>
 
 namespace smartzeros::tv {
 
@@ -138,16 +139,19 @@ bool software_gl() {
   return name && (std::strstr(name, "llvmpipe") || std::strstr(name, "softpipe"));
 }
 
-bool room_left() {
+bool room_left(int pieces) {
   if (software_gl()) return true;
   while (glGetError()) {}
-  GLuint t = 0;
-  glGenTextures(1, &t);
-  glBindTexture(GL_TEXTURE_2D, t);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1024, 1536, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);  // 6 MB
+  std::vector<GLuint> t(static_cast<size_t>(pieces));
+  if (t.empty()) return true;
+  glGenTextures(pieces, t.data());
+  for (const GLuint one : t) {
+    glBindTexture(GL_TEXTURE_2D, one);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1024, 1536, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+  }
   const bool ok = glGetError() == GL_NO_ERROR;
-  glDeleteTextures(1, &t);
+  glDeleteTextures(pieces, t.data());
   return ok;
 }
 

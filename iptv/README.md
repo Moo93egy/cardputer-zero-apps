@@ -151,6 +151,8 @@ tests         unit tests (no framework)
 
 ## Changes
 
+- 0.2.3: keeps more graphics memory free for the video, makes the picture on the monitor smaller when memory runs out
+  anyway, and tries which ALSA name of the monitor's sound card really opens.
 - 0.2.2: on the monitor, sound no longer lands on the Cardputer's speaker when only ALSA knows the HDMI sound card, and
   the video uses a window of at most 1280x720 that the display hardware enlarges, which takes far less graphics memory.
 - 0.2.1: fonts are installed in a folder named after the package, as the store requires.

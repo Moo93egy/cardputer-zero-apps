@@ -15,6 +15,7 @@
 #include <mpv/client.h>
 #include <mpv/render.h>
 
+#include "player/alsa_monitor.h"
 #include "player/desktop_video.h"
 #endif
 
@@ -468,13 +469,16 @@ class MpvPlayer : public Player {
       if (ev->event_id == MPV_EVENT_LOG_MESSAGE) {
         auto* m = static_cast<mpv_event_log_message*>(ev->data);
         if (m && m->text) log::warn("mpv/%s: %s", m->prefix ? m->prefix : "?", trimmed(m->text).c_str());
+        if (m && m->text && std::strstr(m->text, "OUT_OF_MEMORY")) window_.save_memory();
       } else if (ev->event_id == MPV_EVENT_PLAYBACK_RESTART) {
         if (!video_ || hdmi_) state_.started = true;
         if (!logged_ao_) {
           logged_ao_ = true;
           char* ao = mpv_get_property_string(mpv_, "current-ao");
-          log::info("player: playing, audio output %s", ao ? ao : "none");
+          char* device = mpv_get_property_string(mpv_, "audio-device");
+          log::info("player: playing, audio output %s, device %s", ao ? ao : "none", device ? device : "?");
           if (ao) mpv_free(ao);
+          if (device) mpv_free(device);
         }
       } else if (ev->event_id == MPV_EVENT_END_FILE) {
         auto* e = static_cast<mpv_event_end_file*>(ev->data);
@@ -597,7 +601,12 @@ class MpvPlayer : public Player {
       }
     }
     mpv_free_node_contents(&list);
-    const std::string chosen = choose_audio_device(devices, monitor);
+    std::string chosen = choose_audio_device(devices, monitor);
+    if (monitor && (chosen.empty() || chosen.rfind("alsa/", 0) == 0)) {
+      // The sound server does not know the monitor (seen on the Zero: its HDMI card has no usable profile).
+      if (const std::string name = find_alsa_monitor(); !name.empty()) chosen = "alsa/" + name;
+      mpv_set_property_string(mpv_, "audio-channels", "stereo");  // what was tried, and what every TV takes
+    }
     if (chosen.empty()) {
       if (monitor) log::warn("player: no sound output for the monitor, using the default one");
       return;
