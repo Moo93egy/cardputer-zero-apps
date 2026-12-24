@@ -64,6 +64,9 @@ func TestCloud(t *testing.T) {
 	if b, _ := os.ReadFile(claude + ".got"); string(b) != "--and more" {
 		t.Fatalf("%q", b)
 	}
+	if _, err := startCloud(t.Context(), claude+".CMD", dir, "a & b"); err == nil || !strings.Contains(err.Error(), "npm") {
+		t.Fatal(err)
+	}
 	e = New(config) // after a restart
 	e.attached = true
 	e.publish()

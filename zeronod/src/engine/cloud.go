@@ -157,6 +157,10 @@ func startCloud(ctx context.Context, claude, folder, text string) (string, error
 	if st, err := os.Stat(folder); err != nil || !st.IsDir() {
 		return "", errors.New("the folder " + folder + " is gone")
 	}
+	// Windows runs the npm version of claude through cmd.exe, which would take these as its own.
+	if ext := strings.ToLower(filepath.Ext(claude)); (ext == ".cmd" || ext == ".bat") && strings.ContainsAny(text, "\"%&|<>^!\r\n") {
+		return "", errors.New("the npm version of Claude Code on Windows can't take \" % & | < > ^ ! in a cloud task. Leave them out, or install Claude Code with its own installer.")
+	}
 	p, err := pty.New()
 	if err != nil {
 		return "", err
