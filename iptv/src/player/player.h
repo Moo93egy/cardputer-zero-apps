@@ -54,6 +54,17 @@ struct HdmiConnector {
 // `drm_dir` defaults to /sys/class/drm; $SMARTZEROS_DRM_DIR overrides it (tests).
 bool find_connected_hdmi(HdmiConnector& out, const std::string& drm_dir = "");
 
+// One line of mpv's audio-device-list: "pipewire/alsa_output.platform-3f902000.hdmi.hdmi-stereo".
+struct AudioDevice {
+  std::string name;
+  std::string description;
+};
+// The device that plays on the monitor (or, with `monitor` false, on the Cardputer). Empty: leave it to mpv.
+std::string choose_audio_device(const std::vector<AudioDevice>& devices, bool monitor);
+// The outputs mpv should try, in order, for that device. mpv takes the first output that opens, and uses the device's
+// name only with the output it belongs to: with "pipewire" in front, "alsa/hdmi:..." would play on the default speaker.
+std::string audio_outputs_for(const std::string& device);
+
 // How a stream should be fetched and decoded.
 struct Tuning {
   bool live = false;        // a live channel: no seeking, reconnect, small start buffer
@@ -82,7 +93,12 @@ class Player {
   virtual void set_volume(int percent) = 0;
   // HDMI only: true when the stream plays but no picture reaches the monitor (the video output
   // did not open). The caller then moves the video to the LCD.
-  virtual bool video_output_failed() const { return false; }
+  virtual bool video_output_failed() { return false; }
+  // Keeps the desktop on the monitor covered, also while nothing plays: a black window that start() then uses.
+  // Null: gives the monitor back. Cheap; call it now and then, it also tries again after the desktop went away.
+  virtual void hold_monitor(const VideoOut* /*out*/, uint32_t /*now_ms*/) {}
+  // The held window is there.
+  virtual bool holds_monitor() { return false; }
 };
 
 // `fake`: a stand-in that pretends to play (demo mode, simulator screenshots, tests). Otherwise

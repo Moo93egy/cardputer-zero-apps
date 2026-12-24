@@ -517,6 +517,13 @@ void TextField::set_password(bool p) {
   redraw();
 }
 
+void TextField::set_visible(bool v) {
+  for (lv_obj_t* o : {label_, box_}) {
+    if (v) lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
+  }
+}
+
 void TextField::set_focused(bool f) {
   focused_ = f;
   redraw();

@@ -14,6 +14,9 @@
 #if SMARTZEROS_WITH_MPV
 #include <mpv/client.h>
 #include <mpv/render.h>
+
+#include "player/alsa_monitor.h"
+#include "player/desktop_video.h"
 #endif
 
 namespace smartzeros::player {
@@ -99,6 +102,30 @@ bool find_desktop_session(DesktopSession& out) {
     else if (!xa.empty() && fs::exists(xa, ec)) out.xauthority = xa;
   }
   return out.valid();
+}
+
+std::string choose_audio_device(const std::vector<AudioDevice>& devices, bool monitor) {
+  // The desktop's sound server first, as it may hold the sound card; then ALSA, where "default" converts the
+  // sound to what the monitor takes.
+  static const char* const kOrder[] = {"pipewire/", "pulse/", "alsa/default:", "alsa/sysdefault:", "alsa/hdmi:", "alsa/"};
+  for (const char* prefix : kOrder) {
+    // The Cardputer's speaker is only picked from the sound server: ALSA lists many names that are no speaker.
+    if (!monitor && std::strncmp(prefix, "alsa/", 5) == 0) break;
+    for (const AudioDevice& d : devices) {
+      if (d.name.rfind(prefix, 0) != 0) continue;
+      std::string all = d.name + " " + d.description;
+      for (auto& c : all) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+      if ((all.find("hdmi") != std::string::npos) == monitor) return d.name;
+    }
+  }
+  return "";
+}
+
+std::string audio_outputs_for(const std::string& device) {
+  std::string out = device.substr(0, device.find('/'));
+  for (const char* other : {"pipewire", "pulse", "alsa"})
+    if (device.rfind(std::string(other) + "/", 0) != 0) out += std::string(out.empty() ? "" : ",") + other;
+  return out + ",";
 }
 
 namespace {
@@ -207,11 +234,13 @@ class MpvPlayer : public Player {
     start_ms_ = 0;
     logged_ao_ = false;
     const bool on_desktop = hdmi_ && out.desktop.valid();
-    // On the desktop each way to draw is tried in turn: every Wayland socket (GPU, then shared
-    // memory), then every X display. force-window=immediate makes a way that cannot open fail in
+    // On the desktop each way to draw is tried in turn: our own window, which asks the least of the
+    // graphics memory; then mpv's own on every Wayland socket (GPU, then shared memory) and X display. force-window=immediate makes a way that cannot open fail in
     // mpv_initialize at once, and mpv's own reason goes to the log before the next one.
     std::vector<Surface> tries;
     if (on_desktop) {
+      if (own_window(out))
+        tries.push_back({out.desktop.wayland_displays.front(), "", "", "libmpv"});
       for (const auto& w : out.desktop.wayland_displays) {
         tries.push_back({w, "", "wayland", "gpu"});
         tries.push_back({w, "", "", "wlshm"});
@@ -292,8 +321,12 @@ class MpvPlayer : public Player {
         // Name the context: when mpv probes ("auto") it skips a context it thinks renders in software.
         if (!s.gpu_context.empty()) opt("gpu-context", s.gpu_context.c_str());
         opt("vo", s.vo.c_str());
-        opt("fullscreen", "yes");
-        opt("force-window", "immediate");
+        if (s.vo == "libmpv") {
+          opt("gpu-dumb-mode", "yes");  // straight from the video to the window, no pictures in between
+        } else {
+          opt("fullscreen", "yes");
+          opt("force-window", "immediate");
+        }
         opt("border", "no");
         opt("ontop", "yes");
         opt("cursor-autohide", "always");
@@ -358,9 +391,17 @@ class MpvPlayer : public Player {
       if (irc >= 0) {
         used = s;
         drain_init_log(false);
-        break;
+        if (s.vo != "libmpv" || !on_desktop) break;
+        if (window_.lost()) window_.close();
+        window_.open(sockets(out));
+        if (window_.wait(why) && window_.attach(mpv_, why)) {
+          in_window_ = true;
+          break;
+        }
+        window_.close();  // makes room for mpv's own
+      } else {
+        why = mpv_error_string(irc);
       }
-      why = mpv_error_string(irc);
       if (on_desktop) log::warn("player: %s did not open (%s)", s.describe().c_str(), why.c_str());
       drain_init_log(true);
       mpv_terminate_destroy(mpv_);
@@ -404,6 +445,15 @@ class MpvPlayer : public Player {
   }
 
   void stop() override {
+    if (in_window_ && mpv_) {
+      int64_t late = 0, skipped = 0;
+      mpv_get_property(mpv_, "frame-drop-count", MPV_FORMAT_INT64, &late);
+      mpv_get_property(mpv_, "decoder-frame-drop-count", MPV_FORMAT_INT64, &skipped);
+      log::info("player: HDMI window showed %d pictures, %d came too late, %d not decoded", window_.pictures(),
+                static_cast<int>(late), static_cast<int>(skipped));
+    }
+    if (in_window_) window_.detach();  // it draws with the core: always before it. The window stays, black.
+    in_window_ = false;
     if (render_) {
       mpv_render_context_free(render_);  // always before the core
       render_ = nullptr;
@@ -423,13 +473,16 @@ class MpvPlayer : public Player {
       if (ev->event_id == MPV_EVENT_LOG_MESSAGE) {
         auto* m = static_cast<mpv_event_log_message*>(ev->data);
         if (m && m->text) log::warn("mpv/%s: %s", m->prefix ? m->prefix : "?", trimmed(m->text).c_str());
+        if (m && m->text && std::strstr(m->text, "OUT_OF_MEMORY")) window_.save_memory();
       } else if (ev->event_id == MPV_EVENT_PLAYBACK_RESTART) {
         if (!video_ || hdmi_) state_.started = true;
         if (!logged_ao_) {
           logged_ao_ = true;
           char* ao = mpv_get_property_string(mpv_, "current-ao");
-          log::info("player: playing, audio output %s", ao ? ao : "none");
+          char* device = mpv_get_property_string(mpv_, "audio-device");
+          log::info("player: playing, audio output %s, device %s", ao ? ao : "none", device ? device : "?");
           if (ao) mpv_free(ao);
+          if (device) mpv_free(device);
         }
       } else if (ev->event_id == MPV_EVENT_END_FILE) {
         auto* e = static_cast<mpv_event_end_file*>(ev->data);
@@ -437,6 +490,7 @@ class MpvPlayer : public Player {
           state_.ended = true;
         } else if (e && e->reason == MPV_END_FILE_REASON_ERROR) {
           state_.failed = true;
+          if (hdmi_ && e->error == MPV_ERROR_VO_INIT_FAILED) vo_failed_ = true;
           state_.error = std::string("playback error: ") + mpv_error_string(e->error);
           log::error("%s", state_.error.c_str());
         }
@@ -528,36 +582,63 @@ class MpvPlayer : public Player {
     }
   }
 
-  bool video_output_failed() const override { return vo_failed_; }
+  bool video_output_failed() override { return vo_failed_ || (in_window_ && window_.lost()); }
+
+  void hold_monitor(const VideoOut* out, uint32_t now) override {
+    if (!out || !own_window(*out)) {
+      if (!in_window_) window_.close();
+      return;
+    }
+    if (mpv_ && hdmi_) return;  // the monitor is in use, by our window or by mpv's
+    if (window_.lost()) {
+      std::string why;
+      window_.wait(why);
+      if (why != hold_error_) log::warn("player: cannot hold the monitor: %s", why.c_str());
+      hold_error_ = why;
+      window_.close();
+      hold_retry_ = now + 3000;
+    }
+    if (static_cast<int32_t>(now - hold_retry_) >= 0) window_.open(sockets(*out));
+  }
+
+  bool holds_monitor() override { return window_.is_open(); }
 
   // Through the desktop's sound server: the HDMI sink for the monitor, another one for the
   // Cardputer's speaker. Leaves "auto" when no sink matches.
   void pick_audio_device(bool monitor) {
     mpv_node list;
     if (mpv_get_property(mpv_, "audio-device-list", MPV_FORMAT_NODE, &list) < 0) return;
-    std::string chosen;
+    std::vector<AudioDevice> devices;
     if (list.format == MPV_FORMAT_NODE_ARRAY) {
-      for (int i = 0; i < list.u.list->num && chosen.empty(); ++i) {
+      for (int i = 0; i < list.u.list->num; ++i) {
         const mpv_node& e = list.u.list->values[i];
         if (e.format != MPV_FORMAT_NODE_MAP) continue;
-        std::string name, desc;
+        AudioDevice d;
         for (int k = 0; k < e.u.list->num; ++k) {
           const mpv_node& v = e.u.list->values[k];
           if (v.format != MPV_FORMAT_STRING) continue;
-          if (std::strcmp(e.u.list->keys[k], "name") == 0) name = v.u.string;
-          if (std::strcmp(e.u.list->keys[k], "description") == 0) desc = v.u.string;
+          if (std::strcmp(e.u.list->keys[k], "name") == 0) d.name = v.u.string;
+          if (std::strcmp(e.u.list->keys[k], "description") == 0) d.description = v.u.string;
         }
-        std::string all = name + " " + desc;
-        for (auto& c : all) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-        log::info("player: audio device %s (%s)", name.c_str(), desc.c_str());
-        const bool hdmi = all.find("hdmi") != std::string::npos;
-        if (name == "auto" || name.empty()) continue;
-        if (monitor == hdmi) chosen = name;
+        log::info("player: audio device %s (%s)", d.name.c_str(), d.description.c_str());
+        devices.push_back(std::move(d));
       }
     }
     mpv_free_node_contents(&list);
-    if (chosen.empty()) return;
+    std::string chosen = choose_audio_device(devices, monitor);
+    if (monitor && (chosen.empty() || chosen.rfind("alsa/", 0) == 0)) {
+      // The sound server does not know the monitor (seen on the Zero: its HDMI card has no usable profile).
+      if (const std::string name = find_alsa_monitor(); !name.empty()) chosen = "alsa/" + name;
+      mpv_set_property_string(mpv_, "audio-channels", "stereo");  // what was tried, and what every TV takes
+    }
+    if (chosen.empty()) {
+      if (monitor) log::warn("player: no sound output for the monitor, using the default one");
+      return;
+    }
     log::info("player: sound to %s", chosen.c_str());
+    if (const char* env = std::getenv("SMARTZEROS_AO"); !env || !*env) {
+      mpv_set_property_string(mpv_, "ao", audio_outputs_for(chosen).c_str());
+    }
     mpv_set_property_string(mpv_, "audio-device", chosen.c_str());
   }
 
@@ -565,6 +646,16 @@ class MpvPlayer : public Player {
     if (!mpv_) return;
     double v = std::clamp(percent, 0, 100);
     mpv_set_property(mpv_, "volume", MPV_FORMAT_DOUBLE, &v);
+  }
+
+  static bool own_window(const VideoOut& out) {
+    const char* own = std::getenv("SMARTZEROS_HDMI_WINDOW");  // "mpv": skip our own window
+    return out.hdmi && !out.desktop.wayland_displays.empty() && !(own && std::strcmp(own, "mpv") == 0);
+  }
+  static std::vector<std::string> sockets(const VideoOut& out) {
+    std::vector<std::string> all;
+    for (const auto& w : out.desktop.wayland_displays) all.push_back(out.desktop.runtime_dir + "/" + w);
+    return all;
   }
 
  private:
@@ -578,6 +669,10 @@ class MpvPlayer : public Player {
 
   mpv_handle* mpv_ = nullptr;
   mpv_render_context* render_ = nullptr;
+  DesktopVideo window_;
+  bool in_window_ = false;  // this video plays in window_
+  uint32_t hold_retry_ = 0;
+  std::string hold_error_;
   State state_;
   bool video_ = false;
   bool hdmi_ = false;

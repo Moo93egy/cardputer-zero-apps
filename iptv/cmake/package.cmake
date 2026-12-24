@@ -35,6 +35,6 @@ set(CPACK_DEBIAN_PACKAGE_PRIORITY "optional")
 set(CPACK_DEBIAN_PACKAGE_HOMEPAGE "https://github.com/Moo93egy/cardputer-zero-apps")
 # Cross builds cannot run dpkg-shlibdeps; these are the Debian 13 package names.
 set(CPACK_DEBIAN_SMARTZEROS_PACKAGE_DEPENDS
-    "libc6 (>= 2.38), libstdc++6 (>= 13), libgcc-s1, libmpv2, libcurl4t64 | libcurl4, libfreetype6, zlib1g")
+    "libc6 (>= 2.38), libstdc++6 (>= 13), libgcc-s1, libmpv2, libegl1, libgles2, libgbm1, libcurl4t64 | libcurl4, libfreetype6, zlib1g")
 set(CPACK_DEBIAN_PACKAGE_CONTROL_STRICT_PERMISSION TRUE)
 include(CPack)

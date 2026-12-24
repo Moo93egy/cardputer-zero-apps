@@ -38,7 +38,7 @@ IPTV Smarters or any IPTV provider; IPTV Smarters is a trademark of its owners.
   with plot, cast, genre, rating, runtime, Resume / Play from start, and series pages with seasons and episodes.
   The next episode plays on by itself (Settings).
 - **Favorites** and **Recently watched** per profile, with resume points for movies and episodes.
-- **Search** across live channels, movies and series at once.
+- **Search** across live channels, movies and series at once, or inside one category (`/` or Tab in its list).
 - **Guide data**: Xtream `get_short_epg` / `get_simple_data_table`, or an XMLTV file (plain or `.gz`, read as it
   downloads, so even big guides fit in memory). A guide time offset in Settings for providers with the wrong zone.
 - **Video on the Cardputer screen** (scaled to 320x170) or **on an HDMI monitor** (full screen, sound on the monitor
@@ -51,11 +51,11 @@ IPTV Smarters or any IPTV provider; IPTV Smarters is a trademark of its owners.
 
 | Where | Keys |
 |---|---|
-| Lists and menus | Up/Down, Left/Right between panes, Enter open, Esc back (Esc twice on Home quits), a letter jumps in category lists |
+| Lists and menus | Up/Down, Left/Right between panes, Enter open, Esc back (Esc twice on Home quits), a letter jumps in category lists, `r` or the row ↻ Refresh downloads the lists again |
 | Profiles | Enter connect, `a` add, `e` edit, `d` delete |
-| Live channels | Enter watch, `f` favorite, `g` guide, digits: channel number, Space: back to the playing video |
-| Poster walls | arrows move, Enter open, `s` sort, `f` favorite |
-| Player (live) | Up/Down zap, Backspace last channel, `+`/`-` volume, `g` guide, `f` favorite, `o` LCD/HDMI, Tab info bar, Esc stop |
+| Live channels | Enter watch, `/` or Tab search in the category, `h` favorite, `r` refresh the lists, `g` guide, digits: channel number, Space: back to the playing video |
+| Poster walls | arrows move, Enter open, `/` or Tab search in the category, `s` sort, `h` favorite, `r` refresh the list |
+| Player (live) | Up/Down zap, Backspace last channel, `+`/`-` volume, `g` guide, `h` favorite, `o` LCD/HDMI, Tab info bar, Esc stop |
 | Player (movie, episode, catch-up) | Enter or Space pause, Left/Right seek 10 s (held: 30 s), Up/Down volume, `n`/`p` next/previous episode, `o` LCD/HDMI, Esc stop |
 
 ## Arabic
@@ -87,7 +87,9 @@ software by default and can try the Pi's hardware decoder (Settings → Hardware
 - On the Cardputer Zero's OS, plugging in a monitor starts the Raspberry Pi desktop on it, and the desktop then owns
   the screen. SmartZeros finds that desktop (a Wayland socket in `$XDG_RUNTIME_DIR`, else an X11 display in
   `/tmp/.X11-unix`) and plays in a full-screen window on it, with sound through the desktop's sound server (the HDMI
-  sink for "Monitor speakers"). With no desktop running, mpv draws straight to the screen through DRM.
+  sink for "Monitor speakers"; if it has none, the HDMI card's ALSA device). The window (`src/tv`) draws at most
+  1280x720 and the display hardware enlarges it; if it cannot open, mpv's own full-size window is used
+  (`SMARTZEROS_HDMI_WINDOW=mpv` asks for that one). With no desktop running, mpv draws straight to the screen through DRM.
 - The monitor is found in `/sys/class/drm/card*-HDMI-A-*/status`. If it cannot be opened or no picture reaches it
   within 10 s, the video moves to the LCD at the same spot. `SMARTZEROS_OUTPUT=lcd|hdmi` overrides the setting,
   `SMARTZEROS_HDMI_MODE=drm` skips the desktop.
@@ -137,6 +139,7 @@ Environment variables: `SMARTZEROS_DEMO=1`, `SMARTZEROS_HOME` (data folder), `SM
 
 ```
 src/core      logging, crash handler, background worker, picture decoding (stb_image)
+src/tv        the full-screen window on the HDMI monitor's desktop (from ZeroKick)
 src/net       HTTP (libcurl), address handling
 src/iptv      Xtream Codes API, M3U and XMLTV parsers, models, the Source that hides which kind a profile is
 src/store     settings, profiles, favorites and history
@@ -148,6 +151,17 @@ tests         unit tests (no framework)
 
 ## Changes
 
+- 0.3.1: `r`, or the row ↻ Refresh in the category lists, downloads the live channels, films or series again; when the
+  server does not answer, the old lists stay. Favorite is now `h` (heart) everywhere: `f` is the up arrow in lists.
+- 0.3.0: search inside a category of films, series or live channels, filtered while typing. Words in any order; accents
+  and the different spellings of Arabic letters (أ/ا, ة/ه, ى/ي) do not matter, also in the search over everything.
+- 0.2.4: the app keeps the monitor as long as the output is Auto or HDMI: black between channels and in the menus
+  instead of the Pi desktop. The video moves to the LCD when the monitor is unplugged and back when it returns. A
+  channel that does not work no longer moves the picture to the LCD.
+- 0.2.3: keeps more graphics memory free for the video, makes the picture on the monitor smaller when memory runs out
+  anyway, and tries which ALSA name of the monitor's sound card really opens.
+- 0.2.2: on the monitor, sound no longer lands on the Cardputer's speaker when only ALSA knows the HDMI sound card, and
+  the video uses a window of at most 1280x720 that the display hardware enlarges, which takes far less graphics memory.
 - 0.2.1: fonts are installed in a folder named after the package, as the store requires.
 - 0.2.0: Arabic: channel and film names show joined and right to left, and Shift+Space switches the keyboard to
   Arabic for search.

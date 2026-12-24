@@ -26,7 +26,7 @@ class FavoritesScreen : public Screen {
  public:
   explicit FavoritesScreen(App& app) : Screen(app), header_(root_, app.fonts, "\xE2\x99\xA5 Favorites") {
     list_ = std::make_unique<ListView>(root_, app.fonts, 2, 20, 316, 150);
-    header_.set_hint("f on anything saves it");
+    header_.set_hint("h on anything saves it");
   }
 
   void on_show() override {
@@ -183,7 +183,7 @@ class SearchScreen : public Screen {
       }
       return true;
     }
-    if (k.key == Key::Char && k.ch == 'f') {
+    if (k.key == Key::Char && k.ch == 'h') {
       const int i = list_->selected();
       if (i >= 0 && i < static_cast<int>(results_.size())) {
         const bool on = app_.library->toggle_favorite(results_[static_cast<size_t>(i)]);
@@ -243,7 +243,7 @@ class SearchScreen : public Screen {
           catalogue_ = std::move(r.value);
           lowered_.clear();
           lowered_.reserve(catalogue_.size());
-          for (const auto& e : catalogue_) lowered_.push_back(iptv::lower(e.name));
+          for (const auto& e : catalogue_) lowered_.push_back(iptv::fold(e.name));
           loaded_ = true;
           list_->set_empty_text("Type to search " + std::to_string(catalogue_.size()) + " titles");
           search();
@@ -252,7 +252,7 @@ class SearchScreen : public Screen {
 
   void search() {
     if (!loaded_) return;
-    const std::string q = iptv::lower(field_->text());
+    const std::string q = iptv::fold(field_->text());
     results_.clear();
     std::vector<ListView::Row> rows;
     if (q.size() >= 2) {

@@ -361,11 +361,48 @@ bool Playback::render(uint8_t* buf, int w, int h, size_t stride) {
   return engine_->render(buf, w, h, stride);
 }
 
+void Playback::watch_monitor() {
+  const bool there = app_.monitor_connected();
+  monitor_gone_ = there ? 0 : monitor_gone_ + 1;
+  if (there && monitor_seen_ && !monitor_there_) {
+    log::info("HDMI monitor plugged in");
+    force_lcd_ = false;
+    move_to_monitor_ = active_ && !out_.hdmi;
+  }
+  if (there || monitor_gone_ >= 2) {
+    monitor_there_ = there;
+    monitor_seen_ = true;
+  }
+  const double at = is_live() ? 0 : state_.position_s;
+  if (monitor_gone_ >= 2 && active_ && out_.hdmi) {
+    log::info("HDMI monitor unplugged, playing on the LCD");
+    app_.toast->show("Monitor unplugged. Playing here.", Toast::Kind::Info, 2500);
+    save_progress();
+    engine_->stop();
+    start_current(at);
+  }
+  if (monitor_gone_ == 1) return;  // decide next time
+  const player::VideoOut out = app_.video_out();
+  engine_->hold_monitor(out.hdmi && !(active_ && force_lcd_) ? &out : nullptr, now_);
+  if (!active_ || out_.hdmi || !out.hdmi) move_to_monitor_ = false;
+  // Plugging it in starts the desktop, which takes a while: move once our window is there.
+  if (move_to_monitor_ && engine_->holds_monitor()) {
+    move_to_monitor_ = false;
+    save_progress();
+    engine_->stop();
+    start_current(at);
+  }
+}
+
 void Playback::tick(uint32_t now) {
   now_ = now;
+  if (now - monitor_at_ >= 1000) {
+    monitor_at_ = now;
+    watch_monitor();
+  }
   if (!active_) return;
   state_ = engine_->poll(now);
-  if (out_.hdmi && (state_.failed || engine_->video_output_failed())) {
+  if (out_.hdmi && engine_->video_output_failed()) {
     log::warn("HDMI playback failed (%s), moving to the LCD", state_.error.c_str());
     app_.toast->show("The HDMI monitor did not work. Playing here.", Toast::Kind::Warning, 3000);
     const double at = is_live() ? 0 : state_.position_s;
