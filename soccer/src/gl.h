@@ -7,6 +7,7 @@
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
 #include <GLES2/gl2.h>
+#include <GLES2/gl2ext.h>
 
 #include <string>
 
@@ -112,6 +113,9 @@ struct SharedPicture {
 // `plain`: rows of pixels one after the other; otherwise as the chip likes it best. False if it cannot be done.
 bool make_shared(SharedPicture& p, int w, int h, bool plain);
 void drop_shared(SharedPicture& p);
+
+// The depth of the bound picture is not needed any more; saves the chip from writing it to memory.
+void forget_depth();
 
 GLuint make_program(const char* vertex, const char* fragment);  // attributes a, b, c at 0, 1, 2
 

@@ -65,6 +65,8 @@ class Tv {
   const Frames::Frame& frame() const { return *frame_; }
   int width() const { return out_->width(); }
   int height() const { return out_->height(); }
+  // next() waits for the monitor, which sets the pace of the game. A faster one would be too fast for that.
+  bool sets_pace() const { return out_->refresh() < 62; }
   void show();
   // For the settings, e.g. "1280x720, 60 pictures/s, desktop".
   const std::string& status() const { return status_; }
