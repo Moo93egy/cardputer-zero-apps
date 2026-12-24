@@ -239,8 +239,7 @@ class MpvPlayer : public Player {
     // mpv_initialize at once, and mpv's own reason goes to the log before the next one.
     std::vector<Surface> tries;
     if (on_desktop) {
-      const char* own = std::getenv("SMARTZEROS_HDMI_WINDOW");  // "mpv": skip our own window
-      if (!out.desktop.wayland_displays.empty() && !(own && std::strcmp(own, "mpv") == 0))
+      if (own_window(out))
         tries.push_back({out.desktop.wayland_displays.front(), "", "", "libmpv"});
       for (const auto& w : out.desktop.wayland_displays) {
         tries.push_back({w, "", "wayland", "gpu"});
@@ -393,9 +392,13 @@ class MpvPlayer : public Player {
         used = s;
         drain_init_log(false);
         if (s.vo != "libmpv" || !on_desktop) break;
-        std::vector<std::string> sockets;
-        for (const auto& w : out.desktop.wayland_displays) sockets.push_back(out.desktop.runtime_dir + "/" + w);
-        if (window_.open(mpv_, sockets, why)) break;
+        if (window_.lost()) window_.close();
+        window_.open(sockets(out));
+        if (window_.wait(why) && window_.attach(mpv_, why)) {
+          in_window_ = true;
+          break;
+        }
+        window_.close();  // makes room for mpv's own
       } else {
         why = mpv_error_string(irc);
       }
@@ -442,14 +445,15 @@ class MpvPlayer : public Player {
   }
 
   void stop() override {
-    if (window_.pictures() > 0 && mpv_) {
+    if (in_window_ && mpv_) {
       int64_t late = 0, skipped = 0;
       mpv_get_property(mpv_, "frame-drop-count", MPV_FORMAT_INT64, &late);
       mpv_get_property(mpv_, "decoder-frame-drop-count", MPV_FORMAT_INT64, &skipped);
       log::info("player: HDMI window showed %d pictures, %d came too late, %d not decoded", window_.pictures(),
                 static_cast<int>(late), static_cast<int>(skipped));
     }
-    window_.close();  // it draws with the core: always before it
+    if (in_window_) window_.detach();  // it draws with the core: always before it. The window stays, black.
+    in_window_ = false;
     if (render_) {
       mpv_render_context_free(render_);  // always before the core
       render_ = nullptr;
@@ -486,6 +490,7 @@ class MpvPlayer : public Player {
           state_.ended = true;
         } else if (e && e->reason == MPV_END_FILE_REASON_ERROR) {
           state_.failed = true;
+          if (hdmi_ && e->error == MPV_ERROR_VO_INIT_FAILED) vo_failed_ = true;
           state_.error = std::string("playback error: ") + mpv_error_string(e->error);
           log::error("%s", state_.error.c_str());
         }
@@ -577,7 +582,26 @@ class MpvPlayer : public Player {
     }
   }
 
-  bool video_output_failed() const override { return vo_failed_ || window_.lost(); }
+  bool video_output_failed() override { return vo_failed_ || (in_window_ && window_.lost()); }
+
+  void hold_monitor(const VideoOut* out, uint32_t now) override {
+    if (!out || !own_window(*out)) {
+      if (!in_window_) window_.close();
+      return;
+    }
+    if (mpv_ && hdmi_) return;  // the monitor is in use, by our window or by mpv's
+    if (window_.lost()) {
+      std::string why;
+      window_.wait(why);
+      if (why != hold_error_) log::warn("player: cannot hold the monitor: %s", why.c_str());
+      hold_error_ = why;
+      window_.close();
+      hold_retry_ = now + 3000;
+    }
+    if (static_cast<int32_t>(now - hold_retry_) >= 0) window_.open(sockets(*out));
+  }
+
+  bool holds_monitor() override { return window_.is_open(); }
 
   // Through the desktop's sound server: the HDMI sink for the monitor, another one for the
   // Cardputer's speaker. Leaves "auto" when no sink matches.
@@ -624,6 +648,16 @@ class MpvPlayer : public Player {
     mpv_set_property(mpv_, "volume", MPV_FORMAT_DOUBLE, &v);
   }
 
+  static bool own_window(const VideoOut& out) {
+    const char* own = std::getenv("SMARTZEROS_HDMI_WINDOW");  // "mpv": skip our own window
+    return out.hdmi && !out.desktop.wayland_displays.empty() && !(own && std::strcmp(own, "mpv") == 0);
+  }
+  static std::vector<std::string> sockets(const VideoOut& out) {
+    std::vector<std::string> all;
+    for (const auto& w : out.desktop.wayland_displays) all.push_back(out.desktop.runtime_dir + "/" + w);
+    return all;
+  }
+
  private:
   bool fail(const std::string& what) {
     log::error("player: %s", what.c_str());
@@ -636,6 +670,9 @@ class MpvPlayer : public Player {
   mpv_handle* mpv_ = nullptr;
   mpv_render_context* render_ = nullptr;
   DesktopVideo window_;
+  bool in_window_ = false;  // this video plays in window_
+  uint32_t hold_retry_ = 0;
+  std::string hold_error_;
   State state_;
   bool video_ = false;
   bool hdmi_ = false;

@@ -13,21 +13,31 @@
 
 namespace smartzeros::player {
 
-bool DesktopVideo::open(mpv_handle* mpv, const std::vector<std::string>& sockets, std::string& error) {
-  close();
-  start_ = Start::Waiting;
+void DesktopVideo::open(const std::vector<std::string>& sockets) {
+  if (thread_.joinable()) return;
+  state_ = State::Opening;
+  error_.clear();
+  wanted_ = attached_ = nullptr;
   wake_ = quit_ = false;
-  lost_ = false;
   short_of_memory_ = false;
-  pictures_ = 0;
-  thread_ = std::thread(&DesktopVideo::run, this, mpv, sockets);
+  thread_ = std::thread(&DesktopVideo::run, this, sockets);
+}
+
+bool DesktopVideo::wait(std::string& error) {
   std::unique_lock<std::mutex> lock(mutex_);
-  changed_.wait(lock, [this] { return start_ != Start::Waiting; });
-  if (start_ == Start::Ready) return true;
-  error = error_;
-  lock.unlock();
-  close();
-  return false;
+  changed_.wait(lock, [this] { return state_ != State::Opening; });
+  if (state_ != State::Open) error = error_;
+  return state_ == State::Open;
+}
+
+bool DesktopVideo::is_open() {
+  std::lock_guard<std::mutex> lock(mutex_);
+  return state_ == State::Open;
+}
+
+bool DesktopVideo::lost() {
+  std::lock_guard<std::mutex> lock(mutex_);
+  return state_ == State::Lost;
 }
 
 void DesktopVideo::close() {
@@ -38,92 +48,154 @@ void DesktopVideo::close() {
   }
   changed_.notify_all();
   thread_.join();
+  state_ = State::Closed;
 }
 
-void DesktopVideo::answer(Start s, const std::string& error) {
-  std::lock_guard<std::mutex> lock(mutex_);
-  if (start_ != Start::Waiting) return;
-  start_ = s;
-  error_ = error;
+bool DesktopVideo::attach(mpv_handle* mpv, std::string& error) {
+  std::unique_lock<std::mutex> lock(mutex_);
+  pictures_ = 0;
+  error_.clear();
+  wanted_ = mpv;
   changed_.notify_all();
+  changed_.wait(lock, [&] { return attached_ == mpv || wanted_ != mpv || state_ != State::Open; });
+  if (attached_ == mpv) return true;
+  error = error_.empty() ? "the window on the monitor is gone" : error_;
+  return false;
 }
 
-void DesktopVideo::run(mpv_handle* mpv, std::vector<std::string> sockets) {
+void DesktopVideo::detach() {
+  std::unique_lock<std::mutex> lock(mutex_);
+  wanted_ = nullptr;
+  changed_.notify_all();
+  changed_.wait(lock, [this] { return !attached_; });  // the thread lets go before it ends, too
+}
+
+void DesktopVideo::run(std::vector<std::string> sockets) {
   std::string error;
   try {
-    if (tv::start_gl(error)) draw(mpv, sockets);
+    if (tv::start_gl(error)) draw(sockets, error);
   } catch (const std::exception& e) {
     error = e.what();
   }
   tv::stop_gl();
-  answer(Start::Failed, error);  // does nothing after a good start
+  std::lock_guard<std::mutex> lock(mutex_);
+  if (error_.empty()) error_ = error;
+  state_ = State::Lost;
+  changed_.notify_all();
 }
 
-void DesktopVideo::draw(mpv_handle* mpv, const std::vector<std::string>& sockets) {
-  std::string error = "no desktop";
+// Lets go of the old player and takes the wanted one.
+mpv_render_context* DesktopVideo::follow(mpv_render_context* render) {
+  mpv_handle* wanted;
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (wanted_ == attached_) return render;
+    wanted = wanted_;
+  }
+  // Without the lock: mpv calls back into us while it frees and creates.
+  if (render) {
+    mpv_render_context_set_update_callback(render, nullptr, nullptr);
+    mpv_render_context_free(render);
+    render = nullptr;
+  }
+  int rc = 0;
+  if (wanted) {
+    mpv_opengl_init_params gl{[](void*, const char* name) { return reinterpret_cast<void*>(tv::eglGetProcAddress(name)); }, nullptr};
+    mpv_render_param params[] = {{MPV_RENDER_PARAM_API_TYPE, const_cast<char*>(MPV_RENDER_API_TYPE_OPENGL)},
+                                 {MPV_RENDER_PARAM_OPENGL_INIT_PARAMS, &gl},
+                                 {MPV_RENDER_PARAM_INVALID, nullptr}};
+    rc = mpv_render_context_create(&render, wanted, params);
+    if (rc < 0) render = nullptr;
+  }
+  if (render) {
+    mpv_render_context_set_update_callback(
+        render,
+        [](void* self) {
+          auto* v = static_cast<DesktopVideo*>(self);
+          std::lock_guard<std::mutex> lock(v->mutex_);
+          v->wake_ = true;
+          v->changed_.notify_all();
+        },
+        this);
+  }
+  std::lock_guard<std::mutex> lock(mutex_);
+  attached_ = render ? wanted : nullptr;
+  if (rc < 0) {
+    error_ = std::string("mpv cannot draw: ") + mpv_error_string(rc);
+    wanted_ = nullptr;
+  }
+  changed_.notify_all();
+  return render;
+}
+
+void DesktopVideo::draw(const std::vector<std::string>& sockets, std::string& error) {
+  error = "no desktop";
   std::unique_ptr<tv::Output> out;
   for (const std::string& s : sockets) {
     if ((out = tv::open_wayland(s, error))) break;
   }
-  if (!out) return answer(Start::Failed, error);
-
-  mpv_opengl_init_params gl{[](void*, const char* name) { return reinterpret_cast<void*>(tv::eglGetProcAddress(name)); }, nullptr};
-  mpv_render_param params[] = {{MPV_RENDER_PARAM_API_TYPE, const_cast<char*>(MPV_RENDER_API_TYPE_OPENGL)},
-                               {MPV_RENDER_PARAM_OPENGL_INIT_PARAMS, &gl},
-                               {MPV_RENDER_PARAM_INVALID, nullptr}};
-  mpv_render_context* render = nullptr;
-  if (const int rc = mpv_render_context_create(&render, mpv, params); rc < 0) {
-    return answer(Start::Failed, std::string("mpv cannot draw: ") + mpv_error_string(rc));
-  }
-  mpv_render_context_set_update_callback(
-      render,
-      [](void* self) {
-        auto* v = static_cast<DesktopVideo*>(self);
-        std::lock_guard<std::mutex> lock(v->mutex_);
-        v->wake_ = true;
-        v->changed_.notify_all();
-      },
-      this);
+  if (!out) return;
+  error.clear();
   log::info("player: HDMI window %dx%d, %s, %.0f Hz", out->width(), out->height(), out->name().c_str(), out->refresh());
-  answer(Start::Ready, "");
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    state_ = State::Open;
+    changed_.notify_all();
+  }
 
+  mpv_render_context* render = nullptr;
   auto shrunk = std::chrono::steady_clock::now() - std::chrono::hours(1);
-  bool wanted = true;  // the first picture is black and covers the desktop while the stream loads
+  bool draw = true;  // a black picture first
   for (;;) {
     {
       std::unique_lock<std::mutex> lock(mutex_);
-      if (!wanted) changed_.wait_for(lock, std::chrono::milliseconds(100), [this] { return wake_ || quit_; });
+      if (!draw) changed_.wait_for(lock, std::chrono::milliseconds(100), [this] { return wake_ || quit_ || wanted_ != attached_; });
       if (quit_) break;
       wake_ = false;
     }
-    if (mpv_render_context_update(render) & MPV_RENDER_UPDATE_FRAME) wanted = true;
-    if (out->idle()) wanted = true;
+    mpv_render_context* before = render;
+    render = follow(render);
+    if (render != before) draw = true;
+    if (render && (mpv_render_context_update(render) & MPV_RENDER_UPDATE_FRAME)) draw = true;
+    if (out->idle()) draw = true;
     if (short_of_memory_.exchange(false) && std::chrono::steady_clock::now() - shrunk > std::chrono::seconds(3)) {
       shrunk = std::chrono::steady_clock::now();
       if (out->smaller()) {
         log::warn("player: graphics memory is short, HDMI window now %dx%d, %s", out->width(), out->height(), out->name().c_str());
-        wanted = true;
+        draw = true;
       }
     }
     if (!out->alive()) {
       log::warn("player: the window on the monitor is gone");
-      lost_ = true;
       break;
     }
-    if (!wanted) continue;
+    if (!draw) continue;
     tv::Frames::Frame* frame = out->next();
     if (!frame) continue;
-    mpv_opengl_fbo fbo{static_cast<int>(frame->fbo), out->width(), out->height(), 0};
-    mpv_render_param draw[] = {{MPV_RENDER_PARAM_OPENGL_FBO, &fbo}, {MPV_RENDER_PARAM_INVALID, nullptr}};
-    if (mpv_render_context_render(render, draw) >= 0) {
+    if (render) {
+      mpv_opengl_fbo fbo{static_cast<int>(frame->fbo), out->width(), out->height(), 0};
+      mpv_render_param params[] = {{MPV_RENDER_PARAM_OPENGL_FBO, &fbo}, {MPV_RENDER_PARAM_INVALID, nullptr}};
+      if (mpv_render_context_render(render, params) >= 0) {
+        out->show(*frame);
+        mpv_render_context_report_swap(render);
+        ++pictures_;
+      }
+    } else {
+      tv::glBindFramebuffer(GL_FRAMEBUFFER, frame->fbo);
+      tv::glClearColor(0, 0, 0, 1);
+      tv::glClear(GL_COLOR_BUFFER_BIT);
       out->show(*frame);
-      mpv_render_context_report_swap(render);
-      ++pictures_;
     }
-    wanted = false;
+    draw = false;
   }
-  mpv_render_context_set_update_callback(render, nullptr, nullptr);
-  mpv_render_context_free(render);
+  if (render) {
+    mpv_render_context_set_update_callback(render, nullptr, nullptr);
+    mpv_render_context_free(render);
+  }
+  std::lock_guard<std::mutex> lock(mutex_);
+  state_ = State::Lost;
+  attached_ = nullptr;
+  changed_.notify_all();
 }
 
 }  // namespace smartzeros::player

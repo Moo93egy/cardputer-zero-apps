@@ -37,6 +37,8 @@ namespace smartzeros::tv {
   X(PFNGLCHECKFRAMEBUFFERSTATUSPROC, glCheckFramebufferStatus) \
   X(PFNGLDELETEFRAMEBUFFERSPROC, glDeleteFramebuffers) \
   X(PFNGLDELETETEXTURESPROC, glDeleteTextures) \
+  X(PFNGLCLEARCOLORPROC, glClearColor) \
+  X(PFNGLCLEARPROC, glClear) \
   X(PFNGLFLUSHPROC, glFlush) \
   X(PFNGLREADPIXELSPROC, glReadPixels)
 

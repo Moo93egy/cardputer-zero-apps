@@ -110,6 +110,8 @@ class Playback {
   void start_current(double start_s);
   void save_progress();
   void refresh_guide();
+  // Keeps the monitor covered as long as the output setting includes it, and follows it being plugged in and out.
+  void watch_monitor();
 
   App& app_;
   std::unique_ptr<player::Player> engine_;
@@ -127,6 +129,11 @@ class Playback {
   uint32_t now_ = 0;
   uint32_t guide_at_ = 0;
   int retries_ = 0;
+  uint32_t monitor_at_ = 0;
+  bool monitor_there_ = false;
+  bool monitor_seen_ = false;  // monitor_there_ holds a first answer
+  int monitor_gone_ = 0;       // checks in a row without it: a TV that changes its input blinks
+  bool move_to_monitor_ = false;
   std::vector<iptv::Programme> guide_;
   Worker::Alive alive_;
 };

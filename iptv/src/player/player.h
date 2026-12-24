@@ -93,7 +93,12 @@ class Player {
   virtual void set_volume(int percent) = 0;
   // HDMI only: true when the stream plays but no picture reaches the monitor (the video output
   // did not open). The caller then moves the video to the LCD.
-  virtual bool video_output_failed() const { return false; }
+  virtual bool video_output_failed() { return false; }
+  // Keeps the desktop on the monitor covered, also while nothing plays: a black window that start() then uses.
+  // Null: gives the monitor back. Cheap; call it now and then, it also tries again after the desktop went away.
+  virtual void hold_monitor(const VideoOut* /*out*/, uint32_t /*now_ms*/) {}
+  // The held window is there.
+  virtual bool holds_monitor() { return false; }
 };
 
 // `fake`: a stand-in that pretends to play (demo mode, simulator screenshots, tests). Otherwise

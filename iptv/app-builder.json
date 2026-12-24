@@ -1,6 +1,6 @@
 {
   "package_name": "iptv-smartzeros",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "app_name": "IPTV SmartZeros",
   "bin_name": "smartzeros",
   "description": "IPTV player for Xtream Codes and M3U playlists: live TV with a guide and catch-up, movies and series.",
