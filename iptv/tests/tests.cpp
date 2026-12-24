@@ -506,6 +506,21 @@ void test_audio_choice() {
   CHECK(player::audio_outputs_for("pulse/x") == "pulse,pipewire,alsa,");
 }
 
+void test_title_search() {
+  std::vector<std::string> t;
+  for (const char* n : {"The Godfather", "Amélie", "Father of the Bride", "ÉCOLE", "فِيلم أحمد", "المدرسة", "مصطفى", "君の名は"}) t.push_back(iptv::fold(n));
+  auto find = [&t](const char* q) { return iptv::search_titles(t, q); };
+  using V = std::vector<int>;
+  CHECK(find("") == (V{0, 1, 2, 3, 4, 5, 6, 7}) && find("  ").size() == 8);
+  CHECK(find("father") == (V{2, 0}));  // the one that starts with it first
+  CHECK(find("father the") == (V{2, 0}) && find("god  THE") == (V{0}));
+  CHECK(find("amelie") == (V{1}) && find("AMÉLIE") == (V{1}) && find("ecole") == (V{3}));
+  CHECK(find("احمد") == (V{4}) && find("أحمد") == (V{4}) && find("فيلم") == (V{4}));
+  CHECK(find("مدرسه") == (V{5}) && find("مصطفي") == (V{6}) && find("名") == (V{7}));
+  CHECK(find("zzz").empty());
+  CHECK(iptv::fold("\xC3") == "\xC3" && iptv::fold("a\xD8") == "a\xD8");  // cut in the middle of a letter
+}
+
 }  // namespace
 
 int main() {
@@ -525,6 +540,7 @@ int main() {
   test_hdmi_detect();
   test_desktop_detect();
   test_audio_choice();
+  test_title_search();
   std::printf("%d checks, %d failed\n", g_checks, g_failed);
   return g_failed == 0 ? 0 : 1;
 }

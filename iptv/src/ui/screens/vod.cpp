@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <memory>
+#include <numeric>
 
 #include "core/log.h"
 #include "platform/platform.h"
@@ -119,14 +120,19 @@ class GridScreen : public Screen {
     lv_obj_align(count_, LV_ALIGN_TOP_RIGHT, -6, 5);
     info_ = make_label(root_, app.fonts.small, color::kAccent, title_);
     lv_obj_set_pos(info_, 6, 20);
-    lv_obj_set_width(info_, 308);
+    lv_obj_set_width(info_, 256);
+    hint_ = make_label(root_, app.fonts.small, color::kDim, "/ search");
+    lv_obj_align(hint_, LV_ALIGN_TOP_RIGHT, -6, 20);
     lv_label_set_long_mode(info_, LV_LABEL_LONG_MODE_DOTS);
     lv_obj_set_height(info_, lv_font_get_line_height(lv_obj_get_style_text_font(info_, LV_PART_MAIN)));
     for (int i = 0; i < kCols * 2; ++i) cards_.push_back(std::make_unique<Card>(root_, app.fonts, kCellW, kCellH, 0));
     empty_ = make_label(root_, app.fonts.normal, color::kDim, "Loading...");
     lv_obj_align(empty_, LV_ALIGN_CENTER, 0, 16);
+    // Over the title while searching. Its own label stays above the edge of the screen.
+    field_ = std::make_unique<TextField>(root_, app.fonts, 4, -15, 244, "");
+    field_->set_visible(false);
     if (use_fixed) {
-      items_ = std::move(fixed);
+      original_ = std::move(fixed);
       loaded_ = true;
     } else {
       auto src = app.source;
@@ -139,21 +145,37 @@ class GridScreen : public Screen {
               lv_label_set_text(empty_, "Could not load this list");
               return;
             }
-            items_ = std::move(r.value);
-            original_ = items_;
-            redraw();
+            original_ = std::move(r.value);
+            all_ = original_;
+            filter();
           });
     }
-    original_ = items_;
-    redraw();
+    all_ = original_;
+    filter();
   }
+
+  bool wants_text() const override { return in_field_; }
 
   void on_show() override { redraw(); }
 
   bool on_key(const KeyEvent& k) override {
-    const int n = static_cast<int>(items_.size());
+    const int n = static_cast<int>(shown_.size());
     if (k.key == Key::Esc) {
-      app_.nav->pop();
+      if (searching_) close_search();
+      else app_.nav->pop();
+      return true;
+    }
+    if (in_field_) {
+      if (k.key == Key::Down || k.key == Key::Enter || k.key == Key::Tab) {
+        if (n > 0) set_field(false);
+      } else if (field_->handle_key(k)) {
+        sel_ = top_row_ = 0;
+        filter();
+      }
+      return true;
+    }
+    if (k.key == Key::Tab || (k.key == Key::Char && k.ch == '/')) {
+      open_search();
       return true;
     }
     if (n == 0) return true;
@@ -167,10 +189,10 @@ class GridScreen : public Screen {
       case Key::PageDown: s = std::min(n - 1, sel_ + kCols * 2); break;
       case Key::Home: s = 0; break;
       case Key::End: s = n - 1; break;
-      case Key::Enter: open_entry(app_, items_[static_cast<size_t>(sel_)], items_, sel_); return true;
+      case Key::Enter: open_entry(app_, item(sel_), all_, shown_[static_cast<size_t>(sel_)]); return true;
       case Key::Char:
         if (k.ch == 'f') {
-          const bool on = app_.library->toggle_favorite(items_[static_cast<size_t>(sel_)]);
+          const bool on = app_.library->toggle_favorite(item(sel_));
           app_.toast->show(on ? "Added to favorites" : "Removed from favorites", Toast::Kind::Info, 1500);
           redraw();
           return true;
@@ -204,11 +226,63 @@ class GridScreen : public Screen {
   static constexpr int kGap = 5;
   static constexpr int kGridTop = 36;
 
+  const iptv::Entry& item(int i) const { return all_[static_cast<size_t>(shown_[static_cast<size_t>(i)])]; }
+
+  void set_field(bool on) {
+    in_field_ = on;
+    field_->set_focused(on);
+    redraw();
+  }
+
+  void open_search() {
+    if (!loaded_ || all_.empty()) return;
+    if (!searching_) {
+      searching_ = true;
+      lv_obj_add_flag(name_, LV_OBJ_FLAG_HIDDEN);
+      lv_obj_set_y(info_, 21);
+      lv_obj_add_flag(hint_, LV_OBJ_FLAG_HIDDEN);
+      lv_obj_set_width(info_, 308);
+      field_->set_visible(true);
+    }
+    set_field(true);
+  }
+
+  // The whole category again, on the title that was found.
+  void close_search() {
+    const int at = shown_.empty() ? 0 : shown_[static_cast<size_t>(sel_)];
+    searching_ = in_field_ = false;
+    field_->set_text("");
+    field_->set_focused(false);
+    field_->set_visible(false);
+    lv_obj_remove_flag(name_, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_set_y(info_, 20);
+    lv_obj_remove_flag(hint_, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_set_width(info_, 256);
+    sel_ = at;
+    filter();
+  }
+
+  void filter() {
+    if (searching_ && folded_.size() != all_.size()) {
+      folded_.clear();
+      folded_.reserve(all_.size());
+      for (const auto& e : all_) folded_.push_back(iptv::fold(e.kind == iptv::Kind::Episode ? e.series_name + " " + e.name : e.name));
+    }
+    if (searching_) {
+      shown_ = iptv::search_titles(folded_, field_->text());
+    } else {
+      shown_.resize(all_.size());
+      std::iota(shown_.begin(), shown_.end(), 0);
+    }
+    redraw();
+  }
+
   void cycle_sort() {
     static const char* names[] = {"Server order", "A to Z", "Newest added", "Best rated", "Year"};
     sort_ = (sort_ + 1) % 5;
-    items_ = original_;
-    auto by = [this](auto cmp) { std::stable_sort(items_.begin(), items_.end(), cmp); };
+    all_ = original_;
+    folded_.clear();
+    auto by = [this](auto cmp) { std::stable_sort(all_.begin(), all_.end(), cmp); };
     switch (sort_) {
       case 1: by([](const iptv::Entry& a, const iptv::Entry& b) { return iptv::lower(a.name) < iptv::lower(b.name); }); break;
       case 2: by([](const iptv::Entry& a, const iptv::Entry& b) { return std::atoll(a.added.c_str()) > std::atoll(b.added.c_str()); }); break;
@@ -218,15 +292,15 @@ class GridScreen : public Screen {
     }
     sel_ = top_row_ = 0;
     app_.toast->show(std::string("Sorted: ") + names[sort_], Toast::Kind::Info, 1200);
-    redraw();
+    filter();
   }
 
   int jump(char c) {
     const char want = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    const int n = static_cast<int>(items_.size());
+    const int n = static_cast<int>(shown_.size());
     for (int step = 1; step <= n; ++step) {
       const int i = (sel_ + step) % n;
-      const std::string& t = items_[static_cast<size_t>(i)].name;
+      const std::string& t = item(i).name;
       size_t p = 0;
       while (p < t.size() && !std::isalnum(static_cast<unsigned char>(t[p]))) ++p;
       if (p < t.size() && std::tolower(static_cast<unsigned char>(t[p])) == want) return i;
@@ -235,7 +309,7 @@ class GridScreen : public Screen {
   }
 
   void redraw() {
-    const int n = static_cast<int>(items_.size());
+    const int n = static_cast<int>(shown_.size());
     sel_ = std::clamp(sel_, 0, std::max(0, n - 1));
     const int row = sel_ / kCols;
     if (row < top_row_) top_row_ = row;
@@ -249,39 +323,49 @@ class GridScreen : public Screen {
       }
       const int r = i / kCols, col = i % kCols;
       c.set_pos(x0_ + col * (kCellW + kGap), kGridTop + r * (kCellH + kGap));
-      const iptv::Entry& e = items_[static_cast<size_t>(idx)];
+      const iptv::Entry& e = item(idx);
       int pct = 0;
       if (e.is_video_on_demand()) {
         if (const store::HistoryItem* h = app_.library->find(e.key())) pct = h->finished() ? 0 : h->percent();
       }
       c.set(e.kind == iptv::Kind::Episode ? e.series_name : e.name, image_of(e), "", "", pct,
             app_.library->is_favorite(e) ? "\xE2\x99\xA5" : "");
-      c.set_selected(idx == sel_);
+      c.set_selected(idx == sel_ && !in_field_);
       c.set_visible(true);
       c.refresh(*app_.images);
     }
-    lv_label_set_text(count_, n > 0 ? (std::to_string(sel_ + 1) + " / " + std::to_string(n)).c_str() : "");
+    lv_label_set_text(count_, in_field_ ? (std::to_string(n) + " found").c_str()
+                              : n > 0   ? (std::to_string(sel_ + 1) + " / " + std::to_string(n)).c_str()
+                                        : "");
     if (n == 0) {
-      lv_label_set_text(empty_, loaded_ ? "Nothing here yet" : "Loading...");
+      lv_label_set_text(empty_, searching_ ? "Nothing found" : loaded_ ? "Nothing here yet" : "Loading...");
       lv_obj_remove_flag(empty_, LV_OBJ_FLAG_HIDDEN);
-      lv_label_set_text(info_, title_.c_str());
+      lv_label_set_text(info_, (searching_ ? "Search in " + title_ : title_).c_str());
       return;
     }
     lv_obj_add_flag(empty_, LV_OBJ_FLAG_HIDDEN);
-    const iptv::Entry& cur = items_[static_cast<size_t>(sel_)];
+    const iptv::Entry& cur = item(sel_);
     lv_label_set_text(name_, (cur.kind == iptv::Kind::Episode ? cur.series_name + " " + iptv::episode_label(cur) : cur.name).c_str());
     std::string info = iptv::info_line(cur);
-    if (info.empty()) info = title_;
+    if (in_field_) info = "Search in " + title_ + " \xC2\xB7 Enter: to the results \xC2\xB7 Esc: close";
+    else if (searching_) info = cur.name + (info.empty() ? "" : " \xC2\xB7 " + info);  // the field covers the name
+    else if (info.empty()) info = title_;
     lv_label_set_text(info_, info.c_str());
   }
 
   iptv::Kind kind_;
   std::string title_;
-  std::vector<iptv::Entry> items_, original_;
+  std::vector<iptv::Entry> original_, all_;  // as the server sends them; sorted
+  std::vector<int> shown_;                   // the ones on the wall, places in all_
+  std::vector<std::string> folded_;          // titles of all_ for the search, made when it opens
+  std::unique_ptr<TextField> field_;
+  bool searching_ = false;
+  bool in_field_ = false;
   std::vector<std::unique_ptr<Card>> cards_;
   lv_obj_t* name_;
   lv_obj_t* count_;
   lv_obj_t* info_;
+  lv_obj_t* hint_;
   lv_obj_t* empty_;
   int x0_ = 0;
   int sel_ = 0;

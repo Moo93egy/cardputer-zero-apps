@@ -38,7 +38,7 @@ IPTV Smarters or any IPTV provider; IPTV Smarters is a trademark of its owners.
   with plot, cast, genre, rating, runtime, Resume / Play from start, and series pages with seasons and episodes.
   The next episode plays on by itself (Settings).
 - **Favorites** and **Recently watched** per profile, with resume points for movies and episodes.
-- **Search** across live channels, movies and series at once.
+- **Search** across live channels, movies and series at once, or inside one category (`/` or Tab in its list).
 - **Guide data**: Xtream `get_short_epg` / `get_simple_data_table`, or an XMLTV file (plain or `.gz`, read as it
   downloads, so even big guides fit in memory). A guide time offset in Settings for providers with the wrong zone.
 - **Video on the Cardputer screen** (scaled to 320x170) or **on an HDMI monitor** (full screen, sound on the monitor
@@ -53,8 +53,8 @@ IPTV Smarters or any IPTV provider; IPTV Smarters is a trademark of its owners.
 |---|---|
 | Lists and menus | Up/Down, Left/Right between panes, Enter open, Esc back (Esc twice on Home quits), a letter jumps in category lists |
 | Profiles | Enter connect, `a` add, `e` edit, `d` delete |
-| Live channels | Enter watch, `f` favorite, `g` guide, digits: channel number, Space: back to the playing video |
-| Poster walls | arrows move, Enter open, `s` sort, `f` favorite |
+| Live channels | Enter watch, `/` or Tab search in the category, `f` favorite, `g` guide, digits: channel number, Space: back to the playing video |
+| Poster walls | arrows move, Enter open, `/` or Tab search in the category, `s` sort, `f` favorite |
 | Player (live) | Up/Down zap, Backspace last channel, `+`/`-` volume, `g` guide, `f` favorite, `o` LCD/HDMI, Tab info bar, Esc stop |
 | Player (movie, episode, catch-up) | Enter or Space pause, Left/Right seek 10 s (held: 30 s), Up/Down volume, `n`/`p` next/previous episode, `o` LCD/HDMI, Esc stop |
 
@@ -151,6 +151,8 @@ tests         unit tests (no framework)
 
 ## Changes
 
+- 0.3.0: search inside a category of films, series or live channels, filtered while typing. Words in any order; accents
+  and the different spellings of Arabic letters (أ/ا, ة/ه, ى/ي) do not matter, also in the search over everything.
 - 0.2.4: the app keeps the monitor as long as the output is Auto or HDMI: black between channels and in the menus
   instead of the Pi desktop. The video moves to the LCD when the monitor is unplugged and back when it returns. A
   channel that does not work no longer moves the picture to the LCD.

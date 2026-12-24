@@ -174,6 +174,12 @@ std::string info_line(const Entry& e);                // "2019 · ★ 7.8 · 1h 
 std::string episode_label(const Entry& e);            // "S1 E3 · Title"
 std::string fnv_hex(const std::string& s);
 std::string lower(std::string s);
+// A title or a typed search made comparable: small letters, no accents, one form for the Arabic letters that people
+// write in different ways (أ إ آ ا, ة ه, ى ي), no Arabic vowel marks.
+std::string fold(const std::string& text);
+// For a search as it is typed: which of these folded titles have every word of `query`, in any order. Titles that
+// start with the query come first. An empty query finds all.
+std::vector<int> search_titles(const std::vector<std::string>& folded, const std::string& query);
 // True for "adult", "xxx", "18+" categories (hidden when Settings asks).
 bool looks_adult(const std::string& name);
 
