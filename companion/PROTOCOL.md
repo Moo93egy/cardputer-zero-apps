@@ -15,11 +15,20 @@ The device shows a QR code with this link. It is valid while the pairing screen 
 - `s`: 16 random bytes, base64url without padding. It never travels over the air.
 - `h`: empty when the device has no network. The phone then uses Bluetooth LE.
 
+The second code of the pairing page is for a browser, on a phone without the Android app. It holds the same secret:
+
+    http://<IPv4>:8638/#<secret>
+
+A browser does not send what is behind the `#`. The page removes it from the address and pairs like the app does.
+
 ## Transports
 
-Both carry the same messages.
+All carry the same messages.
 
 **TCP**, port 8637: each message is a 4-byte big-endian length and then the bytes, at most 1 MiB.
+
+**WebSocket**, `ws://<IPv4>:8638/ws`, for the page in `device/web`: each message is one binary frame, at most 1 MiB.
+Only the page itself may open it (the `Origin` must match).
 
 **Bluetooth LE**: service `7a65726f-6c69-4e6b-8001-00805f9b34fb`.
 
@@ -66,11 +75,12 @@ then data; no answer).
 | `wifi.scan` | `sudo`, `cached` | `networks`: list of `ssid`, `signal`, `security` (`open`, `wpa`, `sae`, `enterprise`), `saved`, `active`. Needs `sudo` when the last scan is old and the user may not start one; `cached` accepts the old one |
 | `wifi.connect` | `ssid`, `psk`, `hidden`, `sudo` | `ssid`, `ip` |
 | `apps.list` | | `apps`: list of `pkg`, `version`, `title`, `removable` |
+| `store` | | `apps`: the store catalogue as `pkg`, `title`, `version`, `summary`, `icon`. For the page when the phone has no internet; otherwise the page and the Android app read the catalogue themselves |
 | `apps.install` | `pkg`, `sudo` | `job` |
-| `apps.fetch` | `url` (https), `name`, `pkg`, `size`, `sha256` (all but `url` may be empty), `sudo` | `job`. Installs a `.deb` from any address, which is never logged because it may hold a key |
+| `apps.fetch` | `url` (https), `name`, `pkg`, `size`, `sha256`, `token` (all but `url` may be empty), `sudo` | `job`. Installs a `.deb` from any address, which is never logged because it may hold a key. With a `token`, `url` is the address of a release file or a file in a branch at `https://api.github.com/`; the token goes only there and is not kept. The page needs this, because a browser hides where GitHub redirects to |
 | `apps.remove` | `pkg`, `sudo` | `job` |
 | `jobs` | | `jobs`: the running job and the last finished ones |
-| `upload.begin` | `name`, `size`, `kind` | `upload`. TCP only |
+| `upload.begin` | `name`, `size`, `kind` | `upload`. Not over Bluetooth |
 | `upload.end` | `upload`, `sha256`, `sudo` | `path` for `kind` `file`, `job` for `deb` |
 | `upload.cancel` | `upload` | |
 | `power` | `action` (`reboot`, `poweroff`), `sudo` | |

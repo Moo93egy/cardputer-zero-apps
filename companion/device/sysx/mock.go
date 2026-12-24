@@ -113,7 +113,7 @@ func (m *Mock) RemovePkg(ctx context.Context, pkg string) error {
 
 func (m *Mock) Power(ctx context.Context, action string) error { return nil }
 
-func (m *Mock) Download(ctx context.Context, url, path, sum string, progress func(int)) error {
+func (m *Mock) Download(ctx context.Context, url, token, path, sum string, progress func(int)) error {
 	for p := 0; p <= 100; p += 10 {
 		progress(p)
 		time.Sleep(200 * time.Millisecond)

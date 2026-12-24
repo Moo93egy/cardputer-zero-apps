@@ -48,6 +48,8 @@ type server struct {
 	reg  *registry
 	home string
 
+	webPort int // of the page for other phones, 0 if there is none
+
 	mu       sync.Mutex
 	pairing  string // secret of the QR code on the screen
 	pairEnd  time.Time
@@ -205,6 +207,7 @@ func (s *server) serve(c secure.Conn, raw net.Conn) {
 	first := true
 	defer func() {
 		timer.Stop()
+		freeSoon()
 		s.mu.Lock()
 		delete(s.sessions, ss)
 		s.mu.Unlock()
@@ -293,7 +296,7 @@ type params struct {
 	Name, URL            string
 	SSID, PSK, Sudo, Pkg string
 	Kind, SHA256         string
-	Action, Phone        string
+	Action, Phone, Token string
 	Hidden, Cached       bool
 	Size                 int64
 	Upload               uint32
@@ -353,6 +356,9 @@ func (ss *session) call(r request) (any, error) {
 	case "apps.list":
 		apps, err := s.apps(ctx)
 		return map[string]any{"apps": apps}, err
+	case "store":
+		list, err := s.catalogue(ctx)
+		return map[string]any{"apps": list}, err
 	case "apps.install":
 		return s.install(ctx, p.Pkg, p.Sudo)
 	case "apps.fetch":
@@ -549,6 +555,28 @@ func (s *server) apps(ctx context.Context) ([]sysx.App, error) {
 	return apps, nil
 }
 
+type storeApp struct {
+	Pkg     string `json:"pkg"`
+	Title   string `json:"title"`
+	Version string `json:"version"`
+	Summary string `json:"summary"`
+	Icon    string `json:"icon"`
+}
+
+// catalogue is the store for the web page. The Android app reads it by itself, with pictures and languages.
+func (s *server) catalogue(ctx context.Context) ([]storeApp, error) {
+	reg, err := s.reg.get(ctx, true)
+	if err != nil {
+		return nil, err
+	}
+	list := make([]storeApp, 0, len(reg))
+	for pkg, e := range reg {
+		list = append(list, storeApp{pkg, e.Title, e.Version, clean(e.Summary, 160), e.Icon})
+	}
+	sort.Slice(list, func(i, j int) bool { return strings.ToLower(list[i].Title) < strings.ToLower(list[j].Title) })
+	return list, nil
+}
+
 func (s *server) installed(pkg, version string) {
 	if m, ok := s.sys.(*sysx.Mock); ok {
 		m.Installed(pkg, version)
@@ -573,7 +601,7 @@ func (s *server) install(ctx context.Context, pkg, sudo string) (any, error) {
 		path := filepath.Join(s.st.dir, "staging", fmt.Sprintf("job%d.deb", j.ID))
 		defer os.Remove(path)
 		s.publish(j, func() { j.State = "downloading" })
-		if err := s.sys.Download(ctx, e.Download.URL, path, e.Download.SHA256, func(p int) {
+		if err := s.sys.Download(ctx, e.Download.URL, "", path, e.Download.SHA256, func(p int) {
 			s.publish(j, func() { j.Percent = p })
 		}); err != nil {
 			return err
@@ -592,6 +620,9 @@ func (s *server) fetch(ctx context.Context, p params) (any, error) {
 	if !strings.HasPrefix(p.URL, "https://") || len(p.URL) > 8<<10 {
 		return nil, sysx.Errf("bad_request", "This is not a secure download link.")
 	}
+	if p.Token != "" && (!strings.HasPrefix(p.URL, "https://api.github.com/") || strings.ContainsFunc(p.Token, unicode.IsControl)) {
+		return nil, sysx.Errf("bad_request", "A token is only for GitHub.")
+	}
 	if p.Pkg != "" && !sysx.PkgName.MatchString(p.Pkg) {
 		return nil, sysx.Errf("bad_request", "This is not a package name.")
 	}
@@ -607,7 +638,7 @@ func (s *server) fetch(ctx context.Context, p params) (any, error) {
 		path := filepath.Join(s.st.dir, "staging", fmt.Sprintf("job%d.deb", j.ID))
 		defer os.Remove(path)
 		s.publish(j, func() { j.State = "downloading" })
-		if err := s.sys.Download(ctx, p.URL, path, p.SHA256, func(n int) {
+		if err := s.sys.Download(ctx, p.URL, p.Token, path, p.SHA256, func(n int) {
 			s.publish(j, func() { j.Percent = n })
 		}); err != nil {
 			return err
@@ -653,7 +684,7 @@ func (s *server) remove(ctx context.Context, pkg, sudo string) (any, error) {
 // ---- uploads ----
 
 func (ss *session) beginUpload(p params) (any, error) {
-	if ss.ch.Kind() != "tcp" {
+	if ss.ch.Kind() == "ble" {
 		return nil, sysx.Errf("needs_wifi", "Files need Wi-Fi. Bluetooth is too slow for them.")
 	}
 	limit := int64(maxUpload)

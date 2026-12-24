@@ -87,6 +87,8 @@ test -z "$(dpkg --audit)"
 test ! -e /var/log/apt/history.log # these packages need nothing else, so apt must not have run
 ! dpkg -s zl-hello 2>/dev/null | grep -q "ok installed"
 
+WEB=$(sudo -u "$USERNAME" $ZL link web)
+$PY -c 'import sys, urllib.request; assert b"screens.js" in urllib.request.urlopen(sys.argv[1].split("#")[0]).read()' "$WEB"
 journalctl --no-pager | grep "COMMAND=.*nmcli device wifi rescan" # -q would break the pipe
 echo "== close and open"
 SCREEN() { sudo -u "$USERNAME" $ZL "$1"; }

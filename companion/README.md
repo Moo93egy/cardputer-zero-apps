@@ -20,10 +20,29 @@ Android app: [ZeroLink.apk](https://github.com/Moo93egy/cardputer-zero-apps/raw/
 
 ZeroLink is an independent project and not affiliated with M5Stack or FoloToy.
 
+## iPhone and iPad
+
+They need no app. On the device's pairing page, ENTER switches to a code for the camera of an iPhone or iPad, which opens
+a page of the device in Safari with the screens of the Android app: the device and its resources, Wi-Fi, the store with
+pictures and details, saved apps, GitHub repositories, files, in English and Arabic. Both must be in the same Wi-Fi.
+
+A web page cannot use Bluetooth, tell about updates while it is closed, or be in the share menu, so these need the
+Android app. A token for a private GitHub repository is kept only until the page is closed.
+
+The phone loads the store and its pictures itself. Without internet it gets a shorter list from the device.
+
+Pairing is as strict as for the app: a code works once and for 10 minutes, each phone gets its own key, and the device's
+pairing page removes phones. The page itself comes over plain http, because browsers trust no certificate of a device at
+home. What it sends is encrypted, also the password, but somebody who controls the Wi-Fi could change the page
+before it arrives. Use it in a network you trust.
+
+If the router gives the device another address, scan the code again.
+
 ## Parts
 
 - `PROTOCOL.md`: how the two talk (pairing, encryption, messages). Change it first, then both sides.
-- `device/`: the service and the device's own screens, in Go. Package `zerolink`.
+- `device/`: the service and the device's own screens, in Go. Package `zerolink`. `device/web` is the page for iPhone and iPad.
+- `tools/webcrypto`: builds the page's `crypto.js`. `tools/make_web.py`: makes its icons and texts from the Android app's.
 - `android/core`: protocol, encryption and store catalogue in plain Kotlin, without Android.
 - `android/app`: the app (Jetpack Compose, Android 8 and newer).
 
@@ -48,6 +67,7 @@ No device needed for any of these; CI (`.github/workflows/companion.yml`) runs t
 (cd android && ZEROLINK_BIN=/tmp/zerolink ./gradlew :core:test)  # Kotlin against the Go service
 scripts/emulator-test.sh shots                                   # the app in a running emulator
 ARCH=amd64 scripts/build-deb.sh && (cd device && go test -c -o ../dist/radio.test .)
+BROWSER=webkit node scripts/web-test.mjs /tmp/zerolink shots      # the page for iPhone, needs Playwright
 sudo test-radio/vm.sh logs                                       # real BlueZ and NetworkManager in a VM with simulated radios
 ```
 

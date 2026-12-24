@@ -102,6 +102,6 @@ type System interface {
 	InstallDeb(ctx context.Context, path string) error
 	RemovePkg(ctx context.Context, pkg string) error
 	Power(ctx context.Context, action string) error
-	// Download fetches url to path and reports percent. An empty sha256 is not checked.
-	Download(ctx context.Context, url, path, sha256 string, progress func(int)) error
+	// Download fetches url to path and reports percent. An empty sha256 is not checked. A token is for a private file at GitHub.
+	Download(ctx context.Context, url, token, path, sha256 string, progress func(int)) error
 }

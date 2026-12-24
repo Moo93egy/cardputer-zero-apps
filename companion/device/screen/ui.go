@@ -43,11 +43,15 @@ var (
 	green  = color.RGBA{0x20, 0xE4, 0x7C, 255}
 	amber  = color.RGBA{0xFF, 0xB3, 0x4D, 255}
 	white  = color.RGBA{255, 255, 255, 255}
-	small  = face(regularTTF, 11)
-	normal = face(regularTTF, 13)
-	strong = face(boldTTF, 13)
-	big    = face(boldTTF, 22)
+
+	small, normal, strong, big font.Face
 )
+
+// loadFonts is not done at the start of the program, because the service needs none.
+func loadFonts() {
+	small, normal = face(regularTTF, 11), face(regularTTF, 13)
+	strong, big = face(boldTTF, 13), face(boldTTF, 22)
+}
 
 func face(ttf []byte, size float64) font.Face {
 	f, err := opentype.Parse(ttf)
@@ -170,6 +174,8 @@ type ui struct {
 	hint    bool      // how to leave
 	phone   int
 	confirm bool
+	web     bool // the code is for a browser
+	img     *image.RGBA
 }
 
 func (u *ui) refresh() {
@@ -187,7 +193,11 @@ func (u *ui) refresh() {
 func (u *ui) enter() {
 	u.confirm = false
 	if u.page == pgPair {
-		u.link, _ = u.c.post("/pair")
+		path := "/pair"
+		if u.web {
+			path += "?web"
+		}
+		u.link, _ = u.c.post(path)
 	} else if u.link != "" {
 		u.c.post("/unpair")
 		u.link = ""
@@ -195,7 +205,10 @@ func (u *ui) enter() {
 }
 
 func (u *ui) draw() *image.RGBA {
-	img := image.NewRGBA(image.Rect(0, 0, W, H))
+	if u.img == nil {
+		u.img = image.NewRGBA(image.Rect(0, 0, W, H))
+	}
+	img := u.img
 	fill(img, img.Bounds(), bg)
 	if u.err != nil {
 		centered(img, strong, 70, amber, "The ZeroLink service is not answering")
@@ -219,6 +232,13 @@ func (u *ui) draw() *image.RGBA {
 		next = "← Info"
 	}
 	write(img, small, 10, 167, dim, next, 140)
+	if u.page == pgPair && u.info.Paired == "" {
+		other := "ENTER: iPhone, iPad"
+		if u.web {
+			other = "ENTER: Android app"
+		}
+		write(img, small, 70, 167, green, other, 145)
+	}
 	write(img, small, W-10-font.MeasureString(small, "Hold ESC to exit").Ceil(), 167, dim, "Hold ESC to exit", 140)
 	u.leaving(img)
 	return img
@@ -354,6 +374,11 @@ func (u *ui) drawPair(img *image.RGBA) {
 		return
 	}
 	if u.link == "" {
+		if u.web {
+			centered(img, strong, 66, amber, "iPhone and iPad need Wi-Fi")
+			centered(img, small, 86, dim, "Join the Zero to the same Wi-Fi as the phone first")
+			return
+		}
 		centered(img, normal, 80, dim, "Making a code...")
 		return
 	}
@@ -375,11 +400,17 @@ func (u *ui) drawPair(img *image.RGBA) {
 		}
 	}
 	x := size + 28
-	write(img, strong, x, 24, text, "Pair your phone", W-x-4)
-	write(img, small, x, 44, dim, "Scan this code in the", W-x-4)
-	write(img, small, x, 58, dim, "ZeroLink phone app.", W-x-4)
+	head, how := "Pair Android", [2]string{"Scan this code in the", "ZeroLink phone app."}
+	if u.web {
+		head, how = "Pair iPhone or iPad", [2]string{"Scan this code with the", "camera, open in Safari."}
+	}
+	write(img, strong, x, 24, text, head, W-x-4)
+	write(img, small, x, 44, dim, how[0], W-x-4)
+	write(img, small, x, 58, dim, how[1], W-x-4)
 	y := 78
-	if u.info.Bluetooth {
+	if u.web {
+		write(img, small, x, y, amber, "● Use the same Wi-Fi", W-x-4)
+	} else if u.info.Bluetooth {
 		write(img, small, x, y, green, "● Bluetooth ready", W-x-4)
 	} else {
 		write(img, small, x, y, amber, "● "+u.info.BTError, W-x-4)
@@ -447,6 +478,9 @@ func (u *ui) key(k key) bool {
 			return false
 		}
 		if u.page == pgPair {
+			if u.info.Paired == "" {
+				u.web = !u.web
+			}
 			u.enter()
 		}
 	case kDel:
@@ -481,6 +515,7 @@ const holdToExit = 3 * time.Second // the same as in the launcher, which sends S
 
 // Run shows the app until ESC is held.
 func Run(sock string) error {
+	loadFonts()
 	fb, err := openFB()
 	if err != nil {
 		return err
@@ -555,9 +590,11 @@ func Run(sock string) error {
 
 // Shots writes every page as a PNG, for the store listing and for checking the layout.
 func Shots(sock, dir string) error {
+	loadFonts()
 	u := &ui{c: newClient(sock)}
-	for p := 0; p < pages; p++ {
-		u.page = p
+	for p := 0; p <= pages; p++ { // the last one is the pairing page for a browser
+		u.page = min(p, pgPair)
+		u.web = p == pages
 		u.enter()
 		u.refresh()
 		f, err := os.Create(fmt.Sprintf("%s/%d.png", dir, p+1))

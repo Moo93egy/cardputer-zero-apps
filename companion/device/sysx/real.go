@@ -340,15 +340,15 @@ func (r *Real) Power(ctx context.Context, action string) error {
 	return nil
 }
 
-func (r *Real) Download(ctx context.Context, url, path, sum string, progress func(int)) error {
-	return Fetch(ctx, url, path, sum, progress)
+func (r *Real) Download(ctx context.Context, url, token, path, sum string, progress func(int)) error {
+	return Fetch(ctx, url, token, path, sum, progress)
 }
 
 // stall is how long a download may go without any data.
 var stall = time.Minute
 
-// Fetch downloads over HTTPS and checks the SHA-256.
-func Fetch(ctx context.Context, from, path, sum string, progress func(int)) error {
+// Fetch downloads over HTTPS and checks the SHA-256. With a token, from is an address of GitHub's API.
+func Fetch(ctx context.Context, from, token, path, sum string, progress func(int)) error {
 	if !strings.HasPrefix(from, "https://") {
 		return Errf("failed", "There is no secure download link.")
 	}
@@ -359,6 +359,13 @@ func Fetch(ctx context.Context, from, path, sum string, progress func(int)) erro
 	req, err := http.NewRequestWithContext(ctx, "GET", from, nil)
 	if err != nil {
 		return Errf("bad_request", "This is not a download link.")
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)       // not sent on to the host that GitHub redirects to
+		req.Header.Set("Accept", "application/vnd.github.raw") // a file in a branch
+		if strings.Contains(from, "/releases/assets/") {
+			req.Header.Set("Accept", "application/octet-stream")
+		}
 	}
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {

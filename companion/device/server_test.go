@@ -7,11 +7,16 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/coder/websocket"
 
 	"zerolink/secure"
 	"zerolink/sysx"
@@ -284,6 +289,7 @@ func TestFetchFromALink(t *testing.T) {
 	p := pairPhone(t, s, addr)
 	p.want("bad_request", "apps.fetch", map[string]any{"url": "http://x/a.deb", "name": "a", "sudo": "zero"})
 	p.want("bad_request", "apps.fetch", map[string]any{"url": "https://x/a.deb", "pkg": "--root", "sudo": "zero"})
+	p.want("bad_request", "apps.fetch", map[string]any{"url": "https://x/a.deb", "token": "key", "sudo": "zero"})
 	p.want("need_password", "apps.fetch", map[string]any{"url": "https://x/a.deb", "name": "a"})
 	p.ok("apps.fetch", map[string]any{"url": "https://x/a.deb", "name": "a.deb", "sudo": "zero"})
 	for end := time.Now().Add(10 * time.Second); s.listJobs()[0].State != "done"; time.Sleep(50 * time.Millisecond) {
@@ -359,5 +365,72 @@ func TestOpenTakesACloseBack(t *testing.T) {
 	s.close(false)
 	if !ended(s) {
 		t.Fatal("did not end")
+	}
+}
+
+func TestWebPage(t *testing.T) {
+	s, _ := start(t)
+	web := httptest.NewServer(s.webHandler())
+	t.Cleanup(web.Close)
+	res, err := http.Get(web.URL + "/")
+	if err != nil || res.StatusCode != 200 || !strings.Contains(res.Header.Get("Content-Security-Policy"), "script-src 'self'") {
+		t.Fatal("page:", err, res)
+	}
+	res.Body.Close()
+	open := func(id string, key []byte) (*phoneClient, error) {
+		c, _, err := websocket.Dial(t.Context(), web.URL+"/ws", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { c.CloseNow() })
+		c.SetReadLimit(secure.MaxTCP)
+		ch, err := secure.Dial(&webConn{c, 5 * time.Second}, id, key)
+		return &phoneClient{t: t, ch: ch}, err
+	}
+
+	if s.webLink() != "" {
+		t.Fatal("a link without the page")
+	}
+	s.webPort = 8638
+	link := s.webLink()
+	head, code, _ := strings.Cut(link, "/#")
+	if head != "http://"+s.sys.Status().IP+":8638" {
+		t.Fatal(link)
+	}
+	if !strings.Contains(s.openPairing(), "s="+code) {
+		t.Fatal("the codes for the app and the browser differ")
+	}
+	secret, _ := secure.B64.DecodeString(code)
+	if _, err := open("pair", secure.Random(16)); err == nil {
+		// The handshake cannot tell, but nothing may be answered.
+		p, _ := open("pair", secure.Random(16))
+		p.ch.Send([]byte(`0{"id":1,"m":"pair"}`))
+		if _, err := p.ch.Recv(); err == nil {
+			t.Fatal("a wrong code was accepted")
+		}
+	}
+	p, err := open("pair", secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.want("bad_request", "status", nil)
+	r := p.ok("pair", map[string]any{"name": "iPhone"})
+	if _, err := open("pair", secret); err == nil {
+		t.Fatal("the code worked twice")
+	}
+	key, _ := secure.B64.DecodeString(r["key"].(string))
+	if p, err = open(r["phone"].(string), key); err != nil {
+		t.Fatal(err)
+	}
+	if list := p.ok("store", nil)["apps"].([]any); len(list) != 2 {
+		t.Fatal("store:", list)
+	}
+	if _, code := p.upload("file", "a.txt", []byte("hello"), ""); code != "" {
+		t.Fatal("upload:", code)
+	}
+
+	// Another site's page in the same browser must not reach the device.
+	if _, _, err := websocket.Dial(t.Context(), web.URL+"/ws", &websocket.DialOptions{HTTPHeader: http.Header{"Origin": {"http://evil.example"}}}); err == nil {
+		t.Fatal("another origin was accepted")
 	}
 }

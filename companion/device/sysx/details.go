@@ -1,6 +1,7 @@
 package sysx
 
 import (
+	"bufio"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -72,9 +73,30 @@ func (r *Real) Counts() (packages, apps int) {
 	if list, err := r.Apps(); err == nil {
 		c.apps = len(list)
 	}
-	c.packages = strings.Count(readFile("/var/lib/dpkg/status"), "\nStatus: install ok installed\n")
-	c.at = st.ModTime()
+	c.packages, c.at = countInstalled("/var/lib/dpkg/status"), st.ModTime()
 	return c.packages, c.apps
+}
+
+// countInstalled reads line by line, because dpkg's status file has megabytes.
+func countInstalled(path string) (n int) {
+	f, err := os.Open(path)
+	if err != nil {
+		return 0
+	}
+	defer f.Close()
+	in := bufio.NewReader(f) // a Scanner would stop at a very long line
+	for {
+		line, more, err := in.ReadLine()
+		if err != nil {
+			return n
+		}
+		if string(line) == "Status: install ok installed" {
+			n++
+		}
+		for more && err == nil {
+			_, more, err = in.ReadLine()
+		}
+	}
 }
 
 func number(path string) int64 {

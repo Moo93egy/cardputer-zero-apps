@@ -37,6 +37,31 @@ jobs:
             companion/android/app/build/outputs/apk/**/*.apk
             companion/android/app/build/reports/lint-results-release.*
 
+  web:
+    # The page for iPhone and iPad, in Safari's engine and in Chromium.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: companion/device/go.mod
+          cache-dependency-path: companion/device/go.sum
+      - name: Install the browsers
+        run: |
+          mkdir /tmp/pw && cd /tmp/pw && npm init -y > /dev/null && npm install playwright@1.66.1
+          npx playwright install --with-deps webkit chromium
+      - name: Pair, install, remove, send a file
+        working-directory: companion
+        run: |
+          python3 tools/make_web.py --check
+          (cd device && go build -o /tmp/zerolink .)
+          export NODE_PATH=/tmp/pw/node_modules
+          for b in webkit chromium; do BROWSER=$b node scripts/web-test.mjs /tmp/zerolink web-shots/$b; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: web-shots, path: companion/web-shots }
+
   radio:
     # Real BlueZ, NetworkManager, sudo and apt in a VM, with simulated Bluetooth and Wi-Fi.
     runs-on: ubuntu-24.04
