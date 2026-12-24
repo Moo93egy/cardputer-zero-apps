@@ -3,6 +3,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -68,6 +69,7 @@ class Keyboard {
   void read_pad(Device& d, double now, std::vector<Press>& pressed);
 
   std::vector<Device> devices_;
+  std::map<std::string, uint64_t> others_;  // neither keyboard nor controller: path and inode, so none is opened again
   std::vector<Press> tapped_;
   int count_ = 0;  // controllers so far
   double scanned_ = 0, now_ = 0;

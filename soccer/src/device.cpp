@@ -155,11 +155,15 @@ void Keyboard::scan() {
   }
   for (const std::string& path : paths) {
     if (std::any_of(devices_.begin(), devices_.end(), [&](const Device& d) { return d.path == path; })) continue;
+    struct stat about {};
+    if (stat(path.c_str(), &about) != 0) continue;
+    if (const auto it = others_.find(path); it != others_.end() && it->second == about.st_ino) continue;
     int fd = ::open(path.c_str(), O_RDWR | O_NONBLOCK | O_CLOEXEC);  // writing: rumble
     if (fd < 0) fd = ::open(path.c_str(), O_RDONLY | O_NONBLOCK | O_CLOEXEC);
     if (fd < 0) continue;
     const Source source = env ? Source::Keyboard : source_of(fd);
     if (source == Source::Other) {
+      others_[path] = about.st_ino;  // opening a USB device can take 50 ms, too long for every scan
       close(fd);
       continue;
     }
