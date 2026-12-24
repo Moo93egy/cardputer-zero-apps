@@ -41,12 +41,14 @@ class Keyboard {
   Keyboard();
   ~Keyboard();
   // Adds the keys pressed since the last call. Arrow keys repeat while they are held, for menus.
-  void poll(double now, std::vector<unsigned>& pressed);
+  void poll(double now, std::vector<Press>& pressed);
   // True while the key is held, and for at least one poll after a short tap.
   bool held(unsigned code) const;
+  bool held(unsigned code, int source) const;  // only there
   // The controller in use, or null if the last key came from a keyboard.
   const Pad* pad() const;
-  void rumble(float force, int ms);  // the controller in use, if it can
+  std::vector<Controller> controllers() const;  // valid until the next poll
+  void rumble(int source, float force, int ms);  // if it can; kLastUsed: the controller in use
 
  private:
   struct Device {
@@ -56,13 +58,15 @@ class Keyboard {
     bool is_pad = false;
     Pad pad;
     double repeat = 0;  // when a held direction counts again
+    int source = kKeyboards;
     int effect = -1;    // the driver's number for our rumble; -2: it cannot
   };
   void scan();
-  void read_pad(Device& d, double now, std::vector<unsigned>& pressed);
+  void read_pad(Device& d, double now, std::vector<Press>& pressed);
 
   std::vector<Device> devices_;
-  std::vector<unsigned> tapped_;
+  std::vector<Press> tapped_;
+  int count_ = 0;  // controllers so far
   double scanned_ = 0;
   std::string last_;  // the device that was used last
 };

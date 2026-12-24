@@ -8,7 +8,7 @@ Package `zerokick`, share code `KICK`.
 - 30 countries, five from each continent, and 5 big clubs. All clubs and players are invented.
 - Two halves of two minutes against the computer (easy, normal, hard), with throw-ins, corners, free kicks,
   penalties, extra time ("the next goal wins") and a penalty shootout.
-- Zero against Zero over Wi-Fi, see below.
+- Two players on one Zero with two controllers, or Zero against Zero over Wi-Fi, see below.
 - A replay of every goal, day, night or rain, and sound that is computed, not recorded.
 - Game controllers by USB or Bluetooth, and picture and sound on an HDMI monitor, see below.
 - Planned: two against two.
@@ -88,7 +88,19 @@ pictures per second and the way the picture takes:
 
 It draws at up to 1280x720. The window on the desktop takes a smaller size by itself when that is too slow.
 
-## Two players
+## Two players, one Zero
+
+**Two players** in the menu. Whoever presses a button on a controller takes the next free place: first player 1
+(gold), then player 2 (blue). Left and right change places. Then each chooses a team on their own controller, and both play in
+the same picture, best on a monitor.
+
+- Two controllers: through a USB hub, by Bluetooth, or one of each. They may be of the same kind or of different ones;
+  each uses the buttons chosen for its kind in the settings, and feels only its own rumble.
+- One controller is enough when the other player takes the keyboard: press Enter there to join.
+- When a controller is unplugged or its battery is empty, the match stops. A button on any free controller, or Enter on
+  the keyboard, takes the place, and it goes on.
+
+## Two Zeros over Wi-Fi
 
 1. Both Zeros must be in the same network; the hotspot of a phone works too. Guest networks that keep their
    clients apart do not work. Both need the same version of ZeroKick.
@@ -104,7 +116,7 @@ from the system besides `sqrt` (`src/angles.h`), and both sides compare a finger
 ## Install
 
 ```sh
-curl -fLo /tmp/zerokick.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/main/dist/zerokick_0.7.1_arm64.deb && sudo apt install -y /tmp/zerokick.deb
+curl -fLo /tmp/zerokick.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/main/dist/zerokick_0.8.0_arm64.deb && sudo apt install -y /tmp/zerokick.deb
 ```
 
 ## How it is built
@@ -137,7 +149,7 @@ Environment for tests: `ZEROKICK_FB` (a file instead of the screen), `ZEROKICK_I
 `input_event`s), `ZEROKICK_SMOOTH=0|1` (edge smoothing; off by itself when the processor has to draw),
 `ZEROKICK_FPS=1` (prints pictures per second), `ZEROKICK_ALSA` (sound device),
 `ZEROKICK_CONNECTOR` (another monitor connector than `HDMI-`), `ZEROKICK_DRM_DIR` (instead of `/sys/class/drm`).
-`vm-test.sh` tries direct output and a controller in the test VM.
+`vm-test.sh` tries direct output, a controller, and two of them in the test VM.
 
 ## Graphics test
 

@@ -75,7 +75,7 @@ int main() {
   Keyboard keyboard;
   Tv tv;
   std::string remote = "-";  // what the LCD shows while the picture is on a monitor
-  std::vector<unsigned> pressed;
+  std::vector<Press> pressed;
   const bool measure = std::getenv("ZEROKICK_FPS") != nullptr;
 
   double last = now(), next = last, report = last, busy = 0, asked = 0;
@@ -84,16 +84,19 @@ int main() {
     const double t = now();
     pressed.clear();
     keyboard.poll(t, pressed);
-    for (const unsigned code : pressed) game.key(code);
+    game.set_pad(keyboard.pad());
+    game.set_controllers(keyboard.controllers());
+    for (const Press& p : pressed) game.key(p.code, p.source);
     if (game.screen() == Screen::Lobby && t - asked > 2) {
       asked = t;
       const NetStatus status = net_status();
       game.set_network(status.connected ? status.link : "");
     }
-    game.set_pad(keyboard.pad());
-    game.update(static_cast<float>(t - last), [&keyboard](unsigned code) { return keyboard.held(code); });
+    game.update(static_cast<float>(t - last), [&keyboard](unsigned code) { return keyboard.held(code); },
+                [&keyboard](unsigned code, int source) { return keyboard.held(code, source); });
     last = t;
-    if (const Rumble shake = game.take_rumble(); shake.ms > 0) keyboard.rumble(shake.force, shake.ms);
+    for (int i = 0; i < 2; ++i)
+      if (const Rumble shake = game.take_rumble(i); shake.ms > 0) keyboard.rumble(shake.source, shake.force, shake.ms);
     tv.poll(t, game.settings().tv);
     game.set_tv(tv.status());
     audio::monitor(tv.on() && game.settings().tv_sound);
