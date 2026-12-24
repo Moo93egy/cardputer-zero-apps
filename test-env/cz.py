@@ -163,6 +163,7 @@ def cmd_boot(a):
         "-device", f"virtio-gpu-pci,edid=off,xres={LCD_W},yres={LCD_H}",
         "-device", "virtio-keyboard-pci",
         "-device", "virtio-rng-pci",
+        "-device", "qemu-xhci,id=usb",  # tests plug USB drives into it, see zlc/vm-test.sh
         "-netdev", f"user,id=net0,hostfwd=tcp:127.0.0.1:{ssh_port}-:22",
         "-device", "virtio-net-pci,netdev=net0",
         "-qmp", f"tcp:127.0.0.1:{qmp_port},server=on,wait=off",
