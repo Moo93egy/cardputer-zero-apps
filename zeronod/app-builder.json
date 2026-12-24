@@ -1,0 +1,49 @@
+{
+  "package_name": "zeronod",
+  "version": "0.1.0",
+  "app_name": "ZeroNod",
+  "bin_name": "zeronod",
+  "description": "Unofficial remote for Claude Code sessions on your PC, server or in the cloud.",
+  "store": {
+    "summary": "Follow, answer and start Claude Code sessions on your PC or in the cloud.",
+    "locales": {
+      "zh-CN": {
+        "title": "ZeroNod",
+        "summary": "查看、回答并启动电脑或云端的 Claude Code 会话"
+      },
+      "ar": {
+        "title": "ZeroNod",
+        "summary": "تابع جلسات Claude Code على حاسوبك أو في السحابة، وأجب عن أسئلتها وابدأ جلسات جديدة"
+      }
+    },
+    "description": "ZeroNod turns the Cardputer Zero into a remote for Claude Code. Claude Code itself runs on your PC, on a server or in the cloud, never on the Zero.\n\nSee all your sessions in one list, with the ones that need you first. Read the chat, see each file change as a coloured diff, and allow it, refuse it or say what to do instead. Answer Claude's questions with the keys. This also works for sessions that run in a normal terminal on the PC. Start new chats in any of your project folders, or start a cloud session and scan a QR code to read its answers in the Claude app.\n\nTyping never answers a prompt by accident: a prompt waits until you open it with TAB. Arabic text and typing work too.\n\nYou need Claude Code, signed in, on a PC or server with Windows or Linux, and the small ZeroNod helper there (see the project page). The Zero and the PC must be in the same network. The connection is encrypted and paired with a code. Press T to try a demo without a PC.\n\nZeroNod is unofficial. It works with Claude Code, but it is not made or endorsed by Anthropic.",
+    "categories": [
+      "Development"
+    ],
+    "screenshots": [
+      "screenshots/03-home.png",
+      "screenshots/04-ask.png",
+      "screenshots/08-question.png",
+      "screenshots/10-tests.png",
+      "screenshots/19-new-cloud.png",
+      "screenshots/09-arabic.png"
+    ],
+    "icon": "assets/images/zeronod-256.png",
+    "license": "MIT",
+    "source_repo": "https://github.com/Moo93egy/cardputer-zero-apps",
+    "author": {
+      "github": "Moo93egy",
+      "display_name": "Osama"
+    },
+    "share_code": "NODZ",
+    "permissions": {
+      "camera": false,
+      "microphone": false,
+      "imu": false,
+      "network": true,
+      "additional_hardware": false,
+      "background_service": false,
+      "external_display": false
+    }
+  }
+}

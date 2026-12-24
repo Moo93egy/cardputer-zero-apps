@@ -85,6 +85,12 @@ jobs:
           go-version-file: companion/device/go.mod
           cache-dependency-path: companion/device/go.sum
 
+      - uses: actions/setup-go@v5
+        if: matrix.app == 'zeronod'
+        with:
+          go-version-file: zeronod/src/go.mod
+          cache-dependency-path: zeronod/src/go.sum
+
       - name: Build ${{ matrix.app }}
         run: |
           if [ -x "${{ matrix.app }}/scripts/build-deb.sh" ]; then

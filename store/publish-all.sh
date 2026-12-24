@@ -15,11 +15,11 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 AB="${CZDEV_HOME:-$HOME/.cache/cz-appbuilder}"
 
 # Every app folder with the newest .deb of its package in dist/, as folder:file.
-# ZeroLink (companion/) is not in the store, so it is only used when you name it.
+# ZeroLink (companion/) and ZeroNod (zeronod/) are not in the store, so they are only used when you name them.
 APPS=()
 for json in "$ROOT"/*/app-builder.json; do
   d=$(basename "$(dirname "$json")")
-  if [ "$d" = companion ] && [[ " $* " != *" companion "* ]]; then continue; fi
+  if [[ " companion zeronod " == *" $d "* && " $* " != *" $d "* ]]; then continue; fi
   pkg=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["package_name"])' "$json")
   best="" bestver=""
   for f in "$ROOT"/dist/*.deb; do

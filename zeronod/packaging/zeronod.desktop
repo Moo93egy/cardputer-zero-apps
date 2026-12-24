@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=ZeroNod
+Comment=Remote for Claude Code on your PC or in the cloud
+Exec=/usr/share/APPLaunch/bin/zeronod
+Terminal=false
+Icon=share/images/zeronod.png
+Type=Application
+Categories=Development;
