@@ -15,8 +15,10 @@
 
 namespace zlc::player {
 
-void DesktopVideo::open(const std::vector<std::string>& sockets) {
+void DesktopVideo::open(const std::vector<std::string>& sockets, bool plain) {
   if (thread_.joinable()) return;
+  start_plain_ = plain;
+  plain_ = plain;
   state_ = State::Opening;
   error_.clear();
   wanted_ = attached_ = nullptr;
@@ -75,7 +77,7 @@ void DesktopVideo::detach() {
 void DesktopVideo::run(std::vector<std::string> sockets) {
   std::string error;
   const char* how = std::getenv("ZLC_HDMI_WINDOW");  // "plain": never use the 3D chip
-  plain_ = how && std::strcmp(how, "plain") == 0;
+  plain_ = start_plain_ || (how && std::strcmp(how, "plain") == 0);
   picture_track_ = 0;
   try {
     for (;;) {

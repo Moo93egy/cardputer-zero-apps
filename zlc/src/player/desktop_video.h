@@ -21,7 +21,8 @@ class DesktopVideo {
  public:
   ~DesktopVideo() { close(); }
   // Opens the window on the first socket that works, in the background. Does nothing while it is open or opening.
-  void open(const std::vector<std::string>& sockets);
+  // `plain`: without the 3D chip from the start.
+  void open(const std::vector<std::string>& sockets, bool plain = false);
   // Waits until the window is there. False with a reason if it is not.
   bool wait(std::string& error);
   bool is_open();
@@ -56,6 +57,7 @@ class DesktopVideo {
   mpv_handle* wanted_ = nullptr;    // who should draw
   mpv_handle* attached_ = nullptr;  // who draws
   bool taking_ = false;             // the drawing thread uses wanted_ to become attached_
+  bool start_plain_ = false;
   bool wake_ = false;
   bool quit_ = false;
 

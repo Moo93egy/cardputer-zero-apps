@@ -405,7 +405,7 @@ class HelpScreen : public Screen {
     static const std::pair<const char*, const char*> kKeys[] = {
         {"While playing", ""}, {"Space, Enter", "pause, go on"}, {"Left / Right", "10 seconds (held: 30)"},
         {"Shift, Ctrl + Left / Right", "3 seconds, 1 minute"}, {"Up / Down", "volume; next channel on TV"}, {"n / p", "next, previous"},
-        {"Backspace", "from the start"}, {"Tab", "menu with everything"}, {"Esc / s", "back / stop"},
+        {"Backspace", "from the start"}, {"Tab", "menu with everything"}, {"Esc / s", "back / stop"}, {"Esc held 3 s", "leave ZLC"},
         {"Shift+F, o", "HDMI monitor, this screen"}, {"i or t", "show time and title"}, {"m", "mute"},
         {"v / Shift+V", "next subtitles / show, hide"}, {"b", "next audio track"}, {"g / Shift+H", "subtitles earlier, later"},
         {"j / k", "sound earlier, later"}, {"+ / -", "faster, slower"}, {"] / [", "a little faster, slower"}, {"=", "normal speed"},

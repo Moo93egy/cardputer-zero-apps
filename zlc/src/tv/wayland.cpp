@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <map>
 
@@ -120,6 +121,13 @@ class Wayland : public Output {
       if (round_trip()) return true;
       error = "the desktop refused the picture: " + problem_;  // it hangs up after an error; the caller tries again without
       refused_ = true;
+      return false;
+    }
+    // Fetching pictures back from the chip is slow, and the chip keeps 16 MB of graphics memory for itself. The processor
+    // does better without it.
+    if (const char* how = std::getenv("ZLC_HDMI_WINDOW"); !plain_ && !(how && std::strcmp(how, "copy") == 0)) {
+      error = "the desktop takes no pictures from it";
+      if (!dmabuf_) chip_useless = true;
       return false;
     }
     level_ = 1;  // these pictures are copied twice, so start smaller
@@ -441,6 +449,8 @@ class Wayland : public Output {
 };
 
 }  // namespace
+
+std::atomic<bool> chip_useless{false};
 
 std::unique_ptr<Output> open_wayland(const std::string& socket, bool plain, std::string& error) {
   auto out = std::make_unique<Wayland>();

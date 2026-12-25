@@ -163,6 +163,7 @@ player::VideoOut App::video_out() const {
   out.drm_device = found ? c.device : "/dev/dri/card0";
   out.drm_connector = found ? c.connector : "HDMI-A-1";
   out.monitor_sound = config.hdmi_sound_on_monitor;
+  out.save_memory = config.hwdec;
   return out;
 }
 
@@ -923,6 +924,11 @@ void Playback::tick(uint32_t now) {
     restart_at(at);
     return;
   }
+  if (engine_->decoder_stuck()) {
+    app_.toast->show("The hardware decoder hangs. Going on without it.", Toast::Kind::Warning, 4000);
+    restart_at(state_.position_s);
+    return;
+  }
   const Item item = current();
   // A drive that was pulled out: files end early or fail. Keep the place, and do not run through the rest of the list.
   if ((state_.failed || state_.ended) && item.local() && app_.drives->gone(item.url)) {
@@ -971,7 +977,14 @@ void Playback::tick(uint32_t now) {
 
 namespace {
 std::atomic<bool> g_quit{false};
-void on_quit_signal(int) { g_quit = true; }
+constexpr unsigned kQuitSeconds = 2;  // the launcher kills us a second later
+
+// A hanging drive or player must not keep the program from ending.
+void on_quit_signal(int) {
+  g_quit = true;
+  alarm(kQuitSeconds);
+}
+void on_quit_late(int) { _exit(0); }
 
 // Keys that do the same everywhere, as in VLC's menus.
 bool global_key(App& app, const KeyEvent& k) {
@@ -1004,6 +1017,7 @@ int run(const std::vector<std::string>& files) {
 
   std::signal(SIGINT, on_quit_signal);
   std::signal(SIGTERM, on_quit_signal);
+  std::signal(SIGALRM, on_quit_late);
   net::global_init();
 
   lv_init();
@@ -1068,6 +1082,7 @@ int run(const std::vector<std::string>& files) {
     if (const char* s = std::getenv("ZLC_SCRIPT")) script = std::make_unique<Script>(s);
 
     std::vector<KeyEvent> keys;
+    uint32_t esc_since = 0;
     std::vector<media::Drive> known;
     int drive_generation = -1;
     uint32_t last_frame = platform::tick_ms();
@@ -1085,6 +1100,12 @@ int run(const std::vector<std::string>& files) {
           toast.show(cz::arabic::active() ? "Arabic keyboard  \xD8\xB9\xD8\xB1\xD8\xA8\xD9\x8A" : "English keyboard",
                      Toast::Kind::Info, 1200);
           continue;
+        }
+        if (raw.key == Key::Esc) {
+          // Held for three seconds: leaves, as in the launcher's other apps. Until then it counts as one key.
+          if (!raw.repeat) esc_since = app.now;
+          else if (app.now - esc_since >= 3000) g_quit = true;
+          if (raw.repeat) continue;
         }
         if (global_key(app, raw)) continue;
         Screen* top = nav.top();
@@ -1125,6 +1146,7 @@ int run(const std::vector<std::string>& files) {
       last_frame = platform::tick_ms();
     }
     log::info("quitting");
+    alarm(kQuitSeconds);
     app.stop_scan = true;
     app.save();
     playback.stop();
@@ -1135,6 +1157,7 @@ int run(const std::vector<std::string>& files) {
   }
   net::global_cleanup();
   log::info("bye");
+  if (player::left_behind()) _exit(0);
   return 0;
 }
 

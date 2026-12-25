@@ -45,6 +45,7 @@ The arrow keys with fn work, too. `?` shows the keys in the app.
 | Up / Down | volume; on a live channel the next channel |
 | `n` / `p` | next, previous |
 | `s`, Esc | stop; Esc on a song goes back to the lists and the music plays on |
+| Esc held for 3 s | leave ZLC |
 | Backspace | from the start |
 | Tab | menu with everything below |
 | `v`, Shift+V | next subtitles; show or hide them |
@@ -90,12 +91,13 @@ it. ZLC contains no channels and does not run or check any: some are off at time
 
 ## HDMI and speed
 
-Playback on the monitor is the same as in [IPTV SmartZeros](../iptv/#hdmi-output), with its fixes for the Zero's small graphics
-memory: a window of its own of at most 1280x720 that the display hardware enlarges, the black window that keeps the
-monitor between videos, and the choice of the right sound output. **Settings → Play videos on** is *auto* by default.
+Playback on the monitor started as a copy of [IPTV SmartZeros](../iptv/#hdmi-output): a window of its own, black between videos, and
+the choice of the right sound output. The Zero has only 64 MB of graphics memory, and a 1920x1200 desktop takes a third of
+it. So unless the desktop shows pictures straight from the 3D chip, the processor draws them (864x540, or 576x360 when it
+cannot keep up), which needs none of it. `ZLC_HDMI_WINDOW=copy` lets the chip draw, `plain` never does. **Settings → Play videos on** is *auto* by default.
 
 The Zero decodes films up to 720p H.264 well. 1080p and HEVC may drop pictures; **Settings → Hardware decoding** can
-help with 1080p H.264.
+help with 1080p H.264, but needs 24 MB of free graphics memory and can hang; ZLC then goes on without it.
 
 ## Files
 
