@@ -253,7 +253,8 @@ class PlayerScreen : public Screen {
     if (it.url != shown_) {
       shown_ = it.url;
       ImageRef ref = image_of(it);
-      ref.urgent = true;
+      // Reading a picture from a film next to playing it is too much. Its own, when it is known already, costs nothing.
+      ref.urgent = it.kind == Kind::Audio || media::known_facts(it.url, store::cache_dir() + "/files").known;
       art_->set(ref, icon_of(it.kind));
     }
 

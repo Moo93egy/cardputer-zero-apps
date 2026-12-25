@@ -105,6 +105,8 @@ class Player {
                      const std::vector<std::string>& headers = {}, const VideoOut& out = {},
                      const Tuning& tuning = {}) = 0;
   virtual void stop() = 0;
+  // Gets the player process ready for videos going there, so that the first one starts fast. Cheap; call now and then.
+  virtual void prepare(const VideoOut& /*out*/) {}
   virtual bool active() const = 0;
   // Reads events and properties. Cheap; call every loop.
   virtual State poll(uint32_t now_ms) = 0;
@@ -125,7 +127,8 @@ class Player {
 
 // libmpv; a build without it gets an engine that reports the problem.
 std::unique_ptr<Player> make_player();
-// The other end of make_player(): the program must call this first thing for the arguments "--player" and two numbers.
+// The other end of make_player(). It is in a program of its own next to the app, <app>-player, which must call this for
+// the arguments "--player" and two numbers.
 int player_main(int socket, int pictures);
 // True when this build can really play media.
 bool has_media_engine();

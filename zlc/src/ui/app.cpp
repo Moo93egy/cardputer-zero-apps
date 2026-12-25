@@ -866,6 +866,7 @@ void Playback::watch_monitor() {
   // The desktop stays covered as long as the app is open, also while a video plays on the small screen.
   const player::VideoOut held = app_.video_out(true), out = app_.video_out();
   engine_->hold_monitor(held.hdmi ? &held : nullptr, now_);
+  if (!active_) engine_->prepare(out);
   if (!active_ || out_.hdmi || !out.hdmi) move_to_monitor_ = false;
   // Plugging it in starts the desktop, which takes a while: move once our window is there.
   if (move_to_monitor_ && engine_->holds_monitor()) {
@@ -1026,6 +1027,9 @@ int run(const std::vector<std::string>& files) {
   std::signal(SIGINT, on_quit_signal);
   std::signal(SIGTERM, on_quit_signal);
   std::signal(SIGALRM, on_quit_late);
+  // First of all, the desktop on the monitor goes.
+  auto engine = player::make_player();
+  if (const player::VideoOut out = app.video_out(true); out.hdmi) engine->hold_monitor(&out, platform::tick_ms());
   net::global_init();
 
   lv_init();
@@ -1052,7 +1056,7 @@ int run(const std::vector<std::string>& files) {
     app.drives = &drives;
     Worker files_worker("files");
     Worker web("web");
-    Worker scanner("scanner");
+    Worker scanner("scanner", true);
     app.files = &files_worker;
     app.web = &web;
     app.scanner = &scanner;
@@ -1063,7 +1067,7 @@ int run(const std::vector<std::string>& files) {
     Toast toast(lv_layer_top(), app.fonts);
     app.nav = &nav;
     app.toast = &toast;
-    Playback playback(app, player::make_player());
+    Playback playback(app, std::move(engine));
     app.playback = &playback;
 
     nav.reset(make_home_screen(app));

@@ -1,9 +1,10 @@
-// The player process: libmpv, driven by the messages of remote.cpp.
+// The player process, which plays one video after another: libmpv, driven by the messages of remote.cpp.
 //
 // On the monitor there are two ways to show a picture, both measured on the Zero at 1920x1200:
 //  - "direct", for H.264 up to about 720p: the hardware decoder writes 32-bit pictures into graphics memory, and the
 //    desktop puts them on the screen as they are (mpv's dmabuf-wayland). A fifth of one core in all, nothing late.
 //  - The processor decodes, draws into our own window (window.h), and the desktop enlarges that. About 20 pictures a second.
+#include <malloc.h>
 #include <mpv/client.h>
 #include <mpv/render.h>
 #include <poll.h>
@@ -52,6 +53,23 @@ bool answers(const std::string& path) {
   const bool ok = s >= 0 && connect(s, reinterpret_cast<sockaddr*>(&to), sizeof to) == 0;
   if (s >= 0) close(s);
   return ok;
+}
+
+// Points the libraries to the desktop on the monitor. Returns its Wayland socket, if it has one.
+std::string use_desktop(const json& j) {
+  const std::string runtime = j.value("runtime", ""), x11 = j.value("x11", "");
+  setenv("XDG_RUNTIME_DIR", runtime.c_str(), 1);
+  for (const auto& w : j.value("wayland", std::vector<std::string>())) {
+    if (!answers(runtime + "/" + w)) continue;
+    setenv("WAYLAND_DISPLAY", w.c_str(), 1);
+    unsetenv("DISPLAY");
+    return w;
+  }
+  if (!x11.empty()) {
+    setenv("DISPLAY", x11.c_str(), 1);
+    if (const std::string xa = j.value("xauthority", ""); !xa.empty()) setenv("XAUTHORITY", xa.c_str(), 1);
+  }
+  return "";
 }
 
 // Draws mpv's pictures into our own window, on a thread of its own because mpv waits there for the right moment.
@@ -132,6 +150,61 @@ class WindowVideo {
   std::atomic<bool> too_slow_{false}, lost_{false};
 };
 
+struct Sound {
+  std::string device;  // empty: mpv's default
+  bool stereo = false;
+};
+
+// Through the desktop's sound server: the HDMI sink for the monitor, another one for the Cardputer's speaker. Takes
+// seconds on the Zero, so what was found is kept.
+Sound find_sound(mpv_handle* mpv, bool monitor) {
+  static std::map<bool, Sound> known;
+  if (const auto it = known.find(monitor); it != known.end()) return it->second;
+  mpv_node list;
+  if (mpv_get_property(mpv, "audio-device-list", MPV_FORMAT_NODE, &list) < 0) return {};
+  std::vector<AudioDevice> devices;
+  if (list.format == MPV_FORMAT_NODE_ARRAY) {
+    for (int i = 0; i < list.u.list->num; ++i) {
+      const mpv_node& e = list.u.list->values[i];
+      if (e.format != MPV_FORMAT_NODE_MAP) continue;
+      AudioDevice d;
+      for (int k = 0; k < e.u.list->num; ++k) {
+        const mpv_node& v = e.u.list->values[k];
+        if (v.format != MPV_FORMAT_STRING) continue;
+        if (std::strcmp(e.u.list->keys[k], "name") == 0) d.name = v.u.string;
+        if (std::strcmp(e.u.list->keys[k], "description") == 0) d.description = v.u.string;
+      }
+      log::info("player: audio device %s (%s)", d.name.c_str(), d.description.c_str());
+      devices.push_back(std::move(d));
+    }
+  }
+  mpv_free_node_contents(&list);
+  Sound s;
+  s.device = choose_audio_device(devices, monitor);
+  if (monitor && (s.device.empty() || s.device.rfind("alsa/", 0) == 0)) {
+    // The sound server does not know the monitor (seen on the Zero: its HDMI card has no usable profile).
+    if (const std::string name = find_alsa_monitor(); !name.empty()) s.device = "alsa/" + name;
+    s.stereo = true;
+  }
+  if (!s.device.empty()) known[monitor] = s;
+  else if (monitor) log::warn("player: no sound output for the monitor, using the default one");
+  return s;
+}
+
+// Before the first video: loads what mpv loads, and looks for the sound output.
+void prepare(const json& j) {
+  const auto began = Clock::now();
+  if (!j.value("hdmi", false)) return;
+  use_desktop(j);
+  mpv_handle* mpv = mpv_create();
+  if (!mpv) return;
+  for (const auto& [name, v] : {std::pair{"config", "no"}, {"terminal", "no"}, {"load-scripts", "no"}, {"ytdl", "no"}, {"osc", "no"}, {"idle", "yes"}, {"vo", "null"}})
+    mpv_set_option_string(mpv, name, v);
+  if (mpv_initialize(mpv) >= 0) find_sound(mpv, j.value("monitor_sound", true));
+  mpv_terminate_destroy(mpv);
+  log::info("player: ready after %.1f s", std::chrono::duration<double>(Clock::now() - began).count());
+}
+
 class Engine {
  public:
   Engine(int wake, Pictures* pictures) : wake_(wake), pictures_(pictures) {}
@@ -139,7 +212,7 @@ class Engine {
   ~Engine() {
     if (!mpv_) return;
     if (playing_ && state_.has_video)
-      log::info("player: stopped at %.0f s, %s late, %s skipped", state_.position_s, value("frame-drop-count").c_str(), value("decoder-frame-drop-count").c_str());
+      log::info("player: stopped at %.0f s, %s late (%ld at the start), %s skipped", state_.position_s, value("frame-drop-count").c_str(), std::max(0L, late_at_start_), value("decoder-frame-drop-count").c_str());
     const char* halt[] = {"stop", nullptr};  // breaks off whatever waits for a server
     mpv_command_async(mpv_, 0, halt);
     window_.stop();
@@ -158,16 +231,8 @@ class Engine {
     // A song without its cover plays its sound on the monitor, too.
     const std::string runtime = j.value("runtime", ""), x11 = j.value("x11", "");
     if (j.value("hdmi", false)) {
-      for (const auto& w : j.value("wayland", std::vector<std::string>()))
-        if (wayland_.empty() && answers(runtime + "/" + w)) wayland_ = w, socket_ = runtime + "/" + w;
-      setenv("XDG_RUNTIME_DIR", runtime.c_str(), 1);
-      if (!wayland_.empty()) {
-        setenv("WAYLAND_DISPLAY", wayland_.c_str(), 1);
-        unsetenv("DISPLAY");
-      } else if (!x11.empty()) {
-        setenv("DISPLAY", x11.c_str(), 1);
-        if (const std::string xa = j.value("xauthority", ""); !xa.empty()) setenv("XAUTHORITY", xa.c_str(), 1);
-      }
+      wayland_ = use_desktop(j);
+      socket_ = runtime + "/" + wayland_;
     }
     const bool desktop = !wayland_.empty() || (j.value("hdmi", false) && !x11.empty());
     if (!(mpv_ = mpv_create())) return fail("cannot create the player");
@@ -221,6 +286,7 @@ class Engine {
       const std::string ao = value("current-ao");
       log::info("player: playing, audio output %s, device %s", ao.empty() ? "none" : ao.c_str(), value("audio-device").c_str());
     }
+    if (playing > 5 && late_at_start_ < 0) late_at_start_ = static_cast<long>(number("frame-drop-count"));
     // Playing, but the time stands still: the hardware decoder hangs.
     if (!state_.direct || !state_.loaded || state_.paused || state_.buffering || state_.ended || state_.failed || state_.position_s != moved_to_) {
       moved_to_ = state_.position_s;
@@ -501,43 +567,13 @@ class Engine {
     return text;
   }
 
-  // Through the desktop's sound server: the HDMI sink for the monitor, another one for the
-  // Cardputer's speaker. Leaves "auto" when no sink matches.
   void pick_audio_device(bool monitor) {
-    mpv_node list;
-    if (mpv_get_property(mpv_, "audio-device-list", MPV_FORMAT_NODE, &list) < 0) return;
-    std::vector<AudioDevice> devices;
-    if (list.format == MPV_FORMAT_NODE_ARRAY) {
-      for (int i = 0; i < list.u.list->num; ++i) {
-        const mpv_node& e = list.u.list->values[i];
-        if (e.format != MPV_FORMAT_NODE_MAP) continue;
-        AudioDevice d;
-        for (int k = 0; k < e.u.list->num; ++k) {
-          const mpv_node& v = e.u.list->values[k];
-          if (v.format != MPV_FORMAT_STRING) continue;
-          if (std::strcmp(e.u.list->keys[k], "name") == 0) d.name = v.u.string;
-          if (std::strcmp(e.u.list->keys[k], "description") == 0) d.description = v.u.string;
-        }
-        log::info("player: audio device %s (%s)", d.name.c_str(), d.description.c_str());
-        devices.push_back(std::move(d));
-      }
-    }
-    mpv_free_node_contents(&list);
-    std::string chosen = choose_audio_device(devices, monitor);
-    if (monitor && (chosen.empty() || chosen.rfind("alsa/", 0) == 0)) {
-      // The sound server does not know the monitor (seen on the Zero: its HDMI card has no usable profile).
-      if (const std::string name = find_alsa_monitor(); !name.empty()) chosen = "alsa/" + name;
-      mpv_set_property_string(mpv_, "audio-channels", "stereo");  // what was tried, and what every TV takes
-    }
-    if (chosen.empty()) {
-      if (monitor) log::warn("player: no sound output for the monitor, using the default one");
-      return;
-    }
-    log::info("player: sound to %s", chosen.c_str());
-    if (!APP_GETENV("AO")) {
-      mpv_set_property_string(mpv_, "ao", audio_outputs_for(chosen).c_str());
-    }
-    mpv_set_property_string(mpv_, "audio-device", chosen.c_str());
+    const Sound sound = find_sound(mpv_, monitor);
+    if (sound.stereo) mpv_set_property_string(mpv_, "audio-channels", "stereo");  // what was tried, and what every TV takes
+    if (sound.device.empty()) return;
+    log::info("player: sound to %s", sound.device.c_str());
+    if (!APP_GETENV("AO")) mpv_set_property_string(mpv_, "ao", audio_outputs_for(sound.device).c_str());
+    mpv_set_property_string(mpv_, "audio-device", sound.device.c_str());
   }
 
   // mpv tells about changes by itself from now on, so that nobody has to wait for it.
@@ -563,6 +599,8 @@ class Engine {
     switch (e->event_id) {
       case MPV_EVENT_PROPERTY_CHANGE: {
         auto* p = static_cast<mpv_event_property*>(e->data);
+        // The counts are gone at the end of the file, but the log wants them.
+        if (p->format != MPV_FORMAT_STRING && std::strstr(p->name, "drop-count")) break;
         values_[p->name] = p->format == MPV_FORMAT_STRING && p->data ? *static_cast<char**>(p->data) : "";
         break;
       }
@@ -615,7 +653,7 @@ class Engine {
   int w_ = 0, h_ = 0;  // of the small screen
   bool draw_ = false, playing_ = false, had_picture_ = false, checked_ = false, on_window_ = false, logged_ = false;
   double moved_to_ = -1;
-  long late_ = 0;
+  long late_ = 0, late_at_start_ = -1;
   Clock::time_point looked_at_{}, playing_at_{}, moved_at_{}, late_at_{};
 };
 
@@ -632,42 +670,54 @@ int player_main(int socket, int memory) {
   void* at = mmap(nullptr, sizeof(Pictures), PROT_READ | PROT_WRITE, MAP_SHARED, memory, 0);
   const int wake = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
   if (at == MAP_FAILED || wake < 0) return 1;
-  {
-    Engine engine(wake, static_cast<Pictures*>(at));
-    json said;
-    auto said_at = Clock::now();
-    for (bool stay = true; stay;) {
-      pollfd p[] = {{socket, POLLIN, 0}, {wake, POLLIN, 0}};
-      ::poll(p, 2, 100);
-      uint64_t n;
-      (void)!read(wake, &n, sizeof n);
-      for (;;) {
-        json j;
-        const Heard h = hear(socket, j);
-        if (h == Heard::Gone) stay = false;
-        if (h != Heard::Something) break;
-        if (!j.is_object()) continue;
-        const std::string what = j.value("do", ""), name = j.value("name", "");
-        if (what == "start") engine.start(j);
-        else if (what == "stop") stay = false;
-        else if (what == "size") engine.size(j.value("w", 0), j.value("h", 0));
-        else if (what == "set") tell(socket, {{"answer", j.value("ask", 0u)}, {"ok", engine.set(name, j.value("value", ""))}});
-        else if (what == "tell") engine.tell(name, j.value("value", ""));
-        else if (what == "get") tell(socket, {{"answer", j.value("ask", 0u)}, {"name", name}, {"value", engine.get(name)}});
-        else if (what == "command") engine.command(j.value("words", std::vector<std::string>()));
-        if (!stay) break;
-      }
-      if (!stay) break;
-      json now = describe(engine.poll());
-      engine.draw();
-      if (now != said || Clock::now() - said_at > std::chrono::seconds(1)) {
-        tell(socket, {{"state", now}});
-        said = std::move(now);
-        said_at = Clock::now();
+  std::unique_ptr<Engine> engine;  // one for each video
+  json said;
+  auto said_at = Clock::now();
+  for (;;) {
+    pollfd p[] = {{socket, POLLIN, 0}, {wake, POLLIN, 0}};
+    ::poll(p, 2, engine ? 100 : -1);
+    uint64_t n;
+    (void)!read(wake, &n, sizeof n);
+    for (;;) {
+      json j;
+      const Heard h = hear(socket, j);
+      if (h == Heard::Gone) return 0;
+      if (h != Heard::Something) break;
+      if (!j.is_object()) continue;
+      const std::string what = j.value("do", ""), name = j.value("name", "");
+      if (what == "prepare") {
+        prepare(j);
+      } else if (what == "start") {
+        engine = std::make_unique<Engine>(wake, static_cast<Pictures*>(at));
+        said = nullptr;
+        engine->start(j);
+      } else if (what == "stop") {
+        engine = nullptr;
+        malloc_trim(0);
+        tell(socket, {{"stopped", true}});
+      } else if (!engine) {
+        continue;
+      } else if (what == "size") {
+        engine->size(j.value("w", 0), j.value("h", 0));
+      } else if (what == "set") {
+        tell(socket, {{"answer", j.value("ask", 0u)}, {"ok", engine->set(name, j.value("value", ""))}});
+      } else if (what == "tell") {
+        engine->tell(name, j.value("value", ""));
+      } else if (what == "get") {
+        tell(socket, {{"answer", j.value("ask", 0u)}, {"name", name}, {"value", engine->get(name)}});
+      } else if (what == "command") {
+        engine->command(j.value("words", std::vector<std::string>()));
       }
     }
+    if (!engine) continue;
+    json now = describe(engine->poll());
+    engine->draw();
+    if (now != said || Clock::now() - said_at > std::chrono::seconds(1)) {
+      tell(socket, {{"state", now}});
+      said = std::move(now);
+      said_at = Clock::now();
+    }
   }
-  return 0;
 }
 
 }  // namespace APP_NAMESPACE::player

@@ -127,7 +127,7 @@ when picture or sound are wrong.
 
 | Folder | What is in it |
 |---|---|
-| `src/media` | files, playlists, USB drives, pictures and facts of files (in a process of its own, so a broken file cannot take the app down) |
+| `src/media` | files, playlists, USB drives, pictures and facts of files (read by `zlc-player`, so a broken file cannot take the app down) |
 | [`../shared/video`](../shared/video/) | libmpv in its own process, HDMI output, the windows on the monitor |
 | `src/ui` | the playback logic and queue (`app.cpp`) and the pages (`screens/`) |
 | `src/store`, `src/net`, `src/platform`, `src/core` | settings and history, downloads, screen and keyboard, helpers |

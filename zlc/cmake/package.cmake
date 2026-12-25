@@ -1,6 +1,6 @@
 # Install layout and Debian package for the Cardputer Zero (the layout the APPLaunch launcher
 # expects for store apps):
-#   /usr/share/APPLaunch/bin/zlc
+#   /usr/share/APPLaunch/bin/zlc, zlc-player
 #   /usr/share/APPLaunch/applications/zlc.desktop
 #   /usr/share/APPLaunch/share/images/zlc.png
 #   /usr/share/zlc/fonts/
@@ -9,7 +9,7 @@
 set(ZLC_MAINTAINER "Moo93egy <218486756+Moo93egy@users.noreply.github.com>"
     CACHE STRING "Maintainer field of the .deb (the store rejects a placeholder)")
 
-install(TARGETS zlc RUNTIME DESTINATION share/APPLaunch/bin COMPONENT zlc)
+install(TARGETS zlc zlc-player RUNTIME DESTINATION share/APPLaunch/bin COMPONENT zlc)
 install(FILES "${PROJECT_SOURCE_DIR}/packaging/zlc.desktop" DESTINATION share/APPLaunch/applications COMPONENT zlc)
 install(FILES "${PROJECT_SOURCE_DIR}/assets/images/zlc.png" DESTINATION share/APPLaunch/share/images COMPONENT zlc)
 install(DIRECTORY "${PROJECT_SOURCE_DIR}/assets/fonts/" DESTINATION share/zlc/fonts COMPONENT zlc)

@@ -26,7 +26,8 @@ class Worker {
   using Alive = std::shared_ptr<bool>;
   static Alive make_alive() { return std::make_shared<bool>(true); }
 
-  explicit Worker(std::string name);
+  // `background`: gives way to everything else on the processor and the drives.
+  explicit Worker(std::string name, bool background = false);
   ~Worker();
   Worker(const Worker&) = delete;
   Worker& operator=(const Worker&) = delete;

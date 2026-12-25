@@ -1,8 +1,20 @@
 #include "core/worker.h"
 
+#include <sys/resource.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+
 namespace zlc {
 
-Worker::Worker(std::string name) : name_(std::move(name)), thread_([this] { loop(); }) {}
+Worker::Worker(std::string name, bool background)
+    : name_(std::move(name)), thread_([this, background] {
+        if (background) {
+          const auto self = static_cast<id_t>(syscall(SYS_gettid));
+          setpriority(PRIO_PROCESS, self, 15);
+          syscall(SYS_ioprio_set, 1 /* one thread */, 0, 3 << 13 /* when idle */);
+        }
+        loop();
+      }) {}
 
 Worker::~Worker() {
   {

@@ -158,6 +158,8 @@ std::vector<Item> list_folder(const std::string& dir, std::string& error, bool s
     const std::string name = e->d_name;
     if (name[0] == '.' || name == "System Volume Information" || name == "$RECYCLE.BIN" || name == "lost+found") continue;
     const std::string path = base + "/" + name;
+    // Looking at a file takes long in a big folder of a USB stick, so not at those that are of no use here.
+    if (e->d_type == DT_REG && kind_of(name) == Kind::Other) continue;
     struct stat st {};
     if (stat(path.c_str(), &st) != 0) continue;
     Item it;

@@ -1,5 +1,5 @@
 // Pictures and facts about files for the lists: a frame of a film, the cover of a song, length, artist and album. Read
-// by a second copy of this program ("zlc --probe"), so a damaged file cannot take the app down and all memory is
+// by another program ("zlc-player --probe"), so a damaged file cannot take the app down and all memory is
 // given back.
 #pragma once
 
@@ -22,8 +22,5 @@ Facts probe(const std::string& path, const std::string& cache_dir, const std::at
 Facts known_facts(const std::string& path, const std::string& cache_dir);
 // Deletes the oldest answers when there are more than `keep`.
 void trim_cache(const std::string& cache_dir, size_t keep = 3000);
-
-// The helper: writes <base>.json and, with a picture, <base>.jpg.
-int probe_main(const std::string& path, const std::string& base);
 
 }  // namespace zlc::media
