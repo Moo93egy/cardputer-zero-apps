@@ -74,11 +74,10 @@ then data; no answer).
 | `details` | | `kernel`, `cores`, `freq`, `freqMax` (MHz), `load` (3 numbers), `processes`, `packages`, `apps`, `volts`, `received`, `sent`, `disks` (`path`, `total`, `free`), `top` (`name`, `memory` of the largest processes) |
 | `wifi.scan` | `sudo`, `cached` | `networks`: list of `ssid`, `signal`, `security` (`open`, `wpa`, `sae`, `enterprise`), `saved`, `active`. Needs `sudo` when the last scan is old and the user may not start one; `cached` accepts the old one |
 | `wifi.connect` | `ssid`, `psk`, `hidden`, `sudo` | `ssid`, `ip` |
-| `apps.list` | | `apps`: list of `pkg`, `version`, `title`, `removable` |
+| `apps.list` | | `apps`: list of `pkg`, `version`, `title` |
 | `store` | | `apps`: the store catalogue as `pkg`, `title`, `version`, `summary`, `icon`. For the page when the phone has no internet; otherwise the page and the Android app read the catalogue themselves |
 | `apps.install` | `pkg`, `sudo` | `job` |
 | `apps.fetch` | `url` (https), `name`, `pkg`, `size`, `sha256`, `token` (all but `url` may be empty), `sudo` | `job`. Installs a `.deb` from any address, which is never logged because it may hold a key. With a `token`, `url` is the address of a release file or a file in a branch at `https://api.github.com/`; the token goes only there and is not kept. The page needs this, because a browser hides where GitHub redirects to |
-| `apps.remove` | `pkg`, `sudo` | `job` |
 | `jobs` | | `jobs`: the running job and the last finished ones |
 | `upload.begin` | `name`, `size`, `kind` | `upload`. Not over Bluetooth |
 | `upload.end` | `upload`, `sha256`, `sudo` | `path` for `kind` `file`, `job` for `deb` |
@@ -87,7 +86,7 @@ then data; no answer).
 | `phones` | | `phones`: list of `id`, `name`, `added`, `self` |
 | `phones.remove` | `phone` | |
 
-`job`: `id`, `kind` (`install`, `remove`), `pkg`, `title`, `state` (`queued`, `downloading`, `installing`, `removing`,
+`job`: `id`, `kind` (`install`), `pkg`, `title`, `state` (`queued`, `downloading`, `installing`,
 `done`, `failed`), `percent`, `error`. Every change is also sent as a `job` event.
 
 `kind`: `file` (saved in `~/Downloads`) and `deb` (installed).

@@ -167,11 +167,7 @@ class JourneyTest {
             Thread.sleep(3000)
             shot("app-installed")
 
-            // Remove asks first; no is no
-            tap("Remove")
-            wait("Remove Freedoom Zero?")
-            tap("Cancel")
-            assertEquals(0, context.app.link.tasks.value.count { it.kind == "remove" })
+            assertEquals(emptyList<Any>(), ui.onAllNodesWithText("Remove").fetchSemanticsNodes()) // apps cannot be removed
             back()
 
             // A private GitHub repository. The answers are made up, so that the test needs neither GitHub nor a token.
@@ -191,7 +187,7 @@ class JourneyTest {
             shot("repo")
             tap("Install")
             wait("Reinstall", 60)
-            assertEquals(1, context.app.link.installed.value.orEmpty().count { it.pkg == "demo-app" && it.removable })
+            assertEquals(1, context.app.link.installed.value.orEmpty().count { it.pkg == "demo-app" })
             assertEquals(listOf("api.github.com"), asked.distinct())
             shot("repo-installed")
             back()

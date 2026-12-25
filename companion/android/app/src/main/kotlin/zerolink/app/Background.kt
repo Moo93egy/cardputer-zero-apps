@@ -117,13 +117,11 @@ fun taskText(c: Context, t: Task): String = when {
     t.error != null -> errorText(c, t.error)
     t.done -> c.getString(
         when (t.kind) {
-            "remove" -> R.string.task_removed
             "send" -> R.string.task_sent
             else -> R.string.task_installed
         },
     )
     t.waiting && t.kind != "send" -> c.getString(R.string.task_waiting)
-    t.kind == "remove" -> c.getString(R.string.task_removing)
     t.percent >= 0 -> c.getString(if (t.kind == "send") R.string.task_sending else R.string.task_downloading, t.percent)
     t.kind == "send" -> c.getString(R.string.task_sending, 0)
     else -> c.getString(R.string.task_installing)

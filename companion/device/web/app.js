@@ -315,9 +315,8 @@ function job(j) {
 export function taskText(t) {
   switch (t.state) {
     case 'failed': return t.error
-    case 'done': return s({ remove: 'task_removed', send: 'task_sent' }[t.kind] || 'task_installed')
+    case 'done': return s(t.kind === 'send' ? 'task_sent' : 'task_installed')
     case 'queued': return s('task_waiting')
-    case 'removing': return s('task_removing')
     case 'sending': return s('task_sending', t.percent)
     case 'downloading': return s('task_downloading', t.percent)
     default: return s('task_installing')
@@ -333,9 +332,6 @@ export const updateAll = () => run('all', async () => {
   // The Zero keeps 32 in its queue.
   for (const a of updates().filter((u) => !S.tasks.some((t) => t.pkg === u.pkg && !over(t))).slice(0, 30)) await withPassword((sudo) => call('apps.install', { pkg: a.pkg, sudo }))
 })
-export async function remove(pkg, title) {
-  if (await dialog(s('remove_title', title), [el('p', {}, s('remove_text'))], s('remove'), { bad: true })) run(pkg, () => withPassword((sudo) => call('apps.remove', { pkg, sudo })))
-}
 
 const sources = new Map() // the job for a file of a repository
 /** Lets the Zero install a file of a GitHub repository. */
