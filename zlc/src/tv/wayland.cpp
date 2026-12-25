@@ -75,7 +75,8 @@ class Wayland : public Output {
     if (socket_ >= 0) close(socket_);  // the desktop removes the window
   }
 
-  bool open(const std::string& path, std::string& error) {
+  bool open(const std::string& path, bool plain, std::string& error) {
+    plain_ = plain;
     sockaddr_un to{};
     to.sun_family = AF_UNIX;
     if (path.size() >= sizeof to.sun_path) return false;
@@ -115,7 +116,7 @@ class Wayland : public Output {
     }
     if (screen_w_ <= 0 || screen_h_ <= 0) screen_w_ = 1280, screen_h_ = 720;
     level_ = 0;
-    if (dmabuf_ && fitting(&Wayland::share_buffers)) {
+    if (!plain_ && dmabuf_ && fitting(&Wayland::share_buffers)) {
       if (round_trip()) return true;
       error = "the desktop refused the picture: " + problem_;  // it hangs up after an error; the caller tries again without
       refused_ = true;
@@ -147,7 +148,7 @@ class Wayland : public Output {
   void show(Frames::Frame& f) override {
     if (frames_.shared) {
       glFlush();
-    } else {
+    } else if (!plain_) {
       const size_t stride = static_cast<size_t>(frames_.w) * 4, index = static_cast<size_t>(&f - frames_.all.data());
       frames_.read(f, memory_ + index * stride * static_cast<size_t>(frames_.h), stride);
     }
@@ -165,7 +166,8 @@ class Wayland : public Output {
   int width() const override { return frames_.w; }
   int height() const override { return frames_.h; }
   float refresh() const override { return refresh_; }
-  std::string name() const override { return frames_.shared ? "desktop" : "desktop, copied"; }
+  std::string name() const override { return frames_.shared ? "desktop" : plain_ ? "desktop, drawn by the processor" : "desktop, copied"; }
+  size_t stride() const override { return static_cast<size_t>(frames_.w) * 4; }
 
   bool smaller() override {
     if (!viewport_ || level_ + 1 >= static_cast<int>(std::size(kHeights))) return false;
@@ -366,7 +368,8 @@ class Wayland : public Output {
   bool copy_buffers() {
     int w = 0, h = 0;
     picture_size(w, h);
-    if (!frames_.make(w, h, false, false, 0)) return false;
+    if (plain_) frames_.make_plain(w = std::max(16, w / 16 * 16), h);  // rows that start where mpv likes them
+    else if (!frames_.make(w, h, false, false, spare_ ? 1 : 0)) return false;
     const size_t one = static_cast<size_t>(w) * 4 * static_cast<size_t>(h);
     memory_size_ = one * frames_.all.size();
     const int fd = memfd_create("zlc", MFD_CLOEXEC);
@@ -383,6 +386,7 @@ class Wayland : public Output {
     close(fd);
     for (size_t i = 0; i < frames_.all.size(); ++i) {
       frames_.all[i].handle = make(Kind::Buffer);
+      frames_.all[i].pixels = memory_ + one * i;
       ask(Message(pool, 0).u(frames_.all[i].handle).i(static_cast<int>(one * i)).i(w).i(h).i(w * 4).u(kShmXrgb));
     }
     ask(Message(pool, 1));
@@ -418,7 +422,7 @@ class Wayland : public Output {
   }
 
   int socket_ = -1;
-  bool alive_ = true, configured_ = false, resized_ = false, shown_ = true, refused_ = false, no_sharing_ = false, tried_mouse_ = false;
+  bool alive_ = true, configured_ = false, resized_ = false, shown_ = true, refused_ = false, no_sharing_ = false, tried_mouse_ = false, plain_ = false;
   std::vector<uint8_t> in_;
   std::map<uint32_t, Kind> kinds_;
   std::vector<uint32_t> free_;
@@ -438,13 +442,13 @@ class Wayland : public Output {
 
 }  // namespace
 
-std::unique_ptr<Output> open_wayland(const std::string& socket, std::string& error) {
+std::unique_ptr<Output> open_wayland(const std::string& socket, bool plain, std::string& error) {
   auto out = std::make_unique<Wayland>();
-  if (out->open(socket, error)) return out;
+  if (out->open(socket, plain, error)) return out;
   if (!out->refused()) return nullptr;
   out = std::make_unique<Wayland>();
   out->avoid_sharing();
-  if (!out->open(socket, error)) return nullptr;
+  if (!out->open(socket, plain, error)) return nullptr;
   return out;
 }
 

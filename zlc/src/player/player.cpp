@@ -187,6 +187,8 @@ class MpvPlayer : public Player {
     vo_failed_ = false;
     start_ms_ = 0;
     logged_ao_ = false;
+    late_at_ = 0;
+    late_ = 0;
     const bool on_desktop = hdmi_ && out.desktop.valid();
     // On the desktop each way to draw is tried in turn: our own window, which asks the least of the
     // graphics memory; then mpv's own on every Wayland socket (GPU, then shared memory) and X display. force-window=immediate makes a way that cannot open fail in
@@ -277,6 +279,9 @@ class MpvPlayer : public Player {
         opt("vo", s.vo.c_str());
         if (s.vo == "libmpv") {
           opt("gpu-dumb-mode", "yes");  // straight from the video to the window, no pictures in between
+          opt("sws-fast", "yes");       // when the processor has to draw
+          opt("sws-scaler", "fast-bilinear");
+          opt("zimg-scaler", "bilinear");
         } else {
           opt("fullscreen", "yes");
           opt("force-window", "immediate");
@@ -346,7 +351,7 @@ class MpvPlayer : public Player {
         used = s;
         drain_init_log(false);
         if (s.vo != "libmpv" || !on_desktop) break;
-        if (window_.lost()) window_.close();
+        if (window_.lost() || window_.plain()) window_.close();  // there may be enough graphics memory by now
         window_.open(sockets(out));
         if (window_.wait(why) && window_.attach(mpv_, why)) {
           in_window_ = true;
@@ -462,6 +467,13 @@ class MpvPlayer : public Player {
         }
         break;
       }
+    }
+    if (mpv_ && in_window_ && window_.plain() && now - late_at_ >= 5000) {
+      int64_t late = 0;  // the processor cannot keep up: fewer pixels
+      mpv_get_property(mpv_, "frame-drop-count", MPV_FORMAT_INT64, &late);
+      if (late_at_ && late - late_ > 20) window_.save_memory();
+      late_ = late;
+      late_at_ = now;
     }
     if (mpv_ && now - last_props_ >= 250) {
       last_props_ = now;
@@ -659,6 +671,8 @@ class MpvPlayer : public Player {
   DesktopVideo window_;
   bool in_window_ = false;  // this video plays in window_
   uint32_t hold_retry_ = 0;
+  uint32_t late_at_ = 0;  // when the late pictures were last counted
+  int64_t late_ = 0;
   std::string hold_error_;
   State state_;
   bool video_ = false;

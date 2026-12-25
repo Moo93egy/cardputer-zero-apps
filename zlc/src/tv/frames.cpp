@@ -34,6 +34,11 @@ bool Frames::make(int width, int height, bool share, bool plain, int spare) {
   return false;
 }
 
+void Frames::make_plain(int width, int height) {
+  drop();
+  w = width, h = height, shared = false;
+}
+
 void Frames::drop() {
   for (Frame& f : all) {
     if (f.fbo) glDeleteFramebuffers(1, &f.fbo);
