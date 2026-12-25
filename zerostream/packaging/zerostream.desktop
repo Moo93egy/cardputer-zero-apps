@@ -1,8 +1,0 @@
-[Desktop Entry]
-Name=ZeroStream
-Comment=Films and series from sources you choose
-Exec=/usr/share/APPLaunch/bin/zerostream
-Terminal=false
-Icon=share/images/zerostream.png
-Type=Application
-Categories=AudioVideo;
