@@ -1,29 +1,14 @@
 #!/usr/bin/env python3
-"""Draws the FieldRack icon: a white shark fin cutting through packet waves, on Wireshark-like blue.
-Own drawing, not the Wireshark logo. 8-bit RGBA PNGs (a 16-bit PNG crash-loops APPLaunch).
-Usage: tools/make_icon.py"""
-import math
+"""Draws the FieldRack icon: three I/O modules on a rail, one of them wired to the field.
+8-bit RGBA PNGs (a 16-bit PNG crash-loops APPLaunch). Usage: tools/make_icon.py"""
 import os
 from PIL import Image, ImageDraw
 
 here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "images")
 S = 1024
-W = (255, 255, 255, 255)
-
-
-def bez(p0, p1, p2, p3, n=60):
-    out = []
-    for i in range(n + 1):
-        t = i / n
-        u = 1 - t
-        out.append(tuple(u**3 * a + 3 * u * u * t * b + 3 * u * t * t * c + t**3 * d
-                         for a, b, c, d in zip(p0, p1, p2, p3)))
-    return out
-
-
 img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
 grad = Image.new("RGBA", (S, S))
-top, bottom = (0x1F, 0x8F, 0xC6), (0x0B, 0x4C, 0x74)
+top, bottom = (0x1E, 0xA8, 0x9A), (0x0B, 0x4A, 0x52)
 gd = ImageDraw.Draw(grad)
 for y in range(S):
     t = y / (S - 1)
@@ -33,21 +18,30 @@ ImageDraw.Draw(mask).rounded_rectangle([0, 0, S - 1, S - 1], radius=220, fill=25
 img.paste(grad, (0, 0), mask)
 d = ImageDraw.Draw(img)
 
-# Fin: swept-back curved leading edge, hooked tip, concave trailing edge.
-base_y = 610
-fin = (bez((290, base_y + 20), (330, 420), (480, 220), (730, 160))
-       + bez((730, 160), (600, 260), (590, 450), (700, base_y + 20))[1:])
-d.polygon(fin, fill=W)
-
-# Waves under the fin: a flowing line, then packet rows that thin out.
-xs = range(150, 875, 2)
-mid = [(x, base_y + 18 * math.sin((x - 150) / 725 * 2 * math.pi * 1.5)) for x in xs]
-d.polygon([(x, y - 20) for x, y in mid] + [(x, y + 20) for x, y in reversed(mid)], fill=W)
-for x, y in (mid[0], mid[-1]):
-    d.ellipse([x - 20, y - 20, x + 20, y + 20], fill=W)
-for i, (x0, x1, h) in enumerate([(190, 834, 36), (250, 774, 30), (320, 704, 24)]):
-    y = 720 + i * 72
-    d.rounded_rectangle([x0, y, x1, y + h], radius=h // 2, fill=(255, 255, 255, 230 - i * 55))
+WHITE, DARK = (0xF4, 0xF8, 0xF9, 255), (0x1B, 0x26, 0x2D, 255)
+GREEN, AMBER, OFF = (0x4C, 0xD0, 0x7D, 255), (0xFF, 0xB5, 0x2E, 255), (0x5C, 0x6B, 0x76, 255)
+d.rectangle([90, 330, 934, 400], fill=(0xB9, 0xC9, 0xCE, 255))  # the rail
+lamps = [(GREEN, GREEN, OFF), (GREEN, OFF, GREEN), (AMBER, GREEN, OFF)]
+for m in range(3):
+    x = 165 + m * 238
+    d.rounded_rectangle([x, 180, x + 218, 660], radius=30, fill=WHITE)
+    d.rounded_rectangle([x + 34, 222, x + 184, 424], radius=18, fill=DARK)
+    for i, c in enumerate(lamps[m]):
+        y = 256 + i * 67
+        d.ellipse([x + 56, y - 18, x + 92, y + 18], fill=c)
+        d.rounded_rectangle([x + 108, y - 9, x + 164, y + 9], radius=9, fill=OFF)
+    if m == 1:  # the network socket
+        d.rounded_rectangle([x + 44, 490, x + 174, 610], radius=12, fill=DARK)
+    else:
+        for i in range(2):
+            for k in range(2):
+                d.rounded_rectangle([x + 46 + k * 74, 486 + i * 74, x + 98 + k * 74, 538 + i * 74], radius=10, fill=DARK)
+# the cable: out of the socket and away
+cx = 165 + 238 + 109
+d.rounded_rectangle([cx - 44, 520, cx + 44, 690], radius=14, fill=AMBER)
+d.rectangle([cx - 17, 690, cx + 17, 790], fill=AMBER)
+d.arc([cx - 17, 690, cx + 183, 857], 90, 180, fill=AMBER, width=34)
+d.rectangle([cx + 80, 823, 900, 857], fill=AMBER)
 
 for size, name in [(256, "fieldrack-256.png"), (100, "fieldrack.png")]:
     out = img.resize((size, size), Image.LANCZOS)

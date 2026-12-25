@@ -54,11 +54,11 @@ void Cycle::tick(int64_t now) {
   ++sent;
 }
 
-std::string Cycle::text() const {
-  char b[120];
-  snprintf(b, sizeof b, "Cycle %.3g ms: %llu sent, %llu missed, %llu late, worst %.2f ms", period_us / 1000, static_cast<unsigned long long>(sent),
-           static_cast<unsigned long long>(missed), static_cast<unsigned long long>(late), static_cast<double>(worst_us) / 1000);
-  return b;
+std::vector<std::string> Cycle::lines() const {
+  char a[80], b[80];
+  snprintf(a, sizeof a, "Cycle %.3g ms: %llu sent, %llu missed", period_us / 1000, static_cast<unsigned long long>(sent), static_cast<unsigned long long>(missed));
+  snprintf(b, sizeof b, "Late: %llu, at worst by %.2f ms", static_cast<unsigned long long>(late), static_cast<double>(worst_us) / 1000);
+  return {a, b};
 }
 
 void Watch::begin(const Iocr& cr, int64_t now) {

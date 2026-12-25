@@ -78,7 +78,7 @@ class Controller : public Engine, private Runtime {
     s.details = {"Device: " + p_.peer + ", " + p_.peer_ip, "Own name: " + p_.station + ", " + ip_text(ip_)};
     if (peer_.vendor) s.details.push_back("Device MAC: " + net::mac_text(peer_.mac));
     if (state_ == Run) {
-      s.details.push_back(cycle_.text());
+      for (const auto& t : cycle_.lines()) s.details.push_back(t);
       s.details.push_back("Received " + std::to_string(watch_.received) + ", lost " + std::to_string(watch_.lost));
       if (!in_run_) s.details.push_back("The device reports STOP");
       if (!in_ok_) s.details.push_back("The device reports a problem");
@@ -121,7 +121,12 @@ class Controller : public Engine, private Runtime {
     return "";
   }
   bool writes_on() const override { return writes_; }
+  // Only while connected, and off again after a break: outputs never come back by themselves.
   void set_writes(bool on) override {
+    {
+      std::lock_guard<PiMutex> l(m_);
+      if (on && state_ != Run) return;
+    }
     if (writes_.exchange(on) != on) log.add(on ? "Outputs ON" : "Outputs off");
   }
 
@@ -213,6 +218,7 @@ class Controller : public Engine, private Runtime {
       send_raw(make_frame(peer_.mac, mac_, 0xfe01, make_alarm(a), 0xa000));
     }
     if (why != problem_) log.add(why);
+    if (writes_.exchange(false)) log.add("Outputs off");
     {
       std::lock_guard<PiMutex> l(m_);
       problem_ = why;

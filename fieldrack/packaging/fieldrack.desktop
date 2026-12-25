@@ -1,6 +1,6 @@
 [Desktop Entry]
 Name=FieldRack
-Comment=Capture and inspect network packets, save .pcap files
+Comment=Simulate Modbus and PROFINET devices and controllers
 Exec=/usr/share/APPLaunch/bin/fieldrack
 Terminal=false
 Icon=share/images/fieldrack.png

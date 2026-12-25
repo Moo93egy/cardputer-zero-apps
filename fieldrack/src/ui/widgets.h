@@ -10,23 +10,24 @@
 
 namespace fieldrack::ui {
 
-// Wireshark-style light look: white panes, grey toolbars, Wireshark blue accent and its selection blue.
+// The look of a control panel: graphite, teal for what can be operated, amber and red for trouble.
 namespace color {
-constexpr uint32_t kBg = 0xFFFFFF;
-constexpr uint32_t kPanel = 0xECECEC;   // toolbars, header, status bar
-constexpr uint32_t kCard = 0xF6F6F6;
-constexpr uint32_t kBorder = 0xC4C4C4;
-constexpr uint32_t kText = 0x12272E;    // Wireshark's default packet-list foreground
-constexpr uint32_t kDim = 0x67737E;
-constexpr uint32_t kAccent = 0x1679A7;  // the shark-fin blue
-constexpr uint32_t kAccent2 = 0x0E5A82;
-constexpr uint32_t kSelect = 0x3875D7;  // selected row (white text on it)
+constexpr uint32_t kBg = 0x14191E;
+constexpr uint32_t kPanel = 0x232B33;   // header, buttons
+constexpr uint32_t kCard = 0x1C2329;
+constexpr uint32_t kBorder = 0x3A4652;
+constexpr uint32_t kText = 0xE8EEF2;
+constexpr uint32_t kDim = 0x93A3B0;
+constexpr uint32_t kAccent = 0x2FC4B2;
+constexpr uint32_t kAccent2 = 0x15756B;
+constexpr uint32_t kSelect = 0x1B6A72;  // selected row (white text on it)
+constexpr uint32_t kSelectIdle = 0x2A3640;
 constexpr uint32_t kSelectText = 0xFFFFFF;
-constexpr uint32_t kGood = 0x2DA44E;
-constexpr uint32_t kWarn = 0xBF7A00;
-constexpr uint32_t kBad = 0xCF222E;
-constexpr uint32_t kInfo = 0x1679A7;
-constexpr uint32_t kStopped = 0x8C959F;
+constexpr uint32_t kGood = 0x4CD07D;
+constexpr uint32_t kWarn = 0xFFB52E;
+constexpr uint32_t kBad = 0xFF6B5E;
+constexpr uint32_t kInfo = 0x5AB4FF;
+constexpr uint32_t kStopped = 0x6C7A86;
 }  // namespace color
 
 struct Fonts {
@@ -171,7 +172,7 @@ class Meter {
 
 // Fills an object with the accent gradient.
 void style_gradient(lv_obj_t* o, bool horizontal = false);
-// The small "S" app badge (gradient square) used in headers.
+// The small app badge (gradient square) used in headers.
 lv_obj_t* make_badge(lv_obj_t* parent, const Fonts& f, int size);
 
 // Creates the full-screen root of a screen (320x170, background color, no scrolling).

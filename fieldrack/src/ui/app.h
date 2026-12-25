@@ -5,14 +5,12 @@
 #include <string>
 #include <vector>
 
-#include "cap/capture.h"
-#include "cap/filter.h"
-#include "cap/packets.h"
-#include "cap/system.h"
+#include "core/files.h"
+#include "core/store.h"
 #include "core/worker.h"
 #include "lvgl.h"
 #include "platform/keys.h"
-#include "store/config.h"
+#include "sim/engine.h"
 #include "ui/widgets.h"
 
 namespace fieldrack::ui {
@@ -50,6 +48,7 @@ class Navigator {
   lv_obj_t* parent() const { return parent_; }
   void push(std::unique_ptr<Screen> s);
   void pop();
+  void remove(Screen* s);  // also when another page is already on top of it
   void replace(std::unique_ptr<Screen> s);
   void reset(std::unique_ptr<Screen> s);
   Screen* top() const { return stack_.empty() ? nullptr : stack_.back().get(); }
@@ -57,10 +56,11 @@ class Navigator {
   void apply();
 
  private:
-  enum class Op { Push, Pop, Replace, Reset };
+  enum class Op { Push, Pop, Replace, Reset, Remove };
   struct Pending {
     Op op;
     std::unique_ptr<Screen> screen;
+    Screen* which = nullptr;
   };
   void show_top();
   lv_obj_t* parent_;
@@ -68,74 +68,51 @@ class Navigator {
   std::vector<Pending> pending_;
 };
 
-// Everything the screens share: the capture, the packets kept, the display filter, statistics.
+// What the screens share: the configuration that runs, and helpers for questions and messages.
 class App {
  public:
   Fonts fonts;
-  std::string dir;   // settings, logs, crash reports
-  std::string home;  // the person's home folder (SD card captures go to home/Captures)
-  store::Config config;
+  std::string dir;           // logs and crash reports
   Navigator* nav = nullptr;
   Toast* toast = nullptr;
-  Worker* io = nullptr;  // file saving, mounting
+  Worker* io = nullptr;      // scans and searches
   uint32_t now = 0;
 
-  cap::Capture capture;
-  cap::PacketStore packets;
-  cap::Stats stats;
-  cap::Filter display;               // display filter
-  std::vector<uint64_t> shown;       // numbers of the packets that pass the display filter
-  bool from_file = false;            // packets come from a saved file
-  std::string source;                // "eth0", or the file name
-  int64_t first_ts_us = 0;           // time of packet 1 (relative times)
-  int generation = 0;                // bumped when packets arrive or the filter changes
+  // One configuration runs at a time. It keeps running while other pages are open.
+  store::Entry running;
+  std::unique_ptr<sim::Engine> engine;
+  bool start(const store::Entry& e);   // shows the error when it fails
+  void stop();
+  bool runs(const store::Entry& e) const { return engine && running.path == e.path; }
+  void pump();                         // keeps names and modules a PLC has set
 
-  // Takes new packets from the capture (call every frame).
-  void pump();
-  std::string start_capture();   // "" or an error (also shown)
-  void stop_capture();
-  std::string open_file(const std::string& path);
-  bool set_display_filter(const std::string& expr, std::string& error);
-  const cap::Packet* packet(uint64_t number) const;
+  // Saves and shows an error if that fails.
+  bool save(store::Entry& e);
 
-  // Where captures are saved now (falls back to the SD card when the chosen drive is gone).
-  cap::Volume save_volume() const;
-  std::vector<cap::Volume> volumes() const;
-
-  void save();
   void info(const std::string& text);
   void error(const std::string& text);
   void confirm(const std::string& question, const std::string& detail, std::function<void()> yes, bool danger = false);
   void pick(const std::string& title, std::vector<std::string> options, std::function<void(int)> chosen, int selected = 0);
   void show_text(const std::string& title, std::vector<std::string> lines, bool mono = true);
-  // Asks for a filter. `presets` are shown under the field; Enter calls `done` with the text.
-  // `check` returns "" when the text is fine, else the error to show.
-  void ask_filter(const std::string& title, const std::string& initial, std::vector<std::string> presets,
-                  std::function<std::string(const std::string&)> check, std::function<void(const std::string&)> done);
-
-  // Time column text for a packet, as chosen in Settings.
-  std::string time_text(const cap::Packet& p, const cap::Packet* previous) const;
-
- private:
-  std::string last_reported_;
+  // Asks for one line of text. `done` returns "" when it is fine, else the error to show.
+  void ask(const std::string& title, const std::string& label, const std::string& initial, const std::string& hint,
+           std::function<std::string(const std::string&)> done);
+  // Asks where to (SD card or a USB drive), writes the file there and says so.
+  void export_file(const std::string& name, const std::string& text);
 };
 
 // Screens (screens/*.cpp).
-std::unique_ptr<Screen> make_start_screen(App& app);
-std::unique_ptr<Screen> make_interfaces_screen(App& app);
-std::unique_ptr<Screen> make_storage_screen(App& app);
-std::unique_ptr<Screen> make_settings_screen(App& app);
-std::unique_ptr<Screen> make_capture_screen(App& app);
-std::unique_ptr<Screen> make_detail_screen(App& app, uint64_t number);
-std::unique_ptr<Screen> make_stats_screen(App& app);
-std::unique_ptr<Screen> make_files_screen(App& app);
-std::unique_ptr<Screen> make_filter_screen(App& app, const std::string& title, const std::string& initial,
-                                           std::vector<std::string> presets,
-                                           std::function<std::string(const std::string&)> check,
-                                           std::function<void(const std::string&)> done);
+std::unique_ptr<Screen> make_home_screen(App& app);
+std::unique_ptr<Screen> make_config_screen(App& app, store::Entry e);
+std::unique_ptr<Screen> make_run_screen(App& app);
+// With `chosen`, Enter gives the station to it; without, it offers to change the station.
+std::unique_ptr<Screen> make_stations_screen(App& app, const std::string& iface, std::function<void(const std::string& name, uint32_t ip)> chosen = nullptr);
+// Chooses the device a controller talks to, and its modules. `done` gets the result.
+void choose_device(App& app, const sim::Profile& p, std::function<void(const sim::PnStation&, const std::vector<sim::Signal>&)> done);
+void edit_modules(App& app, const sim::Profile& p, std::function<void(const sim::PnStation&, const std::vector<sim::Signal>&)> done);
+void scan_modbus_units(App& app, const sim::Profile& p, std::function<void(int unit)> chosen);
 
-// Saves the packets (all, or only the displayed ones) to a .pcap on the chosen volume.
-void save_packets(App& app, bool displayed_only);
+uint32_t level_color(sim::Status::Level l);
 
 int run();
 

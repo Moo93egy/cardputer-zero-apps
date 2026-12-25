@@ -20,6 +20,7 @@ std::string own_gsdml_name();  // "GSDML-V2.4-FieldRack-Simulator-20261225.xml"
 
 struct GsdModule {
   sim::PnModule module;
+  std::vector<sim::Signal> points;  // a signal for each data item, named as in the file
   std::string order;
   std::vector<int> allowed, fixed;  // slots
   std::string unsupported;          // why it can't be used ("PROFIsafe")
@@ -34,6 +35,8 @@ struct Gsdml {
   std::string vendor_name, info;
   std::vector<GsdHead> heads;
 };
+// Signals for the modules a controller configuration plugs, from the data items in the file.
+std::vector<sim::Signal> signals_for(const GsdHead& h, const std::vector<sim::PnModule>& plugged);
 bool parse_gsdml(const std::string& xml, Gsdml& g, std::string& error);
 
 }  // namespace fieldrack::profinet

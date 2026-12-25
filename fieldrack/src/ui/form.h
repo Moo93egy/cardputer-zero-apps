@@ -39,6 +39,9 @@ class FormScreen : public Screen {
   using Submit = std::function<void(FormScreen&, const std::string& button)>;
   FormScreen(App& app, const std::string& title, std::vector<Field> fields, Submit on_submit);
 
+  // Replaces the rows. For rows whose `visible` needs the finished form.
+  void set_fields(std::vector<Field> fields, Submit on_submit);
+
   bool on_key(const KeyEvent& k) override;
   bool wants_text() const override { return true; }
   void on_show() override;

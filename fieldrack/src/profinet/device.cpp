@@ -68,7 +68,7 @@ class Device : public Engine, private Runtime {
     s.details = {"Name of station: " + (p_.station.empty() ? "(none)" : p_.station), "IP address: " + (ip_ ? ip_text(ip_) : "(none)"), "MAC: " + net::mac_text(mac_)};
     if (ar_.active) {
       s.details.push_back("Controller: " + ar_.controller + ", " + ip_text(ar_.ip));
-      s.details.push_back(ar_.out_cycle.text());
+      for (const auto& t : ar_.out_cycle.lines()) s.details.push_back(t);
       s.details.push_back("Received " + std::to_string(ar_.watch.received) + ", lost " + std::to_string(ar_.watch.lost));
     }
     s.details.push_back("Connections: " + std::to_string(connects_) + ", aborted: " + std::to_string(aborts_));

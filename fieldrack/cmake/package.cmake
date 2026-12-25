@@ -21,9 +21,9 @@ set(CPACK_PACKAGING_INSTALL_PREFIX "/usr")
 set(CPACK_PACKAGE_NAME "fieldrack")
 set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
 set(CPACK_PACKAGE_CONTACT "${FIELDRACK_MAINTAINER}")
-set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "FieldRack: network packet capture and analyzer for the Cardputer Zero")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "FieldRack: Modbus and PROFINET simulator for the Cardputer Zero")
 set(CPACK_PACKAGE_DESCRIPTION
-    "Capture packets on Ethernet, Wi-Fi or USB network ports, see them decoded live (packet list, protocol details, hex), filter them, view statistics and save .pcap files to the SD card or a USB drive for Wireshark. Not affiliated with the Wireshark Foundation.")
+    "Plays a Modbus TCP or RTU server or client, a PROFINET IO device or a PROFINET IO controller on the Ethernet port or a USB RS-485 adapter, with your own signal list. For testing on the bench. Unofficial, not affiliated with the Modbus Organization, Schneider Electric or PROFIBUS and PROFINET International.")
 set(CPACK_STRIP_FILES FALSE)  # keep symbols: crash reports name the functions
 set(CPACK_DEB_COMPONENT_INSTALL ON)
 set(CPACK_COMPONENTS_ALL fieldrack)
@@ -35,9 +35,9 @@ set(CPACK_DEBIAN_PACKAGE_PRIORITY "optional")
 set(CPACK_DEBIAN_PACKAGE_HOMEPAGE "https://github.com/Moo93egy/cardputer-zero-apps")
 # Cross builds cannot run dpkg-shlibdeps; these are the Debian 13 package names.
 set(CPACK_DEBIAN_FIELDRACK_PACKAGE_DEPENDS
-    "libc6 (>= 2.38), libstdc++6 (>= 13), libgcc-s1, libfreetype6, libpcap0.8t64 | libpcap0.8, libcap2-bin")
+    "libc6 (>= 2.38), libstdc++6 (>= 13), libgcc-s1, libfreetype6, libcap2-bin")
 set(CPACK_DEBIAN_FIELDRACK_PACKAGE_RECOMMENDS "udisks2")
-# postinst gives the binary cap_net_raw + cap_net_admin, so it captures without root.
+# postinst gives the binary the network capabilities it needs, so it runs without root.
 set(CPACK_DEBIAN_FIELDRACK_PACKAGE_CONTROL_EXTRA "${PROJECT_SOURCE_DIR}/packaging/postinst")
 set(CPACK_DEBIAN_PACKAGE_CONTROL_STRICT_PERMISSION TRUE)
 include(CPack)

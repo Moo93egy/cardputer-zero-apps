@@ -6,8 +6,6 @@
 #include <atomic>
 #include <csignal>
 #include <cstdlib>
-#include <ctime>
-#include <filesystem>
 
 #include "core/arabic_keys.h"
 #include "core/crash.h"
@@ -36,10 +34,12 @@ Navigator::~Navigator() {
   while (!stack_.empty()) stack_.pop_back();
 }
 
-void Navigator::push(std::unique_ptr<Screen> s) { pending_.push_back({Op::Push, std::move(s)}); }
-void Navigator::pop() { pending_.push_back({Op::Pop, nullptr}); }
-void Navigator::replace(std::unique_ptr<Screen> s) { pending_.push_back({Op::Replace, std::move(s)}); }
-void Navigator::reset(std::unique_ptr<Screen> s) { pending_.push_back({Op::Reset, std::move(s)}); }
+void Navigator::push(std::unique_ptr<Screen> s) { pending_.push_back({Op::Push, std::move(s), nullptr}); }
+void Navigator::pop() { pending_.push_back({Op::Pop, nullptr, nullptr}); }
+void Navigator::replace(std::unique_ptr<Screen> s) { pending_.push_back({Op::Replace, std::move(s), nullptr}); }
+void Navigator::reset(std::unique_ptr<Screen> s) { pending_.push_back({Op::Reset, std::move(s), nullptr}); }
+
+void Navigator::remove(Screen* s) { pending_.push_back({Op::Remove, nullptr, s}); }
 
 void Navigator::apply() {
   if (pending_.empty()) return;
@@ -57,6 +57,9 @@ void Navigator::apply() {
         case Op::Replace:
           if (!stack_.empty()) stack_.pop_back();
           if (p.screen) stack_.push_back(std::move(p.screen));
+          break;
+        case Op::Remove:
+          stack_.erase(std::remove_if(stack_.begin(), stack_.end(), [&](const std::unique_ptr<Screen>& x) { return x.get() == p.which; }), stack_.end());
           break;
         case Op::Reset:
           while (!stack_.empty()) stack_.pop_back();
@@ -78,7 +81,34 @@ void Navigator::show_top() {
 
 // ---------- App ----------
 
-void App::save() { store::save(dir, config); }
+bool App::start(const store::Entry& e) {
+  stop();
+  auto next = sim::make_engine(e.profile);
+  if (const std::string err = next->start(); !err.empty()) {
+    error(err);
+    return false;
+  }
+  engine = std::move(next);
+  running = e;
+  return true;
+}
+
+void App::stop() {
+  if (!engine) return;
+  engine->stop();
+  pump();
+  engine.reset();
+}
+
+void App::pump() {
+  if (engine && engine->take_profile_change(running.profile)) store::save(running);
+}
+
+bool App::save(store::Entry& e) {
+  const std::string err = store::save(e);
+  if (!err.empty()) error(err);
+  return err.empty();
+}
 
 void App::info(const std::string& text) { toast->show(text, Toast::Kind::Info, 2200); }
 void App::error(const std::string& text) { toast->show(text, Toast::Kind::Error, 5000); }
@@ -95,173 +125,43 @@ void App::show_text(const std::string& title, std::vector<std::string> lines, bo
   nav->push(make_text_screen(*this, title, std::move(lines), mono));
 }
 
-void App::ask_filter(const std::string& title, const std::string& initial, std::vector<std::string> presets,
-                     std::function<std::string(const std::string&)> check, std::function<void(const std::string&)> done) {
-  nav->push(make_filter_screen(*this, title, initial, std::move(presets), std::move(check), std::move(done)));
+void App::ask(const std::string& title, const std::string& label, const std::string& initial, const std::string& hint,
+              std::function<std::string(const std::string&)> done) {
+  Field f = text_field("text", label, initial, hint);
+  f.submit = "ok";
+  nav->push(std::make_unique<FormScreen>(*this, title, std::vector<Field>{f, button_field("ok", "OK")}, [this, done](FormScreen& form, const std::string&) {
+    const std::string err = done(form.value("text"));
+    if (err.empty()) nav->remove(&form);
+    else form.set_status(err, true);
+  }));
 }
 
-std::vector<cap::Volume> App::volumes() const { return cap::list_volumes(home); }
-
-cap::Volume App::save_volume() const {
-  const auto list = volumes();
-  if (!config.save_device.empty()) {
-    for (const auto& v : list)
-      if (v.device == config.save_device && !v.mount.empty() && v.writable) return v;
-  }
-  return list.front();
-}
-
-void App::pump() {
-  std::vector<cap::Arrival> in;
-  if (capture.take(in, 3000) > 0) {
-    for (auto& a : in) {
-      if (packets.empty() && packets.dropped() == 0 && first_ts_us == 0) first_ts_us = a.packet.ts_us;
-      stats.add(a.summary, a.packet.len, a.packet.ts_us);
-      if (display.match(a.packet)) shown.push_back(a.packet.number);
-      packets.add(std::move(a.packet));
+void App::export_file(const std::string& name, const std::string& text) {
+  const auto volumes = list_volumes(home_dir());
+  const auto write = [this, name, text](Volume v) {
+    if (v.mount.empty()) {
+      if (const std::string e = mount_volume(v); !e.empty()) return error(e);
+      for (const auto& o : list_volumes(home_dir())) if (o.device == v.device) v = o;
+      if (v.mount.empty()) return error("The drive can't be opened");
     }
-    // Packets that left memory leave the list too.
-    if (!packets.empty() && !shown.empty() && shown.front() < packets.at(0).number) {
-      const uint64_t first = packets.at(0).number;
-      shown.erase(shown.begin(), std::lower_bound(shown.begin(), shown.end(), first));
-    }
-    ++generation;
-  }
-  const cap::Capture::Status st = capture.status();
-  const std::string report = st.error.empty() ? st.ended : st.error;
-  if (!report.empty() && report != last_reported_) {
-    last_reported_ = report;
-    if (!st.error.empty()) error(st.error);
-    else if (!from_file) info(st.ended);
-    ++generation;
-  }
+    const std::string path = v.dir() + "/" + name, e = write_file(path, text);
+    if (!e.empty()) return error(e);
+    toast->show("Saved to " + v.label + ": FieldRack/" + name, Toast::Kind::Info, 4500);
+  };
+  if (volumes.size() == 1) return write(volumes[0]);
+  std::vector<std::string> names;
+  for (const auto& v : volumes) names.push_back(v.label);
+  pick("Save where?", names, [volumes, write](int i) { write(volumes[static_cast<size_t>(i)]); });
 }
 
-std::string App::start_capture() {
-  cap::Options o;
-  o.iface = config.iface.empty() ? cap::preferred_interface(cap::list_interfaces()) : config.iface;
-  config.iface = o.iface;
-  o.filter = config.capture_filter;
-  o.promiscuous = config.promiscuous;
-  o.snaplen = config.snaplen();
-  o.rotate_bytes = config.rotate_bytes();
-  o.stop_after_packets = config.stop_packets();
-  o.stop_after_seconds = config.stop_seconds();
-  if (config.record) {
-    const cap::Volume v = save_volume();
-    if (!config.save_device.empty() && v.device != config.save_device)
-      toast->show("The chosen drive is not there; saving to the SD card", Toast::Kind::Warning, 3500);
-    o.record_dir = v.dir();
+uint32_t level_color(sim::Status::Level l) {
+  switch (l) {
+    case sim::Status::Level::Ok: return color::kGood;
+    case sim::Status::Level::Waiting: return color::kInfo;
+    case sim::Status::Level::Warning: return color::kWarn;
+    case sim::Status::Level::Error: return color::kBad;
+    default: return color::kStopped;
   }
-  packets.clear();
-  packets.set_limit(config.memory_limit());
-  stats.clear();
-  shown.clear();
-  first_ts_us = 0;
-  from_file = false;
-  source = o.iface;
-  last_reported_.clear();
-  const std::string e = capture.start(o);
-  if (!e.empty()) {
-    error(e);
-    return e;
-  }
-  // The display filter is compiled for the link type of this capture.
-  if (!display.empty()) {
-    std::string ignored;
-    display.compile(display.expr(), capture.linktype(), ignored);
-  }
-  save();
-  ++generation;
-  return {};
-}
-
-void App::stop_capture() {
-  if (!capture.running()) return;
-  capture.stop();
-  pump();
-  const auto st = capture.status();
-  if (!st.file.empty() && st.error.empty()) {
-    std::string where = st.file;
-    if (where.rfind(home + "/", 0) == 0) where = "~" + where.substr(home.size());
-    toast->show("Saved " + cap::human_bytes(st.file_bytes) + (st.files > 1 ? " in " + std::to_string(st.files) + " files" : "") +
-                    " to " + where,
-                Toast::Kind::Info, 3500);
-  }
-  ++generation;
-}
-
-std::string App::open_file(const std::string& path) {
-  packets.clear();
-  packets.set_limit(config.memory_limit());
-  stats.clear();
-  shown.clear();
-  first_ts_us = 0;
-  from_file = true;
-  last_reported_.clear();
-  const size_t slash = path.find_last_of('/');
-  source = slash == std::string::npos ? path : path.substr(slash + 1);
-  const std::string e = capture.open_file(path);
-  if (!e.empty()) {
-    error(e);
-    return e;
-  }
-  if (!display.empty()) {
-    std::string ignored;
-    if (!display.compile(display.expr(), capture.linktype(), ignored)) display.compile("", 1, ignored);
-  }
-  ++generation;
-  return {};
-}
-
-bool App::set_display_filter(const std::string& expr, std::string& err) {
-  if (!display.compile(expr, capture.linktype(), err)) return false;
-  shown.clear();
-  for (size_t i = 0; i < packets.size(); ++i)
-    if (display.match(packets.at(i))) shown.push_back(packets.at(i).number);
-  ++generation;
-  return true;
-}
-
-const cap::Packet* App::packet(uint64_t number) const {
-  const long i = packets.index_of(number);
-  return i < 0 ? nullptr : &packets.at(static_cast<size_t>(i));
-}
-
-std::string App::time_text(const cap::Packet& p, const cap::Packet* previous) const {
-  char buf[32];
-  if (config.time_choice == 1) {
-    const time_t t = static_cast<time_t>(p.ts_us / 1000000);
-    tm lt{};
-    localtime_r(&t, &lt);
-    snprintf(buf, sizeof buf, "%02d:%02d:%02d.%03d", lt.tm_hour, lt.tm_min, lt.tm_sec, static_cast<int>(p.ts_us % 1000000 / 1000));
-    return buf;
-  }
-  const int64_t base = config.time_choice == 2 ? (previous ? previous->ts_us : p.ts_us) : first_ts_us;
-  const double s = static_cast<double>(p.ts_us - base) / 1e6;
-  // At most 9 characters, so it fits the Time column.
-  snprintf(buf, sizeof buf, s < 10 ? "%.6f" : s < 100 ? "%.5f" : s < 1000 ? "%.4f" : s < 10000 ? "%.3f" : "%.1f", s);
-  return buf;
-}
-
-void save_packets(App& app, bool displayed_only) {
-  if (app.packets.empty()) {
-    app.info("No packets to save");
-    return;
-  }
-  const cap::Volume v = app.save_volume();
-  std::error_code ec;
-  std::filesystem::create_directories(v.dir(), ec);
-  const std::string path =
-      v.dir() + "/" + cap::capture_base_name(app.from_file ? "saved" : app.source, time(nullptr)) +
-      (displayed_only && !app.display.empty() ? "_filtered" : "") + ".pcap";
-  app.toast->show("Saving...", Toast::Kind::Info, 1500);
-  // The packets stay in memory while this runs: the capture screen only adds to the end.
-  auto filter = displayed_only && !app.display.empty() ? &app.display : nullptr;
-  uint64_t written = 0;
-  const std::string err = cap::save_pcap(path, app.capture.linktype(), app.capture.snaplen(), app.packets, filter, &written);
-  if (!err.empty()) app.error("Could not save: " + err);
-  else app.toast->show("Saved " + cap::human_count(written) + " packets to " + path, Toast::Kind::Info, 4500);
 }
 
 // ---------- main loop ----------
@@ -273,8 +173,9 @@ void on_quit_signal(int) { g_quit = true; }
 
 int run() {
   App app;
-  app.dir = store::config_dir();
-  app.home = store::home_dir();
+  const char* own = std::getenv("FIELDRACK_HOME");
+  app.dir = own && *own ? own : home_dir() + "/.config/fieldrack";
+  if (!make_dirs(app.dir)) app.dir = "/tmp";
   log::open(app.dir);
   crash::install(app.dir);
   const bool crashed_before = crash::last_run_crashed(app.dir, true);
@@ -296,9 +197,6 @@ int run() {
   lv_obj_remove_flag(screen, LV_OBJ_FLAG_SCROLLABLE);
 
   app.fonts = load_fonts();
-  bool damaged = false;
-  app.config = store::load(app.dir, &damaged);
-  if (const char* i = std::getenv("FIELDRACK_IFACE"); i && *i) app.config.iface = i;
 
   {
     Worker io("io");
@@ -308,11 +206,10 @@ int run() {
     app.nav = &nav;
     app.toast = &toast;
 
-    nav.reset(make_start_screen(app));
+    nav.reset(make_home_screen(app));
     nav.apply();
 
-    if (damaged) toast.show("Settings file was damaged. Starting fresh.", Toast::Kind::Warning, 4000);
-    else if (crashed_before) toast.show("FieldRack closed unexpectedly last time. A report was saved.", Toast::Kind::Warning, 4000);
+    if (crashed_before) toast.show("FieldRack closed unexpectedly last time. A report was saved.", Toast::Kind::Warning, 4000);
 
     std::unique_ptr<Script> script;
     if (const char* s = std::getenv("FIELDRACK_SCRIPT")) script = std::make_unique<Script>(s);
@@ -333,7 +230,7 @@ int run() {
           nav.apply();
           continue;
         }
-        if (raw.key == Key::SwitchLanguage) continue;  // filters are ASCII
+        if (raw.key == Key::SwitchLanguage) continue;  // names and numbers here are plain ASCII
         const KeyEvent k = top->wants_text() ? raw : translate_navigation_key(raw);
         top->on_key(k);
         nav.apply();
@@ -352,8 +249,7 @@ int run() {
       last_frame = platform::tick_ms();
     }
     log::info("quitting");
-    app.capture.stop();
-    app.save();
+    app.stop();
     nav.reset(nullptr);
     nav.apply();
   }

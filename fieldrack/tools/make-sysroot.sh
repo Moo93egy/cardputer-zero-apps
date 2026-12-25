@@ -3,7 +3,7 @@
 # packages. Their glibc (2.39) is older than the Cardputer Zero's Debian 13 (2.41), so the binary runs there.
 # Needs an Ubuntu 24.04 x86_64 host with sudo. Usage: tools/make-sysroot.sh [sysroot-dir]
 set -eu
-SYSROOT="${1:-$HOME/sysroot-arm64}"
+SYSROOT="${1:-$HOME/sysroot-arm64-fieldrack}"
 if ! dpkg --print-foreign-architectures | grep -q arm64; then
   sudo dpkg --add-architecture arm64
   # Keep the default sources on amd64; take arm64 from ports.ubuntu.com.
@@ -16,7 +16,7 @@ sudo apt-get install -y -qq g++-aarch64-linux-gnu
 TMP="$(mktemp -d)"
 (cd "$TMP" && apt-get download libc6:arm64 libc6-dev:arm64 linux-libc-dev:arm64 \
   libfreetype-dev:arm64 libfreetype6:arm64 zlib1g:arm64 zlib1g-dev:arm64 libpng16-16t64:arm64 libbrotli1:arm64 \
-  libbz2-1.0:arm64 libstdc++6:arm64 libgcc-s1:arm64 libpcap0.8-dev:arm64 libpcap0.8t64:arm64 libpcap-dev:arm64)
+  libbz2-1.0:arm64 libstdc++6:arm64 libgcc-s1:arm64)
 mkdir -p "$SYSROOT"
 for d in "$TMP"/*.deb; do dpkg-deb -x "$d" "$SYSROOT"; done
 echo "sysroot ready: $SYSROOT"

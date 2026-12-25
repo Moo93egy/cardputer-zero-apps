@@ -112,7 +112,7 @@ lv_obj_t* make_badge(lv_obj_t* parent, const Fonts& f, int size) {
   lv_obj_set_style_radius(b, size / 4, 0);
   style_gradient(b);
   lv_obj_remove_flag(b, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_t* l = make_label(b, size >= 20 ? f.title : f.bold, 0xFFFFFF, "P");
+  lv_obj_t* l = make_label(b, size >= 20 ? f.title : f.bold, 0xFFFFFF, "F");
   lv_obj_center(l);
   return b;
 }
@@ -127,7 +127,7 @@ Header::Header(lv_obj_t* parent, const Fonts& f, const std::string& title) {
   lv_obj_set_style_bg_color(bar, lv_color_hex(color::kPanel), 0);
   lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
   lv_obj_remove_flag(bar, LV_OBJ_FLAG_SCROLLABLE);
-  // A thin rule under the bar, as under Wireshark's toolbars.
+  // A thin rule under the bar.
   lv_obj_t* line = lv_obj_create(bar);
   lv_obj_remove_style_all(line);
   lv_obj_set_size(line, platform::kScreenW, 1);
@@ -325,7 +325,7 @@ void ListView::redraw() {
     const int right_w = r.right.empty() ? 0 : lv_obj_get_width(s.right) + 8;
     lv_obj_set_width(s.left, std::max(10, static_cast<int>(lv_obj_get_width(s.box)) - 10 - right_w - indent));
     if (selected) {
-      lv_obj_set_style_bg_color(s.box, lv_color_hex(focused_ ? color::kSelect : 0xC9D7EE), 0);
+      lv_obj_set_style_bg_color(s.box, lv_color_hex(focused_ ? color::kSelect : color::kSelectIdle), 0);
       lv_obj_set_style_bg_opa(s.box, LV_OPA_COVER, 0);
     } else if (r.bg) {
       lv_obj_set_style_bg_color(s.box, lv_color_hex(r.bg), 0);
@@ -464,7 +464,7 @@ Meter::Meter(lv_obj_t* parent, const Fonts& f, int x, int y, int w, const std::s
   lv_obj_set_size(bar_, w, 4);
   lv_obj_set_style_radius(bar_, 2, LV_PART_MAIN);
   lv_obj_set_style_radius(bar_, 2, LV_PART_INDICATOR);
-  lv_obj_set_style_bg_color(bar_, lv_color_hex(0xDDE1E6), LV_PART_MAIN);
+  lv_obj_set_style_bg_color(bar_, lv_color_hex(color::kBorder), LV_PART_MAIN);
   lv_obj_set_style_bg_opa(bar_, LV_OPA_COVER, LV_PART_MAIN);
   lv_obj_set_style_bg_opa(bar_, LV_OPA_COVER, LV_PART_INDICATOR);
   lv_bar_set_range(bar_, 0, 1000);

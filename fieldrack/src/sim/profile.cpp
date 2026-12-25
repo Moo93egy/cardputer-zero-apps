@@ -96,7 +96,7 @@ Profile sample(Role role) {
         make("Valve open", Area::Coil, 1, Type::Bool, Wave::Manual, 0, 1, 10),
         make("Level high", Area::Discrete, 0, Type::Bool, Wave::Square, 0, 1, 12),
         make("Tank level", Area::InputReg, 0, Type::U16, Wave::Sine, 10, 90, 30, "%", 0.1),
-        make("Temperature", Area::InputReg, 1, Type::F32, Wave::Sine, 20, 65, 60, "degC"),
+        make("Temperature", Area::InputReg, 1, Type::F32, Wave::Sine, 20, 65, 60, "\xC2\xB0" "C"),
         make("Speed setpoint", Area::Holding, 0, Type::U16, Wave::Manual, 0, 1500, 10, "rpm"),
         make("Batch counter", Area::Holding, 1, Type::U32, Wave::Counter, 0, 1000000, 5),
         make("Pressure limit", Area::Holding, 3, Type::F32, Wave::Manual, 0, 10, 10, "bar"),
@@ -114,7 +114,7 @@ Profile sample(Role role) {
   p.signals = {
       make("Level high", Area::PnInput, 0, Type::Bool, Wave::Square, 0, 1, 12),
       make("Tank level", Area::PnInput, 2, Type::U16, Wave::Sine, 0, 100, 30, "%", 0.1),
-      make("Temperature", Area::PnInput, 4, Type::F32, Wave::Sine, 20, 65, 60, "degC"),
+      make("Temperature", Area::PnInput, 4, Type::F32, Wave::Sine, 20, 65, 60, "\xC2\xB0" "C"),
       make("Pump run", Area::PnOutput, 0, Type::Bool, Wave::Manual, 0, 1, 10),
       make("Speed setpoint", Area::PnOutput, 2, Type::U16, Wave::Manual, 0, 1500, 10, "rpm"),
   };
@@ -318,7 +318,7 @@ std::string to_json(const Profile& p) {
     j["station"] = p.station;
     if (p.role == Role::PnController) {
       j.update({{"device_name", p.peer}, {"device_ip", p.peer_ip}, {"cycle_ms", p.cycle_ms}});
-      j["device"] = {{"vendor", p.expected.vendor}, {"device", p.expected.device}, {"product", p.expected.product},
+      j["device"] = {{"gsdml", p.expected.file}, {"vendor", p.expected.vendor}, {"device", p.expected.device}, {"product", p.expected.product},
                      {"min_interval", p.expected.min_interval}, {"advanced", p.expected.advanced}, {"modules", modules_json(p.expected.modules)}};
     } else {
       j["modules"] = modules_json(p.plugged);
@@ -364,6 +364,7 @@ bool from_json(const std::string& text, Profile& p, std::string& error) {
   get(j, "device_ip", p.peer_ip);
   get(j, "cycle_ms", p.cycle_ms);
   if (const auto d = j.find("device"); d != j.end() && d->is_object()) {
+    get(*d, "gsdml", p.expected.file);
     get(*d, "vendor", p.expected.vendor);
     get(*d, "device", p.expected.device);
     get(*d, "product", p.expected.product);

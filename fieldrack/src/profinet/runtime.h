@@ -43,7 +43,7 @@ struct Cycle {
   int64_t due() const { return start + static_cast<int64_t>(static_cast<double>(n) * period_us); }
   // Accounts for a frame that goes out now.
   void tick(int64_t now);
-  std::string text() const;
+  std::vector<std::string> lines() const;
 };
 
 // Watches the partner's frames.

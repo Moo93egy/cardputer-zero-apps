@@ -223,6 +223,38 @@ int io_size(const xml_node& io, std::string& problem) {
   return std::min(n, 1440);
 }
 
+// Signals for the data items of one direction, starting at byte `at` of the slot.
+void add_points(const Context& c, const xml_node& io, Area area, int at, std::vector<Signal>& points) {
+  static const std::map<std::string, Type> types = {{"Boolean", Type::U8}, {"Unsigned8", Type::U8}, {"Integer8", Type::I8}, {"Unsigned16", Type::U16},
+      {"Integer16", Type::I16}, {"Unsigned32", Type::U32}, {"Integer32", Type::I32}, {"Float32", Type::F32}, {"Float64", Type::F64}, {"Float32+Unsigned8", Type::F32}, {"Float32+Status8", Type::F32}};
+  for (const auto& item : io.children("DataItem")) {
+    const int n = std::max(data_size(item), 0);
+    const auto t = types.find(item.attribute("DataType").value());
+    Signal s;
+    s.area = area;
+    s.address = at;
+    s.max = 1;
+    bool bits = false;
+    for (const auto& b : item.children("BitDataItem")) {
+      const int bit = b.attribute("BitOffset").as_int();
+      if (bit < 0 || bit >= n * 8) continue;
+      bits = true;
+      s.type = Type::Bool;
+      s.bit = bit % 8;
+      s.address = at + n - 1 - bit / 8;  // bit 0 is in the last byte of a big-endian word
+      s.name = c.text(b);
+      points.push_back(s);
+    }
+    if (!bits && t != types.end()) {
+      s.type = t->second;
+      s.name = c.text(item);
+      s.max = 100;
+      points.push_back(s);
+    }
+    at += n;
+  }
+}
+
 // Start-up parameters with their default values.
 std::vector<PnParam> parameters(const xml_node& sub) {
   struct P { int order; PnParam p; };
@@ -281,7 +313,7 @@ std::vector<PnParam> parameters(const xml_node& sub) {
   return out;
 }
 
-void add_submodule(const xml_node& s, int subslot, PnModule& m, std::string& problem) {
+void add_submodule(const xml_node& s, int subslot, PnModule& m, std::string& problem, const Context& c, std::vector<Signal>* points) {
   if (strcmp(s.attribute("PROFIsafeSupported").value(), "true") == 0) problem = "PROFIsafe (safety) isn't supported";
   const xml_node io = s.child("IOData");
   if (io.attribute("IOPS_Length").as_int(1) != 1 || io.attribute("IOCS_Length").as_int(1) != 1) problem = "status bytes of an unusual size";
@@ -292,20 +324,26 @@ void add_submodule(const xml_node& s, int subslot, PnModule& m, std::string& pro
   p.in = static_cast<uint16_t>(io_size(io.child("Input"), problem));
   p.out = static_cast<uint16_t>(io_size(io.child("Output"), problem));
   p.params = parameters(s);
+  if (points) {
+    int in = 0, out = 0;
+    for (const auto& o : m.subs) in += o.in, out += o.out;
+    add_points(c, io.child("Input"), Area::PnInput, in, *points);
+    add_points(c, io.child("Output"), Area::PnOutput, out, *points);
+  }
   m.subs.push_back(std::move(p));
 }
 
 // The submodules a module always has. Optional ones, which the user would plug by hand, are left out.
-void add_submodules(const Context& c, const xml_node& module, PnModule& m, std::string& problem) {
+void add_submodules(const Context& c, const xml_node& module, PnModule& m, std::string& problem, std::vector<Signal>* points = nullptr) {
   for (const auto& s : module.child("VirtualSubmoduleList").children("VirtualSubmoduleItem")) {
     auto fixed = number_list(s.attribute("FixedInSubslots").as_string("1"));
     if (fixed.empty()) fixed = {1};
-    for (const int sub : fixed) add_submodule(s, sub, m, problem);
+    for (const int sub : fixed) add_submodule(s, sub, m, problem, c, points);
   }
   for (const auto& r : module.child("UseableSubmodules").children("SubmoduleItemRef")) {
     const auto s = c.submodules.find(r.attribute("SubmoduleItemTarget").value());
     if (s == c.submodules.end()) continue;
-    for (const int sub : number_list(r.attribute("FixedInSubslots").value())) add_submodule(s->second, sub, m, problem);
+    for (const int sub : number_list(r.attribute("FixedInSubslots").value())) add_submodule(s->second, sub, m, problem, c, points);
   }
   for (const auto& s : module.child("SystemDefinedSubmoduleList").children()) {
     const bool interface = strcmp(s.name(), "InterfaceSubmoduleItem") == 0;
@@ -320,6 +358,22 @@ void add_submodules(const Context& c, const xml_node& module, PnModule& m, std::
 }
 
 }  // namespace
+
+std::vector<Signal> signals_for(const GsdHead& h, const std::vector<PnModule>& plugged) {
+  std::vector<Signal> out;
+  for (const auto& p : plugged) {
+    const auto m = std::find_if(h.modules.begin(), h.modules.end(), [&](const GsdModule& g) { return g.module.ident == p.ident; });
+    if (m == h.modules.end()) continue;
+    for (Signal s : m->points) {
+      if (s.address + wire_bytes(s) > 64) continue;  // beyond what a signal can address
+      s.slot = p.slot;
+      if (s.name.empty() || s.name.size() > 40) s.name = address_text(s, false);
+      if (std::any_of(out.begin(), out.end(), [&](const Signal& o) { return o.name == s.name; })) s.name += " " + address_text(s, false);
+      out.push_back(std::move(s));
+    }
+  }
+  return out;
+}
 
 bool parse_gsdml(const std::string& xml, Gsdml& g, std::string& error) {
   g = Gsdml{};
@@ -368,7 +422,7 @@ bool parse_gsdml(const std::string& xml, Gsdml& g, std::string& error) {
       x.fixed = number_list(r.attribute("FixedInSlots").value());
       const auto used = number_list(r.attribute("UsedInSlots").value());
       if (x.allowed.empty()) x.allowed = !x.fixed.empty() ? x.fixed : !used.empty() ? used : h.slots;
-      add_submodules(c, m->second, x.module, x.unsupported);
+      add_submodules(c, m->second, x.module, x.unsupported, &x.points);
       h.modules.push_back(std::move(x));
     }
     for (const auto& m : h.modules)

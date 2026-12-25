@@ -86,10 +86,10 @@ if(FIELDRACK_BUILD_APP)
     src/ui/widgets.cpp
     src/ui/script.cpp
     src/ui/form.cpp
-    src/ui/screens/start.cpp
-    src/ui/screens/capture.cpp
-    src/ui/screens/detail.cpp
-    src/ui/screens/stats.cpp)
+    src/ui/screens/home.cpp
+    src/ui/screens/config.cpp
+    src/ui/screens/run.cpp
+    src/ui/screens/network.cpp)
   if(USE_DESKTOP)
     find_package(SDL2 REQUIRED)
     list(APPEND FIELDRACK_APP_SOURCES src/platform/platform_sdl.cpp)

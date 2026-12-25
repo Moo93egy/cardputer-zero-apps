@@ -90,6 +90,13 @@ FormScreen::FormScreen(App& app, const std::string& title, std::vector<Field> fi
   redraw();
 }
 
+void FormScreen::set_fields(std::vector<Field> fields, Submit on_submit) {
+  fields_ = std::move(fields);
+  on_submit_ = std::move(on_submit);
+  sel_ = top_ = 0;
+  redraw();
+}
+
 void FormScreen::on_show() { redraw(); }
 
 std::vector<int> FormScreen::visible_rows() const {
@@ -258,6 +265,7 @@ bool FormScreen::on_key(const KeyEvent& k) {
     else app_.nav->pop();
     return true;
   }
+  if (fields_.empty()) return true;
   Field& f = fields_[static_cast<size_t>(sel_)];
   switch (k.key) {
     case Key::Up: move(-1); return true;

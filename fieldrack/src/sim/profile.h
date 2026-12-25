@@ -34,6 +34,7 @@ struct PnModule {
   std::vector<PnSubmodule> subs;
 };
 struct PnStation {
+  std::string file;               // the GSDML file in ~/FieldRack/gsdml; "": FieldRack's own device
   uint16_t vendor = 0, device = 0;
   std::string product;
   std::vector<PnModule> modules;  // slot 0 (the head) first
