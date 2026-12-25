@@ -41,7 +41,7 @@ class Builder {
   explicit Builder(Body& body) : body_(body) {}
 
   // Skin around the slices. Where the material changes, a slice is given twice.
-  void tube(const std::vector<Slice>& s, int corners, bool lengthwise = false, bool in_shadow = true) {
+  void tube(const std::vector<Slice>& s, int corners, bool lengthwise = false) {
     const int base = static_cast<int>(body_.vertices.size()), rings = static_cast<int>(s.size());
     std::vector<V3> at, normal(s.size() * static_cast<size_t>(corners));
     for (const Slice& r : s)
@@ -79,33 +79,20 @@ class Builder {
       const V3 a = at[static_cast<size_t>(f[0])], b = at[static_cast<size_t>(f[1])], c = at[static_cast<size_t>(f[2])];
       const V3 n = cross(b - a, c - a);
       if (dot(n, n) < 1e-14f) continue;  // the doubled slices, the tips
-      for (const int i : f) body_.indices.push_back(static_cast<uint16_t>(base + i));
+      for (const int k : {0, out < 0 ? 2 : 1, out < 0 ? 1 : 2}) body_.indices.push_back(static_cast<uint16_t>(base + f[static_cast<size_t>(k)]));  // the outside counterclockwise
     }
-    if (!in_shadow) return;
-    for (int r = 0; r + 1 < rings; ++r)
-      for (int k = 0; k < corners; k += 2) {
-        const int a = base + r * corners + k, b = base + r * corners + (k + 2) % corners, c = a + corners, d = b + corners;
-        if (len(V2{at[static_cast<size_t>(a - base)].x - at[static_cast<size_t>(c - base)].x, at[static_cast<size_t>(a - base)].z - at[static_cast<size_t>(c - base)].z}) < 1e-4f) continue;
-        for (const int i : {a, b, c, b, d, c}) shadow_.push_back(static_cast<uint16_t>(i));
-      }
   }
 
   void blob(V3 c, V3 r, Material paint, int bone, int corners = 6) {
     const auto ring = [&](float up, float wide) { return Slice{{c.x, c.y, c.z + r.z * up}, r.x * wide, r.y * wide, paint, bone, bone, 0}; };
-    tube({ring(-1, .01f), ring(-.6f, .8f), ring(.1f, 1), ring(.7f, .7f), ring(1, .01f)}, corners, false, false);
+    tube({ring(-1, .01f), ring(-.6f, .8f), ring(.1f, 1), ring(.7f, .7f), ring(1, .01f)}, corners);
   }
 
   Range since(int first) const { return {first, static_cast<int>(body_.indices.size()) - first}; }
   int here() const { return static_cast<int>(body_.indices.size()); }
-  void finish() {
-    body_.shadow.first = here();
-    body_.indices.insert(body_.indices.end(), shadow_.begin(), shadow_.end());
-    body_.shadow.count = here() - body_.shadow.first;
-  }
 
  private:
   Body& body_;
-  std::vector<uint16_t> shadow_;
 };
 
 struct Frame {
@@ -169,7 +156,7 @@ Body make_body() {
     b.tube({arm(1.62f, .062f, .058f, kForearm, upper, upper, 0, .8f), arm(1.53f, .062f, .057f, kForearm, upper, lower, .1f), arm(1.44f, .055f, .052f, kForearm, upper, lower, .5f),
             arm(1.37f, .058f, .054f, kForearm, upper, lower, .95f), arm(1.28f, .053f, .049f, kForearm, lower, lower, 0), arm(1.12f, .038f, .036f, kForearm, lower, lower, 0)}, 8);
     b.tube({arm(1.125f, .037f, .034f, kHands, lower, lower, 0), arm(1.07f, .05f, .032f, kHands, lower, lower, 0), arm(1.01f, .055f, .032f, kHands, lower, lower, 0),
-            arm(.95f, .046f, .028f, kHands, lower, lower, 0), arm(.915f, .02f, .014f, kHands, lower, lower, 0)}, 6);
+            arm(.95f, .046f, .028f, kHands, lower, lower, 0), arm(.915f, .02f, .014f, kHands, lower, lower, 0), arm(.912f, .0005f, .0005f, kHands, lower, lower, 0)}, 6);
 
     const auto leg = [&](float x, float z, float a, float w, Material paint, int bone, int other, float share, float shade = 1) {
       return Slice{{x, h, z}, a, w, paint, bone, other, share, shade};
@@ -183,8 +170,8 @@ Body make_body() {
             leg(-.008f, .515f, .086f, .081f, kSocks, shin, shin, 0), leg(-.02f, .43f, .092f, .085f, kSocks, shin, shin, 0), leg(-.015f, .33f, .08f, .073f, kSocks, shin, shin, 0),
             leg(-.004f, .21f, .056f, .053f, kSocks, shin, foot, .2f), leg(0, .12f, .055f, .05f, kSocks, shin, foot, .8f)}, 8);
     const auto shoe = [&](float x, float z, float w, float up) { return Slice{{x, h, z}, w, up, kBoots, foot, foot, 0}; };
-    b.tube({shoe(-.092f, .075f, .02f, .03f), shoe(-.075f, .07f, .05f, .062f), shoe(0, .078f, .058f, .075f), shoe(.075f, .06f, .06f, .056f), shoe(.16f, .046f, .062f, .042f),
-            shoe(.225f, .04f, .046f, .032f), shoe(.25f, .036f, .015f, .014f)}, 8, true);
+    b.tube({shoe(-.094f, .075f, .0005f, .0005f), shoe(-.092f, .075f, .02f, .03f), shoe(-.075f, .07f, .05f, .062f), shoe(0, .078f, .058f, .075f), shoe(.075f, .06f, .06f, .056f), shoe(.16f, .046f, .062f, .042f),
+            shoe(.225f, .04f, .046f, .032f), shoe(.25f, .036f, .015f, .014f), shoe(.253f, .036f, .0005f, .0005f)}, 8, true);
   }
   body.figure = b.since(0);
 
@@ -213,7 +200,7 @@ Body make_body() {
       const float up = std::max(0.f, k[0] - 2.2f) / .15f;
       s.push_back({{k[1], 0, k[0] + cut.thick * up}, k[2] + cut.thick, k[3] + cut.thick, kHair, kHead, kHead, 0, k[0] < 2.1f ? .8f : 1.f});
     }
-    b.tube(s, kCorners, false, false);
+    b.tube(s, kCorners);
     for (size_t i = static_cast<size_t>(base); i < body.vertices.size(); ++i) {
       BodyVertex& v = body.vertices[i];
       const int corner = (static_cast<int>(i) - base) % kCorners;
@@ -223,7 +210,6 @@ Body make_body() {
     }
     body.hair[style] = b.since(first);
   }
-  b.finish();
   return body;
 }
 
