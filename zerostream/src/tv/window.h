@@ -21,10 +21,13 @@ class Frames {
     GLuint fbo = 0;
     uint32_t handle = 0;  // the output's name for it
     bool busy = false;
+    uint8_t* pixels = nullptr;  // without the 3D chip: where to draw, 32 bits, blue first, the top row first
   };
   ~Frames() { drop(); }
   // `spare`: refuse unless that many pieces of 6 MB of graphics memory stay free for the video itself.
   bool make(int w, int h, bool share, bool plain, int spare);
+  // Only the size: the processor draws into the memory that the output gives to each frame.
+  void make_plain(int w, int h);
   void drop();
   // Reads a finished frame, for outputs that need the pixels: 32 bits, blue first, the top row first.
   void read(const Frame& f, uint8_t* to, size_t stride);
@@ -46,6 +49,8 @@ class Output {
   virtual void show(Frames::Frame& f) = 0;
   // Between pictures (paused): answers the desktop. True when the window changed and wants a new picture.
   virtual bool idle() = 0;
+  // Bytes from one row of Frame::pixels to the next.
+  virtual size_t stride() const = 0;
   // Fewer pixels, to save graphics memory. False: it is as small as it gets.
   virtual bool smaller() = 0;
   virtual bool alive() const = 0;
@@ -55,6 +60,7 @@ class Output {
   virtual std::string name() const = 0;
 };
 
-std::unique_ptr<Output> open_wayland(const std::string& socket, std::string& error);
+// `plain`: the processor draws the pictures. Smaller, but takes no graphics memory from the chip's small pool.
+std::unique_ptr<Output> open_wayland(const std::string& socket, bool plain, std::string& error);
 
 }  // namespace zerostream::tv

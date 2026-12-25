@@ -15,7 +15,8 @@ namespace zerostream::player {
 // Our own full-screen window on the desktop that runs on the monitor (tv/window.h), on a thread of its own. It is black
 // until a player is attached, and again afterwards, so the desktop stays covered between two videos. mpv must run with
 // vo=libmpv. mpv's own window always draws at the full size of the screen; this one draws at most 1280x720 and
-// lets the display hardware enlarge it.
+// lets the display hardware enlarge it. When the graphics memory is too short even for that, the processor draws a smaller
+// picture in normal memory.
 class DesktopVideo {
  public:
   ~DesktopVideo() { close(); }
@@ -34,13 +35,16 @@ class DesktopVideo {
   void detach();
   // mpv ran out of graphics memory, which leaves pictures black: go on with a smaller window picture.
   void save_memory() { short_of_memory_ = true; }
+  // The processor draws. close() and open() try the 3D chip again.
+  bool plain() const { return plain_; }
   // Shown since attach().
   int pictures() const { return pictures_; }
 
  private:
   enum class State { Closed, Opening, Open, Lost };
   void run(std::vector<std::string> sockets);
-  void draw(const std::vector<std::string>& sockets, std::string& error);
+  enum class End { NoWindow, NoMemory, Over };
+  End draw(const std::vector<std::string>& sockets, std::string& error);
   mpv_render_context* follow(mpv_render_context* render);
 
   std::thread thread_;
@@ -51,11 +55,14 @@ class DesktopVideo {
   std::string error_;
   mpv_handle* wanted_ = nullptr;    // who should draw
   mpv_handle* attached_ = nullptr;  // who draws
+  bool taking_ = false;             // the drawing thread uses wanted_ to become attached_
   bool wake_ = false;
   bool quit_ = false;
 
   std::atomic<bool> short_of_memory_{false};
   std::atomic<int> pictures_{0};
+  std::atomic<bool> plain_{false};
+  long long picture_track_ = 0;  // to go on with after a change of who draws; only the drawing thread's
 };
 
 }  // namespace zerostream::player
