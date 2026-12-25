@@ -43,6 +43,7 @@ struct VideoOut {
   std::string drm_device;     // "/dev/dri/card0"
   std::string drm_connector;  // "HDMI-A-1"
   bool monitor_sound = true;  // HDMI: sound on the monitor (false: the Cardputer's speaker)
+  bool save_memory = false;   // leave the graphics memory to the hardware decoder
 };
 
 // A monitor on the HDMI port, found in /sys/class/drm (cardN-HDMI-A-M/status says "connected").
@@ -98,6 +99,8 @@ class Player {
   // HDMI only: true when the stream plays but no picture reaches the monitor (the video output
   // did not open). The caller then moves the video to the LCD.
   virtual bool video_output_failed() { return false; }
+  // The hardware decoder hangs. Started again, the player goes on without it.
+  virtual bool decoder_stuck() { return false; }
   // Keeps the desktop on the monitor covered, also while nothing plays: a black window that start() then uses.
   // Null: gives the monitor back. Cheap; call it now and then, it also tries again after the desktop went away.
   virtual void hold_monitor(const VideoOut* /*out*/, uint32_t /*now_ms*/) {}
@@ -108,6 +111,8 @@ class Player {
 // `fake`: a stand-in that pretends to play (demo mode, simulator screenshots, tests). Otherwise
 // libmpv; a build without libmpv gets an engine that reports the problem instead of faking playback.
 std::unique_ptr<Player> make_player(bool fake);
+// A stopped player still hangs in the background: leave the program with _exit, without cleaning up.
+bool left_behind();
 // True when this build can really play media.
 bool has_media_engine();
 

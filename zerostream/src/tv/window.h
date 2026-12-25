@@ -5,6 +5,7 @@
 #pragma once
 
 #include <array>
+#include <atomic>
 #include <memory>
 #include <string>
 #include <vector>
@@ -60,6 +61,8 @@ class Output {
   virtual std::string name() const = 0;
 };
 
+// The desktop was asked and does not show pictures straight from the chip's memory (the Zero's does not).
+extern std::atomic<bool> chip_useless;
 // `plain`: the processor draws the pictures. Smaller, but takes no graphics memory from the chip's small pool.
 std::unique_ptr<Output> open_wayland(const std::string& socket, bool plain, std::string& error);
 

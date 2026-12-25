@@ -182,6 +182,7 @@ player::VideoOut App::video_out() const {
   out.drm_device = found ? c.device : "/dev/dri/card0";
   out.drm_connector = found ? c.connector : "HDMI-A-1";
   out.monitor_sound = config.hdmi_sound_on_monitor;
+  out.save_memory = config.hwdec;
   return out;
 }
 
@@ -501,6 +502,14 @@ void Playback::tick(uint32_t now) {
     if (subtitle_ >= 0 && !subtitle_shown_) show_subtitle();
     subtitle_shown_ = true;
   }
+  if (engine_->decoder_stuck()) {
+    app_.toast->show("The hardware decoder hangs. Going on without it.", Toast::Kind::Warning, 4000);
+    const double at = is_live() ? 0 : std::max(start_s_, state_.position_s);
+    save_progress();
+    engine_->stop();
+    start_link(at);
+    return;
+  }
   if ((state_.failed || state_.ended) && is_live() && state_.started && retries_ < 3) {
     // Live streams drop now and then: tune in again.
     ++retries_;
@@ -569,7 +578,15 @@ std::unique_ptr<Screen> make_tab_screen(App& app, Tab tab) {
 
 namespace {
 std::atomic<bool> g_quit{false};
-void on_quit_signal(int) { g_quit = true; }
+constexpr unsigned kQuitSeconds = 2;  // the launcher kills us a second later
+
+// A hanging player or download must not keep the program from ending.
+void on_quit_signal(int) {
+  g_quit = true;
+  alarm(kQuitSeconds);
+}
+void on_quit_late(int) { _exit(0); }
+
 bool env_on(const char* n) {
   const char* v = std::getenv(n);
   return v && *v && std::string(v) != "0";
@@ -586,6 +603,7 @@ int run() {
 
   std::signal(SIGINT, on_quit_signal);
   std::signal(SIGTERM, on_quit_signal);
+  std::signal(SIGALRM, on_quit_late);
   net::global_init();
 
   lv_init();
@@ -638,6 +656,7 @@ int run() {
     if (const char* s = std::getenv("ZEROSTREAM_SCRIPT")) script = std::make_unique<Script>(s);
 
     std::vector<KeyEvent> keys;
+    uint32_t esc_since = 0;
     uint32_t last_frame = platform::tick_ms(), idle_at = 0;
     while (!g_quit) {
       app.now = platform::tick_ms();
@@ -666,6 +685,12 @@ int run() {
                      Toast::Kind::Info, 1200);
           continue;
         }
+        if (raw.key == Key::Esc) {
+          // Held for three seconds: leaves, as in the launcher's other apps. Until then it counts as one key.
+          if (!raw.repeat) esc_since = app.now;
+          else if (app.now - esc_since >= 3000) g_quit = true;
+          if (raw.repeat) continue;
+        }
         Screen* top = nav.top();
         if (!top) continue;
         const KeyEvent k = top->wants_text() ? raw : translate_navigation_key(raw);
@@ -693,6 +718,7 @@ int run() {
       last_frame = platform::tick_ms();
     }
     log::info("quitting");
+    alarm(kQuitSeconds);
     app.save();
     playback.stop();
     app.playback = nullptr;
@@ -704,6 +730,7 @@ int run() {
   app.catalog.reset();
   net::global_cleanup();
   log::info("bye");
+  if (player::left_behind()) _exit(0);
   return 0;
 }
 

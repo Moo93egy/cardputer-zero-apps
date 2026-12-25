@@ -38,7 +38,7 @@ therefore takes a while.
 |---|---|
 | Arrows, or F X Z C | move |
 | Enter | open, play, pause |
-| Esc | back |
+| Esc | back; held for 3 seconds: leave ZeroStream |
 | Up at the top, Tab, or 1 to 5 | Home, Search, Library, Extensions, Settings |
 | / | search |
 | s, r (home) | choose the source, load the page again |

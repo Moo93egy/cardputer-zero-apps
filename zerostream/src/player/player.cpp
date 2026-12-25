@@ -1,12 +1,19 @@
 #include "player/player.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
+#include <chrono>
+#include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <functional>
+#include <map>
+#include <mutex>
+#include <thread>
 #include <unistd.h>
 
 #include "core/log.h"
@@ -17,6 +24,7 @@
 
 #include "player/alsa_monitor.h"
 #include "player/desktop_video.h"
+#include "tv/window.h"
 #endif
 
 namespace zerostream::player {
@@ -221,6 +229,23 @@ class MissingPlayer : public Player {
 };
 
 #if ZEROSTREAM_WITH_MPV
+std::atomic<int> g_left_behind{0};  // players that are being taken apart, some of them forever
+bool g_no_hardware = false;         // the hardware decoder hung once: not again before the next start
+constexpr long kDecoderMemory = 24 * 1024;
+
+// In KB; -1: this system does not say.
+long free_graphics_memory() {
+  std::ifstream f("/proc/meminfo");
+  std::string word;
+  while (f >> word) {
+    if (word != "CmaFree:") continue;
+    long kb = -1;
+    f >> kb;
+    return kb;
+  }
+  return -1;
+}
+
 class MpvPlayer : public Player {
  public:
   ~MpvPlayer() override { stop(); }
@@ -231,10 +256,15 @@ class MpvPlayer : public Player {
     state_ = State{};
     video_ = video;
     hdmi_ = video && out.hdmi;
+    state_.position_s = std::max(0.0, start_s);
+    decoder_stuck_ = false;
     vo_checked_ = false;
     vo_failed_ = false;
     start_ms_ = 0;
     logged_ao_ = false;
+    loaded_ = playing_ = false;
+    answers_ = true;
+    moved_to_ = -1;
     late_at_ = 0;
     late_ = 0;
     const bool on_desktop = hdmi_ && out.desktop.valid();
@@ -269,9 +299,7 @@ class MpvPlayer : public Player {
       opt("osc", "no");
       opt("idle", "yes");  // keep the core alive after the end, so it never shuts down under us
       opt("keep-open", "no");
-      // Software decode by default: the Pi's v4l2m2m decoder hung on some streams in ZeroFin's tests.
-      // Settings can turn it on (video streams are full size, which is hard work for the CPU).
-      opt("hwdec", tuning.hwdec ? "v4l2m2m-copy" : "no");
+      opt("hwdec", "no");  // see below
       // Subtitles inside the file: only when a language was picked.
       if (tuning.sub_lang.empty()) opt("sid", "no");
       else opt("slang", tuning.sub_lang.c_str());
@@ -407,13 +435,15 @@ class MpvPlayer : public Player {
         used = s;
         drain_init_log(false);
         if (s.vo != "libmpv" || !on_desktop) break;
-        if (window_.lost() || window_.plain()) window_.close();  // there may be enough graphics memory by now
-        window_.open(sockets(out));
-        if (window_.wait(why) && window_.attach(mpv_, why)) {
+        const bool plain = wants_plain(out);
+        // There may be enough graphics memory by now for a window of the other kind.
+        if (window_->lost() || window_->plain() != plain) window_->close();
+        window_->open(sockets(out), plain);
+        if (window_->wait(why) && window_->attach(mpv_, why)) {
           in_window_ = true;
           break;
         }
-        window_.close();  // makes room for mpv's own
+        window_->close();  // makes room for mpv's own
       } else {
         why = mpv_error_string(irc);
       }
@@ -447,6 +477,18 @@ class MpvPlayer : public Player {
     }
     set_volume(volume);
 
+    // Software decoding by default: the hardware decoder can hang. It hangs above all without enough graphics memory,
+    // so it is only used when there is some left after the window has taken its share.
+    hardware_ = video && tuning.hwdec && !g_no_hardware;
+    if (const long free_kb = free_graphics_memory(); hardware_ && free_kb >= 0 && free_kb < kDecoderMemory) {
+      log::warn("player: %ld MB of graphics memory left, too little for the hardware decoder", free_kb / 1024);
+      hardware_ = false;
+    }
+    if (hardware_) set_now("hwdec", "v4l2m2m-copy");
+    for (const char* name : {"time-pos", "duration", "pause", "paused-for-cache", "vid", "vo-configured", "frame-drop-count",
+                             "decoder-frame-drop-count", "current-ao", "audio-device"})
+      watch(name);
+
     char start_opt[64];
     std::snprintf(start_opt, sizeof(start_opt), "start=%.2f", std::max(0.0, start_s));
     const char* cmd[] = {"loadfile", url.c_str(), "replace", "-1", start_opt, nullptr};
@@ -459,24 +501,43 @@ class MpvPlayer : public Player {
     return true;
   }
 
+  // mpv answers late or never when a drive or the hardware decoder hangs. The app must not wait for that: a thread of its
+  // own takes the player apart, and after two seconds the app goes on without it.
   void stop() override {
     if (in_window_ && mpv_) {
-      int64_t late = 0, skipped = 0;
-      mpv_get_property(mpv_, "frame-drop-count", MPV_FORMAT_INT64, &late);
-      mpv_get_property(mpv_, "decoder-frame-drop-count", MPV_FORMAT_INT64, &skipped);
-      log::info("player: HDMI window showed %d pictures, %d came too late, %d not decoded", window_.pictures(),
-                static_cast<int>(late), static_cast<int>(skipped));
-    }
-    if (in_window_) window_.detach();  // it draws with the core: always before it. The window stays, black.
-    in_window_ = false;
-    if (render_) {
-      mpv_render_context_free(render_);  // always before the core
-      render_ = nullptr;
+      log::info("player: HDMI window showed %d pictures, %d came too late, %d not decoded", window_->pictures(),
+                static_cast<int>(number("frame-drop-count")), static_cast<int>(number("decoder-frame-drop-count")));
     }
     if (mpv_) {
-      mpv_terminate_destroy(mpv_);
-      mpv_ = nullptr;
+      auto old = std::make_shared<Old>();
+      old->mpv = mpv_;
+      old->render = render_;
+      if (in_window_) old->window = std::move(window_);
+      ++g_left_behind;
+      std::thread([old] {
+        if (old->window) old->window->detach();  // it draws with the core: always before it. The window stays, black.
+        if (old->render) mpv_render_context_free(old->render);  // always before the core
+        mpv_terminate_destroy(old->mpv);
+        --g_left_behind;
+        std::lock_guard<std::mutex> lock(old->mutex);
+        old->done = true;
+        old->changed.notify_all();
+      }).detach();
+      std::unique_lock<std::mutex> lock(old->mutex);
+      if (old->changed.wait_for(lock, std::chrono::seconds(2), [&old] { return old->done; })) {
+        if (old->window) window_ = std::move(old->window);
+      } else {
+        log::warn("player: does not stop, going on without it");
+        if (hardware_) g_no_hardware = true;
+        if (!window_) window_ = std::make_unique<DesktopVideo>();
+      }
     }
+    in_window_ = false;
+    hardware_ = false;
+    render_ = nullptr;
+    mpv_ = nullptr;
+    values_.clear();
+    waiting_ = 0;
   }
 
   bool active() const override { return mpv_ != nullptr; }
@@ -485,60 +546,40 @@ class MpvPlayer : public Player {
     while (mpv_) {
       mpv_event* ev = mpv_wait_event(mpv_, 0);
       if (!ev || ev->event_id == MPV_EVENT_NONE) break;
-      if (ev->event_id == MPV_EVENT_LOG_MESSAGE) {
-        auto* m = static_cast<mpv_event_log_message*>(ev->data);
-        if (m && m->text) log::warn("mpv/%s: %s", m->prefix ? m->prefix : "?", trimmed(m->text).c_str());
-        if (m && m->text && std::strstr(m->text, "OUT_OF_MEMORY")) window_.save_memory();
-      } else if (ev->event_id == MPV_EVENT_PLAYBACK_RESTART) {
-        if (!video_ || hdmi_) state_.started = true;
-        if (!logged_ao_) {
-          logged_ao_ = true;
-          char* ao = mpv_get_property_string(mpv_, "current-ao");
-          char* device = mpv_get_property_string(mpv_, "audio-device");
-          log::info("player: playing, audio output %s, device %s", ao ? ao : "none", device ? device : "?");
-          if (ao) mpv_free(ao);
-          if (device) mpv_free(device);
-        }
-      } else if (ev->event_id == MPV_EVENT_END_FILE) {
-        auto* e = static_cast<mpv_event_end_file*>(ev->data);
-        if (e && e->reason == MPV_END_FILE_REASON_EOF) {
-          state_.ended = true;
-        } else if (e && e->reason == MPV_END_FILE_REASON_ERROR) {
-          state_.failed = true;
-          if (hdmi_ && e->error == MPV_ERROR_VO_INIT_FAILED) vo_failed_ = true;
-          state_.error = std::string("playback error: ") + mpv_error_string(e->error);
-          log::error("%s", state_.error.c_str());
-        }
-      } else if (ev->event_id == MPV_EVENT_SHUTDOWN) {
-        if (!state_.ended) {
-          state_.failed = true;
-          state_.error = "player stopped";
-        }
-        break;
-      }
+      handle(ev);
     }
-    if (mpv_ && in_window_ && window_.plain() && now - late_at_ >= 5000) {
-      int64_t late = 0;  // the processor cannot keep up: fewer pixels
-      mpv_get_property(mpv_, "frame-drop-count", MPV_FORMAT_INT64, &late);
-      if (late_at_ && late - late_ > 20) window_.save_memory();
+    if (!playing_) playing_at_ = now;
+    if (mpv_ && !logged_ao_ && playing_ && (!value("current-ao").empty() || now - playing_at_ > 1000)) {
+      logged_ao_ = true;
+      const std::string ao = value("current-ao");
+      log::info("player: playing, audio output %s, device %s", ao.empty() ? "none" : ao.c_str(), value("audio-device").c_str());
+    }
+    if (mpv_ && in_window_ && window_->plain() && now - late_at_ >= 5000) {
+      const auto late = static_cast<int64_t>(number("frame-drop-count"));  // the processor cannot keep up: fewer pixels
+      if (late_at_ && late - late_ > 20) window_->save_memory();
       late_ = late;
       late_at_ = now;
     }
     if (mpv_ && now - last_props_ >= 250) {
       last_props_ = now;
-      double d = 0;
-      if (mpv_get_property(mpv_, "time-pos", MPV_FORMAT_DOUBLE, &d) >= 0) state_.position_s = d;
-      if (mpv_get_property(mpv_, "duration", MPV_FORMAT_DOUBLE, &d) >= 0) state_.duration_s = d;
-      int f = 0;
-      if (mpv_get_property(mpv_, "pause", MPV_FORMAT_FLAG, &f) >= 0) state_.paused = f != 0;
-      f = 0;
-      if (mpv_get_property(mpv_, "paused-for-cache", MPV_FORMAT_FLAG, &f) >= 0) state_.buffering = f != 0;
+      if (!value("time-pos").empty()) state_.position_s = number("time-pos");
+      if (!value("duration").empty()) state_.duration_s = number("duration");
+      if (!value("pause").empty()) state_.paused = value("pause") == "yes";
+      state_.buffering = value("paused-for-cache") == "yes";
+      // Playing, but the time stands still: the hardware decoder hangs.
+      if (!hardware_ || !loaded_ || state_.paused || state_.buffering || state_.ended || state_.failed || state_.position_s != moved_to_) {
+        moved_to_ = state_.position_s;
+        moved_at_ = now;
+      } else if (now - moved_at_ > 8000 && !decoder_stuck_) {
+        log::warn("player: the hardware decoder hangs");
+        decoder_stuck_ = true;
+        g_no_hardware = true;
+      }
       if (hdmi_ && start_ms_ == 0) start_ms_ = now;
       // Check once the video runs, or after 10 s at most (a stream that never shows a picture).
       if (hdmi_ && !vo_checked_ && ((state_.started && state_.position_s > 3.0) || now - start_ms_ > 10000)) {
         vo_checked_ = true;
-        int vo = 0;
-        if (mpv_get_property(mpv_, "vo-configured", MPV_FORMAT_FLAG, &vo) >= 0 && !vo) {
+        if (picture() && value("vo-configured") == "no") {
           log::error("player: the HDMI video output did not open");
           vo_failed_ = true;
         }
@@ -565,7 +606,7 @@ class MpvPlayer : public Player {
   }
 
   void set_paused(bool p) override {
-    if (mpv_) mpv_set_property_string(mpv_, "pause", p ? "yes" : "no");
+    set("pause", p ? "yes" : "no");
     state_.paused = p;
   }
 
@@ -604,26 +645,29 @@ class MpvPlayer : public Player {
     }
   }
 
-  bool video_output_failed() override { return vo_failed_ || (in_window_ && window_.lost()); }
+  bool decoder_stuck() override { return decoder_stuck_; }
+
+  bool video_output_failed() override { return vo_failed_ || (in_window_ && window_->lost()); }
 
   void hold_monitor(const VideoOut* out, uint32_t now) override {
     if (!out || !own_window(*out)) {
-      if (!in_window_) window_.close();
+      if (!in_window_) window_->close();
       return;
     }
     if (mpv_ && hdmi_) return;  // the monitor is in use, by our window or by mpv's
-    if (window_.lost()) {
+    if (window_->is_open() && wants_plain(*out) && !window_->plain()) window_->close();
+    if (window_->lost()) {
       std::string why;
-      window_.wait(why);
+      window_->wait(why);
       if (why != hold_error_) log::warn("player: cannot hold the monitor: %s", why.c_str());
       hold_error_ = why;
-      window_.close();
+      window_->close();
       hold_retry_ = now + 3000;
     }
-    if (static_cast<int32_t>(now - hold_retry_) >= 0) window_.open(sockets(*out));
+    if (static_cast<int32_t>(now - hold_retry_) >= 0) window_->open(sockets(*out), wants_plain(*out));
   }
 
-  bool holds_monitor() override { return window_.is_open(); }
+  bool holds_monitor() override { return window_->is_open(); }
 
   // Through the desktop's sound server: the HDMI sink for the monitor, another one for the
   // Cardputer's speaker. Leaves "auto" when no sink matches.
@@ -667,13 +711,13 @@ class MpvPlayer : public Player {
   void set_volume(int percent) override {
     if (!mpv_) return;
     double v = std::clamp(percent, 0, 100);
-    mpv_set_property(mpv_, "volume", MPV_FORMAT_DOUBLE, &v);
+    mpv_set_property_async(mpv_, 0, "volume", MPV_FORMAT_DOUBLE, &v);
   }
 
   void set_subtitle(const std::string& url) override {
     if (!mpv_) return;
     if (url.empty()) {
-      mpv_set_property_string(mpv_, "sid", "no");
+      set("sid", "no");
       return;
     }
     const char* cmd[] = {"sub-add", url.c_str(), "select", nullptr};
@@ -691,6 +735,102 @@ class MpvPlayer : public Player {
   }
 
  private:
+  // A player that is being taken apart, with the window it draws into.
+  struct Old {
+    mpv_handle* mpv = nullptr;
+    mpv_render_context* render = nullptr;
+    std::unique_ptr<DesktopVideo> window;
+    std::mutex mutex;
+    std::condition_variable changed;
+    bool done = false;
+  };
+
+  // The hardware decoder needs the graphics memory for itself, and a window left behind still has the 3D chip.
+  static bool wants_plain(const VideoOut& out) { return (out.save_memory && !g_no_hardware) || g_left_behind > 0 || tv::chip_useless; }
+
+  // Before a file is open mpv has nothing to wait for, so asking it directly is fine.
+  void set_now(const std::string& name, const std::string& value) {
+    const int rc = mpv_set_property_string(mpv_, name.c_str(), value.c_str());
+    if (rc < 0) log::warn("mpv property %s=%s: %s", name.c_str(), value.c_str(), mpv_error_string(rc));
+  }
+
+  bool set(const std::string& name, const std::string& value) {
+    if (!mpv_) return false;
+    const char* v = value.c_str();
+    int rc = mpv_set_property_async(mpv_, ++asked_, name.c_str(), MPV_FORMAT_STRING, &v);
+    if (rc >= 0) {
+      waiting_ = asked_;
+      answer_ = 0;
+      pump([this] { return waiting_ == 0; });  // no answer yet: it will do it later
+      rc = waiting_ == 0 ? answer_ : 0;
+      waiting_ = 0;
+    }
+    if (rc < 0) log::warn("mpv property %s=%s: %s", name.c_str(), value.c_str(), mpv_error_string(rc));
+    return rc >= 0;
+  }
+
+  bool picture() const { return video_ && number("vid") > 0; }  // a track is chosen ("no" and "auto" are not numbers)
+
+  // mpv tells about changes by itself from now on, so that nobody has to wait for it.
+  void watch(const std::string& name) { mpv_observe_property(mpv_, 0, name.c_str(), MPV_FORMAT_STRING); }
+  std::string value(const std::string& name) const {
+    const auto it = values_.find(name);
+    return it == values_.end() ? "" : it->second;
+  }
+  double number(const std::string& name) const { return std::strtod(value(name).c_str(), nullptr); }
+
+  // Handles events until `done`, but not for long: mpv may hang.
+  void pump(const std::function<bool()>& done) {
+    const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(answers_ ? 100 : 0);
+    while (!done()) {
+      const std::chrono::duration<double> left = until - std::chrono::steady_clock::now();
+      if (left.count() <= 0) {
+        answers_ = false;  // the next ones do not wait at all, until it is heard of again
+        return;
+      }
+      mpv_event* ev = mpv_wait_event(mpv_, left.count());
+      if (ev && ev->event_id != MPV_EVENT_NONE) handle(ev);
+    }
+  }
+
+  void handle(mpv_event* ev) {
+    answers_ = true;
+    if (ev->event_id == MPV_EVENT_PROPERTY_CHANGE) {
+      auto* p = static_cast<mpv_event_property*>(ev->data);
+      values_[p->name] = p->format == MPV_FORMAT_STRING && p->data ? *static_cast<char**>(p->data) : "";
+    } else if (ev->event_id == MPV_EVENT_SET_PROPERTY_REPLY) {
+      if (waiting_ && ev->reply_userdata == waiting_) {
+        waiting_ = 0;
+        answer_ = ev->error;
+      }
+    } else if (ev->event_id == MPV_EVENT_LOG_MESSAGE) {
+      auto* m = static_cast<mpv_event_log_message*>(ev->data);
+      if (m && m->text) log::warn("mpv/%s: %s", m->prefix ? m->prefix : "?", trimmed(m->text).c_str());
+      if (m && m->text && std::strstr(m->text, "OUT_OF_MEMORY")) window_->save_memory();
+    } else if (ev->event_id == MPV_EVENT_FILE_LOADED) {
+      loaded_ = true;
+      last_props_ = 0;
+    } else if (ev->event_id == MPV_EVENT_PLAYBACK_RESTART) {
+      if (!video_ || hdmi_ || !picture()) state_.started = true;
+      playing_ = true;
+    } else if (ev->event_id == MPV_EVENT_END_FILE) {
+      auto* e = static_cast<mpv_event_end_file*>(ev->data);
+      if (e && e->reason == MPV_END_FILE_REASON_EOF) {
+        state_.ended = true;
+      } else if (e && e->reason == MPV_END_FILE_REASON_ERROR) {
+        state_.failed = true;
+        if (hdmi_ && e->error == MPV_ERROR_VO_INIT_FAILED) vo_failed_ = true;
+        state_.error = std::string("playback error: ") + mpv_error_string(e->error);
+        log::error("%s", state_.error.c_str());
+      }
+    } else if (ev->event_id == MPV_EVENT_SHUTDOWN) {
+      if (!state_.ended) {
+        state_.failed = true;
+        state_.error = "player stopped";
+      }
+    }
+  }
+
   bool fail(const std::string& what) {
     log::error("player: %s", what.c_str());
     stop();
@@ -701,7 +841,18 @@ class MpvPlayer : public Player {
 
   mpv_handle* mpv_ = nullptr;
   mpv_render_context* render_ = nullptr;
-  DesktopVideo window_;
+  std::unique_ptr<DesktopVideo> window_ = std::make_unique<DesktopVideo>();
+  std::map<std::string, std::string> values_;  // of the properties mpv was asked to tell about
+  uint64_t asked_ = 0, waiting_ = 0;           // set(): the last question, and the one without an answer
+  int answer_ = 0;
+  bool answers_ = true;
+  bool loaded_ = false;
+  bool playing_ = false;
+  uint32_t playing_at_ = 0;
+  bool hardware_ = false;  // decodes
+  bool decoder_stuck_ = false;
+  double moved_to_ = -1;
+  uint32_t moved_at_ = 0;
   bool in_window_ = false;  // this video plays in window_
   uint32_t hold_retry_ = 0;
   uint32_t late_at_ = 0;  // when the late pictures were last counted
@@ -726,6 +877,14 @@ std::unique_ptr<Player> make_player(bool fake) {
   return std::make_unique<MpvPlayer>();
 #else
   return std::make_unique<MissingPlayer>();
+#endif
+}
+
+bool left_behind() {
+#if ZEROSTREAM_WITH_MPV
+  return g_left_behind > 0;
+#else
+  return false;
 #endif
 }
 

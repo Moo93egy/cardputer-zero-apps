@@ -47,6 +47,11 @@ Script::Script(const std::string& path) : rng_(1) {
 
 bool Script::tick(uint32_t now, std::vector<KeyEvent>& keys, platform::Platform& plat, bool busy) {
   if (static_cast<int32_t>(now - wait_until_) < 0) return true;
+  if (hold_ms_) {
+    if (now - hold_from_ >= hold_ms_) hold_ms_ = 0;
+    else keys.push_back(held_);
+    return true;
+  }
   if (monkey_left_ > 0) {
     static const Key pool[] = {Key::Up, Key::Down, Key::Left, Key::Right, Key::Enter, Key::Enter, Key::Esc,
                                Key::Tab, Key::Backspace, Key::PlayPause, Key::Next, Key::Prev, Key::Char};
@@ -69,7 +74,14 @@ bool Script::tick(uint32_t now, std::vector<KeyEvent>& keys, platform::Platform&
     return true;
   }
   ++pc_;
-  if (cmd == "key") {
+  if (cmd == "hold") {  // a key and how many ms
+    std::string n;
+    ss >> n >> hold_ms_;
+    held_ = named_key(n);
+    hold_from_ = now;
+    keys.push_back(held_);
+    held_.repeat = true;
+  } else if (cmd == "key") {
     std::string n;
     ss >> n;
     keys.push_back(named_key(n));

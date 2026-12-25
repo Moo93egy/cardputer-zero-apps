@@ -29,6 +29,8 @@ class Script {
   size_t pc_ = 0;
   uint32_t wait_until_ = 0;
   int monkey_left_ = 0;
+  KeyEvent held_;
+  uint32_t hold_from_ = 0, hold_ms_ = 0;
   std::mt19937 rng_;
   std::string shot_dir_;
 };
