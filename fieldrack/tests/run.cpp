@@ -1,0 +1,90 @@
+// fieldrack_run config.json: runs a configuration and prints what happens once a second.
+// Commands on standard input: "set <signal> <value>", "writes on", "writes off", "fault <n>", "quit".
+//   fieldrack_run sample <role 0-5>     prints a sample configuration
+//   fieldrack_run gsdml                 prints FieldRack's own GSDML file
+//   fieldrack_run import <config> <gsdml> <slot=module>...   puts a device into a controller configuration
+//   fieldrack_run discover <port>       lists PROFINET stations
+//   fieldrack_run name <port> <mac> <new name>
+#include <poll.h>
+#include <unistd.h>
+
+#include <cstdio>
+#include <iostream>
+#include <sstream>
+
+#include "core/files.h"
+#include "profinet/engines.h"
+#include "profinet/gsdml.h"
+#include "sim/engine.h"
+
+using namespace fieldrack;
+
+int main(int argc, char** argv) {
+  setvbuf(stdout, nullptr, _IOLBF, 0);
+  const std::string cmd = argc > 1 ? argv[1] : "";
+  std::string text, error;
+  if (cmd == "sample") return printf("%s", sim::to_json(sim::sample(static_cast<sim::Role>(atoi(argv[2])))).c_str()), 0;
+  if (cmd == "gsdml") return printf("%s", profinet::own_gsdml().c_str()), 0;
+  if (cmd == "discover") {
+    std::vector<profinet::Station> found;
+    error = profinet::discover(argv[2], found);
+    for (const auto& s : found) printf("%s \"%s\" %s %s %04X/%04X\n", net::mac_text(s.mac).c_str(), s.name.c_str(), sim::ip_text(s.ip).c_str(), s.type.c_str(), s.vendor, s.device);
+    return printf("%s\n", error.c_str()), !error.empty();
+  }
+  if (cmd == "name") {
+    net::Mac m{};
+    sscanf(argv[3], "%hhx:%hhx:%hhx:%hhx:%hhx:%hhx", &m[0], &m[1], &m[2], &m[3], &m[4], &m[5]);
+    error = profinet::configure(argv[2], m, profinet::set_name(0, argv[4], true));
+    return printf("result: %s\n", error.c_str()), !error.empty();
+  }
+  sim::Profile p;
+  if (!read_file(cmd == "import" ? argv[2] : cmd, text) || !sim::from_json(text, p, error)) return fprintf(stderr, "%s\n", error.c_str()), 1;
+  if (cmd == "import") {
+    profinet::Gsdml g;
+    if (!read_file(argv[3], text) || !profinet::parse_gsdml(text, g, error)) return fprintf(stderr, "%s\n", error.c_str()), 1;
+    p.expected = g.heads[0].station;
+    for (int i = 4; i < argc; ++i) {
+      int slot = 0, module = 0;
+      sscanf(argv[i], "%d=%i", &slot, &module);
+      for (const auto& m : g.heads[0].modules)
+        if (m.module.ident == static_cast<uint32_t>(module)) p.expected.modules.push_back(m.module), p.expected.modules.back().slot = static_cast<uint16_t>(slot);
+    }
+    return printf("%s", sim::to_json(p).c_str()), 0;
+  }
+  if (error = sim::check(p); !error.empty()) return fprintf(stderr, "check: %s\n", error.c_str()), 1;
+  auto e = sim::make_engine(p);
+  if (error = e->start(); !error.empty()) return fprintf(stderr, "start: %s\n", error.c_str()), 1;
+  size_t shown = 0;
+  for (int64_t next = sim::now_ms();;) {
+    pollfd f{0, POLLIN, 0};
+    if (poll(&f, 1, 50) > 0) {
+      std::string line, word;
+      if (!std::getline(std::cin, line)) break;
+      std::istringstream in(line);
+      in >> word;
+      if (word == "quit") break;
+      size_t i = 0;
+      double v = 0;
+      if (word == "set" && in >> i >> v) printf("set: %s\n", e->set_value(i, v).c_str());
+      if (word == "writes") in >> word, e->set_writes(word == "on");
+      if (word == "fault" && in >> i) e->set_fault(static_cast<int>(i));
+    }
+    for (const auto n = e->log.count(); shown < n; ++shown) {
+      const auto lines = e->log.lines();
+      const size_t back = static_cast<size_t>(n) - shown;
+      if (back <= lines.size()) printf("log: %s\n", lines[lines.size() - back].c_str());
+    }
+    if (sim::now_ms() < next) continue;
+    next += 1000;
+    const auto s = e->status();
+    printf("[%d] %s |", static_cast<int>(s.level), s.text.c_str());
+    const auto values = e->values();
+    for (size_t i = 0; i < values.size(); ++i)
+      printf(" %s=%s%s", p.signals[i].name.c_str(), sim::value_text(p.signals[i], values[i].v).c_str(), values[i].good ? "" : ("(" + values[i].error + ")").c_str());
+    printf("\n");
+    if (e->take_profile_change(p)) printf("changed: station \"%s\" ip %s, %zu modules\n", p.station.c_str(), p.ip.c_str(), p.plugged.size());
+  }
+  for (const auto& d : e->status().details) printf("detail: %s\n", d.c_str());
+  e->stop();
+  return 0;
+}
