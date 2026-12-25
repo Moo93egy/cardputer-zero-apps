@@ -6,7 +6,7 @@ cd "$(dirname "$0")"
 OUT=$(realpath "$1"); CZ="python3 ../test-env/cz.py"
 JARS=$(mktemp -d)
 for name in InternetArchiveProvider InvidiousProvider; do
-  curl -fsSLo "$JARS/$name.jar" "https://raw.githubusercontent.com/recloudstream/extensions/builds/$name.jar"
+  curl -fsSL --retry 5 --retry-delay 3 -o "$JARS/$name.jar" "https://raw.githubusercontent.com/recloudstream/extensions/builds/$name.jar"
 done
 $CZ ssh 'kill $(cat /tmp/cz-app.pid) 2>/dev/null; rm -rf /opt/zs-check; mkdir -p /opt/zs-check; tar -xf - -C /opt/zs-check; chmod -R a+rX /opt/zs-check' < <(tar -cf - -C "$JARS" .)
 $CZ ssh 'id tester >/dev/null 2>&1 || useradd -m tester; chown -R tester /opt/zs-check; free -m
