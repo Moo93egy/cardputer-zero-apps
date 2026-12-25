@@ -219,8 +219,6 @@ func (s *server) screenAPI(bt *ble.Server) http.Handler {
 				in.Job = fmt.Sprintf("Downloading %s  %d%%", j.Title, j.Percent)
 			case "installing":
 				in.Job = "Installing " + j.Title
-			case "removing":
-				in.Job = "Removing " + j.Title
 			}
 		}
 		json.NewEncoder(w).Encode(in)

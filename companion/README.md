@@ -6,7 +6,7 @@ An Android companion app for the Cardputer Zero, and the small service on the de
 |---|---|
 | Pair | Scan the QR code on the device. Works over Bluetooth LE when the device has no Wi-Fi |
 | Wi-Fi | Choose the device's network and type its password on the phone |
-| Apps | Browse the Cardputer Zero store, install, update and remove apps on the device |
+| Apps | Browse the Cardputer Zero store, install and update apps on the device |
 | Share | Send files from any Android app to `~/Downloads`; a `.deb` is installed |
 | GitHub | Install a `.deb` from the releases or a branch of any repository, private ones with a token |
 | Resources | Processor, memory, swap, disks, network, battery, and what uses the memory; restart and power off |
@@ -81,3 +81,4 @@ password `password`, and its sudo password is `zero`.
 - The service runs as the device's normal user. Root steps (apt, power) need that user's sudo password,
   which is kept in memory for 10 minutes and never written down.
 - A paired phone can install software, so pair only your own.
+- ZeroLink removes no other apps. An install that would need another app removed is refused.

@@ -20,6 +20,7 @@ Each app has its own folder, and its README explains the keys and features.
 | **Finch** | Jellyfin client for films, shows and music, on the screen or HDMI | [`jellyfin/`](jellyfin/) | Store |
 | **IPTV SmartZeros** | Live TV, guide, films and series from your own Xtream or M3U provider | [`iptv/`](iptv/) | Store |
 | **ZLC** | Media player with VLC's keys for files on the SD card or a USB drive, playlists, streams and free channels by country, on the screen or HDMI | [`zlc/`](zlc/) | [`dist/`](dist/) |
+| **ZeroStream** | Films and series from sources you choose; reads CloudStream repositories | [`zerostream/`](zerostream/) | [`dist/`](dist/) |
 
 ### Games
 
