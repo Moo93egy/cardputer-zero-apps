@@ -1,10 +1,10 @@
-// ZeroLink connects a Cardputer Zero to its Android companion app.
+// ZeroLink connects a Cardputer Zero to its Android companion app and to a web page for other phones.
 //
 //	zerolink serve      the background service (systemd, normal user)
 //	zerolink            the app on the device's screen
 //	zerolink open       starts the service again after it was closed
 //	zerolink close      ends the service until it is opened again
-//	zerolink link       opens pairing and prints the link, for testing over SSH
+//	zerolink link       opens pairing and prints the link, for testing over SSH ("link web" for a browser)
 //	zerolink root-wifi  joins a network, started with sudo by the service
 package main
 
@@ -21,6 +21,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"syscall"
 	"time"
@@ -52,6 +53,7 @@ func copyFile(from, to string) error {
 
 func main() {
 	log.SetFlags(0)
+	debug.SetGCPercent(25) // little is in use, so collecting often costs less than letting it grow
 	cmd := "screen"
 	args := os.Args[1:]
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
@@ -60,6 +62,7 @@ func main() {
 	fs := flag.NewFlagSet(cmd, flag.ExitOnError)
 	dir := fs.String("dir", dataDir, "data folder")
 	port := fs.Int("port", 8637, "TCP port")
+	web := fs.Int("web", 8638, "port of the web page")
 	mock := fs.Bool("mock", false, "pretend to be a device (for app development)")
 	regURL := fs.String("registry", registryURL, "store catalogue, a URL or an absolute path")
 	noBLE := fs.Bool("no-ble", false, "do not use Bluetooth")
@@ -68,7 +71,7 @@ func main() {
 	var err error
 	switch cmd {
 	case "serve":
-		err = serve(*dir, sock, *port, *mock, *noBLE, *regURL)
+		err = serve(*dir, sock, *port, *web, *mock, *noBLE, *regURL)
 	case "screen":
 		err = screen.Run(sock)
 	case "shots":
@@ -78,7 +81,7 @@ func main() {
 	case "close":
 		err = screen.Close(sock)
 	case "link":
-		err = printLink(sock)
+		err = printLink(sock, fs.Arg(0))
 	case "root-wifi":
 		err = rootWifi()
 	case "version":
@@ -112,11 +115,11 @@ func rootWifi() error {
 	return nil
 }
 
-func printLink(sock string) error {
+func printLink(sock, kind string) error {
 	c := http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 		return net.Dial("unix", sock)
 	}}}
-	res, err := c.Post("http://zerolink/pair", "", nil)
+	res, err := c.Post("http://zerolink/pair?"+kind, "", nil)
 	if err != nil {
 		return err
 	}
@@ -134,7 +137,7 @@ func deviceName() string {
 	return h
 }
 
-func serve(dir, sock string, port int, mock, noBLE bool, regURL string) error {
+func serve(dir, sock string, port, webPort int, mock, noBLE bool, regURL string) error {
 	st, err := openState(dir)
 	if err != nil {
 		return err
@@ -166,6 +169,7 @@ func serve(dir, sock string, port int, mock, noBLE bool, regURL string) error {
 	if _, err := s.listen(fmt.Sprintf(":%d", port)); err != nil {
 		return err
 	}
+	s.listenWeb(webPort)
 	var bt *ble.Server
 	if !noBLE {
 		bt, err = ble.Start(st.ID, func(c secure.Conn) { s.serve(c, nil) })
@@ -193,6 +197,7 @@ func serve(dir, sock string, port int, mock, noBLE bool, regURL string) error {
 func (s *server) screenAPI(bt *ble.Server) http.Handler {
 	m := http.NewServeMux()
 	m.HandleFunc("GET /info", func(w http.ResponseWriter, r *http.Request) {
+		freeSoon()
 		st := s.sys.Status()
 		in := screen.Info{Name: st.Name, IP: st.IP, SSID: st.SSID, BTError: "Bluetooth is off", Phones: []screen.Phone{}}
 		if bt != nil {
@@ -214,8 +219,6 @@ func (s *server) screenAPI(bt *ble.Server) http.Handler {
 				in.Job = fmt.Sprintf("Downloading %s  %d%%", j.Title, j.Percent)
 			case "installing":
 				in.Job = "Installing " + j.Title
-			case "removing":
-				in.Job = "Removing " + j.Title
 			}
 		}
 		json.NewEncoder(w).Encode(in)
@@ -229,6 +232,10 @@ func (s *server) screenAPI(bt *ble.Server) http.Handler {
 	m.HandleFunc("POST /pair", func(w http.ResponseWriter, r *http.Request) {
 		if bt != nil {
 			bt.PowerOn()
+		}
+		if r.URL.Query().Has("web") {
+			io.WriteString(w, s.webLink())
+			return
 		}
 		io.WriteString(w, s.openPairing())
 	})

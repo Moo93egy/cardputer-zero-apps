@@ -36,7 +36,7 @@ struct Config {
   bool hdmi_sound_on_monitor = true;
   LiveFormat live_format = LiveFormat::Ts;
   Buffer buffer = Buffer::Normal;
-  bool hwdec = false;          // try the Pi's hardware H.264 decoder (off: software, the safe choice)
+  bool processor_only = false;  // never the hardware decoder, for channels it does not like
   bool hide_adult = true;      // hide adult categories
   bool clock_24h = true;
   int epg_offset_min = 0;      // shifts the guide when the provider's times are off

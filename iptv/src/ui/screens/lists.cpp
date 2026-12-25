@@ -26,7 +26,7 @@ class FavoritesScreen : public Screen {
  public:
   explicit FavoritesScreen(App& app) : Screen(app), header_(root_, app.fonts, "\xE2\x99\xA5 Favorites") {
     list_ = std::make_unique<ListView>(root_, app.fonts, 2, 20, 316, 150);
-    header_.set_hint("f on anything saves it");
+    header_.set_hint("h on anything saves it");
   }
 
   void on_show() override {
@@ -183,7 +183,7 @@ class SearchScreen : public Screen {
       }
       return true;
     }
-    if (k.key == Key::Char && k.ch == 'f') {
+    if (k.key == Key::Char && k.ch == 'h') {
       const int i = list_->selected();
       if (i >= 0 && i < static_cast<int>(results_.size())) {
         const bool on = app_.library->toggle_favorite(results_[static_cast<size_t>(i)]);
@@ -243,7 +243,7 @@ class SearchScreen : public Screen {
           catalogue_ = std::move(r.value);
           lowered_.clear();
           lowered_.reserve(catalogue_.size());
-          for (const auto& e : catalogue_) lowered_.push_back(iptv::lower(e.name));
+          for (const auto& e : catalogue_) lowered_.push_back(iptv::fold(e.name));
           loaded_ = true;
           list_->set_empty_text("Type to search " + std::to_string(catalogue_.size()) + " titles");
           search();
@@ -252,7 +252,7 @@ class SearchScreen : public Screen {
 
   void search() {
     if (!loaded_) return;
-    const std::string q = iptv::lower(field_->text());
+    const std::string q = iptv::fold(field_->text());
     results_.clear();
     std::vector<ListView::Row> rows;
     if (q.size() >= 2) {
@@ -326,7 +326,7 @@ class SettingsScreen : public Screen {
     switch (rows_[static_cast<size_t>(i)]) {
       case Row::Format: c.live_format = c.live_format == store::LiveFormat::Ts ? store::LiveFormat::Hls : store::LiveFormat::Ts; break;
       case Row::Buffer: c.buffer = static_cast<store::Buffer>((static_cast<int>(c.buffer) + 3 + dir) % 3); break;
-      case Row::Hwdec: c.hwdec = !c.hwdec; break;
+      case Row::Decoding: c.processor_only = !c.processor_only; break;
       case Row::Output: {
         static const store::Output order[] = {store::Output::Auto, store::Output::Lcd, store::Output::Hdmi};
         int at = 0;
@@ -366,7 +366,7 @@ class SettingsScreen : public Screen {
   }
 
  private:
-  enum class Row { Format, Buffer, Hwdec, Output, HdmiSound, Monitor, Autoplay, EpgShift, Clock, Adult, Account, Profiles, ClearHistory, Logs };
+  enum class Row { Format, Buffer, Decoding, Output, HdmiSound, Monitor, Autoplay, EpgShift, Clock, Adult, Account, Profiles, ClearHistory, Logs };
 
   void rebuild() {
     const auto& c = app_.config;
@@ -380,11 +380,11 @@ class SettingsScreen : public Screen {
     char shift[32];
     std::snprintf(shift, sizeof(shift), "%+d:%02d h", c.epg_offset_min / 60, std::abs(c.epg_offset_min % 60));
     const std::string arrows_l = "\xE2\x97\x80 ", arrows_r = " \xE2\x96\xB6";
-    rows_ = {Row::Format, Row::Buffer, Row::Hwdec, Row::Output, Row::HdmiSound, Row::Monitor, Row::Autoplay,
+    rows_ = {Row::Format, Row::Buffer, Row::Decoding, Row::Output, Row::HdmiSound, Row::Monitor, Row::Autoplay,
              Row::EpgShift, Row::Clock, Row::Adult, Row::Account, Row::Profiles, Row::ClearHistory, Row::Logs};
     list_->set_rows({{"Live stream format", c.live_format == store::LiveFormat::Hls ? "HLS (.m3u8)" : "MPEG-TS (.ts)", false},
                      {"Buffer", arrows_l + buf[static_cast<int>(c.buffer)] + arrows_r, false},
-                     {"Hardware decoding", c.hwdec ? "On (try it if video stutters)" : "Off (safe)", false},
+                     {"HDMI video decoding", c.processor_only ? "Processor only" : "Automatic", false},
                      {"Play videos on", arrows_l + out + arrows_r, false},
                      {"HDMI sound", c.hdmi_sound_on_monitor ? "Monitor speakers" : "Cardputer speaker", false},
                      {"HDMI monitor", monitor, true},

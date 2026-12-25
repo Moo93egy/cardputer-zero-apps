@@ -164,14 +164,12 @@
     <string name="task_downloading">Downloading… %1$d%%</string>
     <string name="task_installed">Installed</string>
     <string name="task_installing">Installing…</string>
-    <string name="task_removed">Removed</string>
-    <string name="task_removing">Removing…</string>
     <string name="task_sending">Sending… %1$d%%</string>
     <string name="task_sent">Sent, it is in Downloads</string>
     <string name="temperature">Chip</string>
     <string name="this_phone">This phone</string>
     <string name="tool_apps">Installed apps</string>
-    <string name="tool_apps_sub">Update or remove</string>
+    <string name="tool_apps_sub">See and update</string>
     <string name="tool_power">Power</string>
     <string name="tool_power_sub">Restart or switch off</string>
     <string name="tool_send">Send files</string>
@@ -208,8 +206,6 @@
         <item quantity="other">%d weeks ago</item>
     </plurals>
     <string name="task_waiting">Waiting</string>
-    <string name="remove_text">It is removed from your Zero. Its settings may stay.</string>
-    <string name="remove_title">Remove %1$s?</string>
     <string name="github">GitHub repos</string>
     <string name="github_sub">Your own builds, from private repos too</string>
     <string name="github_text">Install a .deb from the releases or from any branch of a repository. Your Zero downloads it itself.</string>

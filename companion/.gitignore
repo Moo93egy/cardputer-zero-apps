@@ -4,3 +4,4 @@ android/build/
 android/*/build/
 android/local.properties
 *.apk
+tools/webcrypto/node_modules/

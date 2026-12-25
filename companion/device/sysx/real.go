@@ -293,7 +293,8 @@ func (r *Real) install(path string) error {
 			return Errf("failed", "%s", tail(text, err))
 		}
 	}
-	return r.apt("--no-install-recommends", "--allow-downgrades", "--reinstall", "install", path)
+	// Installing an app never removes another one: apt then stops with an error.
+	return r.apt("--no-remove", "--no-install-recommends", "--allow-downgrades", "--reinstall", "install", path)
 }
 
 func (r *Real) InstallDeb(ctx context.Context, path string) error {
@@ -304,32 +305,22 @@ func (r *Real) InstallDeb(ctx context.Context, path string) error {
 	r.launcherMu.Lock()
 	delete(r.launchers, pkg+" "+version)
 	r.launcherMu.Unlock()
+	status := func() string {
+		s, _ := exec.Command("dpkg-query", "-W", "-f=${db:Status-Status}", pkg).Output()
+		return string(s)
+	}
+	update := status() == "installed"
 	if err := r.install(path); err != errHung {
 		return err
 	}
-	// apt would start the same installer again with every later app, so a half installed one has to go.
-	state, _ := exec.Command("dpkg-query", "-W", "-f=${db:Status-Status}", pkg).Output()
-	if string(state) == "installed" {
+	if update || status() == "installed" { // an app that was there before is never removed
 		return Errf("failed", "The installer did not finish in time and was stopped.")
 	}
+	// apt would start the same installer again with every later app, so this half installed one has to go.
 	if out, err := r.unit(time.Minute, "dpkg", "--force-depends", "--force-remove-reinstreq", "--remove", pkg); err != nil {
 		return Errf("failed", "The installer did not finish in time. Removing the half installed app failed: %s", tail(string(out), err))
 	}
 	return Errf("failed", "The installer did not finish in time, so the app was removed again.")
-}
-
-func (r *Real) RemovePkg(ctx context.Context, pkg string) error {
-	out, err := r.unit(InstallLimit(), "dpkg", "--remove", pkg) // see install
-	if err != nil && err != errHung {
-		if text := string(out); !strings.Contains(text, "lock") && !strings.Contains(text, "dependency problems") {
-			return Errf("failed", "%s", tail(text, err))
-		}
-		err = r.apt("remove", pkg)
-	}
-	if err == errHung {
-		return Errf("failed", "Removing did not finish in time and was stopped.")
-	}
-	return err
 }
 
 func (r *Real) Power(ctx context.Context, action string) error {
@@ -340,15 +331,15 @@ func (r *Real) Power(ctx context.Context, action string) error {
 	return nil
 }
 
-func (r *Real) Download(ctx context.Context, url, path, sum string, progress func(int)) error {
-	return Fetch(ctx, url, path, sum, progress)
+func (r *Real) Download(ctx context.Context, url, token, path, sum string, progress func(int)) error {
+	return Fetch(ctx, url, token, path, sum, progress)
 }
 
 // stall is how long a download may go without any data.
 var stall = time.Minute
 
-// Fetch downloads over HTTPS and checks the SHA-256.
-func Fetch(ctx context.Context, from, path, sum string, progress func(int)) error {
+// Fetch downloads over HTTPS and checks the SHA-256. With a token, from is an address of GitHub's API.
+func Fetch(ctx context.Context, from, token, path, sum string, progress func(int)) error {
 	if !strings.HasPrefix(from, "https://") {
 		return Errf("failed", "There is no secure download link.")
 	}
@@ -359,6 +350,13 @@ func Fetch(ctx context.Context, from, path, sum string, progress func(int)) erro
 	req, err := http.NewRequestWithContext(ctx, "GET", from, nil)
 	if err != nil {
 		return Errf("bad_request", "This is not a download link.")
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)       // not sent on to the host that GitHub redirects to
+		req.Header.Set("Accept", "application/vnd.github.raw") // a file in a branch
+		if strings.Contains(from, "/releases/assets/") {
+			req.Header.Set("Accept", "application/octet-stream")
+		}
 	}
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {

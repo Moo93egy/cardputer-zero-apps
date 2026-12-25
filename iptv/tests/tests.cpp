@@ -22,7 +22,9 @@
 #include "iptv/source.h"
 #include "net/url.h"
 #include "platform/keys.h"
-#include "player/player.h"
+#include "core/log.h"
+#include "video/hls.h"
+#include "video/player.h"
 #include "store/config.h"
 
 namespace {
@@ -283,6 +285,78 @@ void test_source_xtream() {
   CHECK(!down.login().ok());
 }
 
+void test_refresh() {
+  MapHttp http;
+  http.pages["action=get_live_categories"] = R"J([{"category_id":"1","category_name":"News"},{"category_id":"2","category_name":"Sport"}])J";
+  http.pages["action=get_live_streams"] = R"J([{"num":1,"name":"A","stream_id":1,"category_id":"1"}])J";
+  http.pages["action=get_vod_streams"] = R"J([{"name":"Film","stream_id":9,"category_id":"7"}])J";
+  store::Profile prof;
+  prof.server = "tv.example.com";
+  prof.username = "u";
+  prof.password = "p";
+  iptv::Source src(http, prof);
+  CHECK(src.categories(Kind::Live).value.size() == 2);
+  CHECK(src.entries(Kind::Live, "1").value.size() == 1);
+  CHECK(src.all(Kind::Live).value.size() == 1);
+  CHECK(src.all(Kind::Movie).value.size() == 1);
+  // The server changes: the kept lists stay until a refresh.
+  http.pages["action=get_live_categories"] = R"J([{"category_id":"1","category_name":"News"}])J";
+  http.pages["action=get_live_streams"] = R"J([{"num":1,"name":"A","stream_id":1,"category_id":"1"},{"num":2,"name":"B","stream_id":2,"category_id":"1"}])J";
+  http.pages["action=get_vod_streams"] = "[]";
+  CHECK(src.entries(Kind::Live, "1").value.size() == 1);
+  CHECK(src.revision(Kind::Live) == 0);
+  CHECK(src.refresh(Kind::Live, "1").ok());
+  CHECK(src.revision(Kind::Live) == 1);
+  CHECK(src.revision(Kind::Movie) == 0);
+  CHECK(src.categories(Kind::Live).value.size() == 1);
+  CHECK(src.entries(Kind::Live, "1").value.size() == 2);
+  CHECK(src.all(Kind::Live).value.size() == 2);
+  CHECK(src.all(Kind::Movie).value.size() == 1);  // another kind is not touched
+  // The server is down, or fails half way: everything stays.
+  const auto live = http.pages["action=get_live_streams"];
+  http.pages.erase("action=get_live_streams");
+  http.pages["action=get_live_categories"] = "[]";
+  CHECK(!src.refresh(Kind::Live, "1").ok());
+  CHECK(src.categories(Kind::Live).value.size() == 1);
+  CHECK(src.entries(Kind::Live, "1").value.size() == 2);
+  CHECK(src.revision(Kind::Live) == 1);
+
+  // A playlist is read again as a whole.
+  MapHttp web;
+  web.pages["list.m3u"] = "#EXTM3U\n#EXTINF:-1 group-title=\"G\",One\nhttp://x/1.ts\n";
+  store::Profile m3u;
+  m3u.type = store::Profile::Type::M3u;
+  m3u.m3u_url = "http://h/list.m3u";
+  iptv::Source pl(web, m3u);
+  CHECK(pl.login().ok());
+  CHECK(pl.all(Kind::Live).value.size() == 1);
+  web.pages["list.m3u"] += "#EXTINF:-1 group-title=\"H\",Two\nhttp://x/2.ts\n";
+  CHECK(pl.refresh(Kind::Live, "").ok());
+  CHECK(pl.all(Kind::Live).value.size() == 2);
+  CHECK(pl.categories(Kind::Live).value.size() == 2);
+  CHECK(pl.revision(Kind::Movie) == 1);
+  web.pages.clear();
+  CHECK(!pl.refresh(Kind::Live, "").ok());
+  CHECK(pl.all(Kind::Live).value.size() == 2);
+}
+
+void test_redact() {
+  const std::string t = log::redact("opening http://tv.example.com:8080/live/user/secret/12.ts now, https://u:p@h.tv/x?password=y");
+  CHECK(t.find("secret") == std::string::npos && t.find("user") == std::string::npos && t.find("u:p") == std::string::npos);
+  CHECK(t.find("tv.example.com:8080") != std::string::npos && t.find(" now") != std::string::npos);
+}
+
+// The playlist of a channel, as Xtream servers and playlists give it: one variant stays.
+void test_variant() {
+  const std::string master =
+      "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360\nlow.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=2300000,RESOLUTION=1280x720\n"
+      "mid.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=6000000,RESOLUTION=1920x1080\nhigh.m3u8\n";
+  const std::string one = player::one_variant(master, "http://h/live/u/p/5.m3u8", 2500000);
+  CHECK(one.find("http://h/live/u/p/mid.m3u8") != std::string::npos);
+  CHECK(one.find("low") == std::string::npos && one.find("high") == std::string::npos);
+  CHECK(player::one_variant("#EXTM3U\n#EXTINF:6,\na.ts\n", "http://h/x.m3u8", 2500000).empty());
+}
+
 void test_fuzz() {
   // Random bytes and cut-off answers must never crash a parser.
   std::mt19937 rng(7);
@@ -487,6 +561,40 @@ void test_desktop_detect() {
   if (std::system(("rm -rf " + run + " " + x11).c_str()) != 0) std::fprintf(stderr, "cleanup failed\n");
 }
 
+void test_audio_choice() {
+  const std::vector<player::AudioDevice> both = {{"auto", "Autoselect device"},
+                                                 {"pipewire", "Default (pipewire)"},
+                                                 {"pipewire/alsa_output.platform-soc_sound.stereo-fallback", "Built-in Audio Stereo"},
+                                                 {"pipewire/alsa_output.platform-3f902000.hdmi.hdmi-stereo", "Built-in Audio Digital Stereo (HDMI)"},
+                                                 {"alsa/hdmi:CARD=vc4hdmi,DEV=0", "vc4-hdmi, HDMI Audio Output"}};
+  CHECK(player::choose_audio_device(both, true) == "pipewire/alsa_output.platform-3f902000.hdmi.hdmi-stereo");
+  CHECK(player::choose_audio_device(both, false) == "pipewire/alsa_output.platform-soc_sound.stereo-fallback");
+  // The sound server knows only the speaker: the monitor's ALSA card, the name that converts formats first.
+  const std::vector<player::AudioDevice> alsa = {{"pulse/speaker", "Speaker"},
+                                                 {"alsa/hdmi:CARD=vc4hdmi,DEV=0", "HDMI Audio Output"},
+                                                 {"alsa/default:CARD=vc4hdmi", "Default Audio Device"}};
+  CHECK(player::choose_audio_device(alsa, true) == "alsa/default:CARD=vc4hdmi");
+  CHECK(player::choose_audio_device({{"auto", ""}, {"alsa/default:CARD=es8389", ""}}, true).empty());
+  // The device's own output must come first, or mpv plays on another output's default device.
+  CHECK(player::audio_outputs_for("alsa/default:CARD=vc4hdmi") == "alsa,pipewire,pulse,");
+  CHECK(player::audio_outputs_for("pulse/x") == "pulse,pipewire,alsa,");
+}
+
+void test_title_search() {
+  std::vector<std::string> t;
+  for (const char* n : {"The Godfather", "Amélie", "Father of the Bride", "ÉCOLE", "فِيلم أحمد", "المدرسة", "مصطفى", "君の名は"}) t.push_back(iptv::fold(n));
+  auto find = [&t](const char* q) { return iptv::search_titles(t, q); };
+  using V = std::vector<int>;
+  CHECK(find("") == (V{0, 1, 2, 3, 4, 5, 6, 7}) && find("  ").size() == 8);
+  CHECK(find("father") == (V{2, 0}));  // the one that starts with it first
+  CHECK(find("father the") == (V{2, 0}) && find("god  THE") == (V{0}));
+  CHECK(find("amelie") == (V{1}) && find("AMÉLIE") == (V{1}) && find("ecole") == (V{3}));
+  CHECK(find("احمد") == (V{4}) && find("أحمد") == (V{4}) && find("فيلم") == (V{4}));
+  CHECK(find("مدرسه") == (V{5}) && find("مصطفي") == (V{6}) && find("名") == (V{7}));
+  CHECK(find("zzz").empty());
+  CHECK(iptv::fold("\xC3") == "\xC3" && iptv::fold("a\xD8") == "a\xD8");  // cut in the middle of a letter
+}
+
 }  // namespace
 
 int main() {
@@ -497,6 +605,9 @@ int main() {
   test_m3u();
   test_xmltv_and_source_m3u();
   test_source_xtream();
+  test_refresh();
+  test_redact();
+  test_variant();
   test_fuzz();
   test_store();
   test_format();
@@ -505,6 +616,8 @@ int main() {
   test_keys();
   test_hdmi_detect();
   test_desktop_detect();
+  test_audio_choice();
+  test_title_search();
   std::printf("%d checks, %d failed\n", g_checks, g_failed);
   return g_failed == 0 ? 0 : 1;
 }

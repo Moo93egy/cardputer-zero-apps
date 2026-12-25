@@ -13,6 +13,7 @@
 #include "core/log.h"
 #include "net/http.h"
 #include "platform/platform.h"
+#include "player/fake.h"
 #include "ui/demo_server.h"
 #include "ui/images.h"
 #include "ui/script.h"
@@ -123,9 +124,11 @@ void App::error(const iptv::Error& e) {
 player::Tuning App::tuning(bool live) const {
   player::Tuning t;
   t.live = live;
-  t.hwdec = config.hwdec;
+  t.processor = config.processor_only;
   t.buffer = static_cast<int>(config.buffer);
   if (source) t.user_agent = source->profile().user_agent;
+  // Channels can carry subtitles that are pictures, which cost the smooth way to show the video.
+  if (live) t.properties.emplace_back("sid", "no");
   return t;
 }
 
@@ -136,14 +139,14 @@ bool App::monitor_connected() const {
   return player::find_connected_hdmi(c);
 }
 
-player::VideoOut App::video_out() const {
+player::VideoOut App::video_out(bool any) const {
   player::VideoOut out;
   const char* forced = std::getenv("SMARTZEROS_OUTPUT");
   const std::string f = forced ? forced : "";
   if (f == "lcd") return out;
   player::HdmiConnector c;
   const bool found = player::find_connected_hdmi(c);
-  const bool want = f == "hdmi" || config.output == store::Output::Hdmi || (config.output == store::Output::Auto && found);
+  const bool want = any || f == "hdmi" || config.output == store::Output::Hdmi || (config.output == store::Output::Auto && found);
   if (!want) return out;
   if (!found && f != "hdmi") return out;  // asked for HDMI but no monitor: the caller says so
   out.hdmi = true;
@@ -188,8 +191,7 @@ void Playback::play(std::vector<iptv::Entry> queue, int index, double start_s) {
   index_ = index;
   previous_index_ = -1;
   catchup_ = false;
-  force_lcd_ = false;
-  start_current(start_s);
+  tune(start_s);
 }
 
 void Playback::play_catchup(const iptv::Entry& channel, const iptv::Programme& programme) {
@@ -200,45 +202,55 @@ void Playback::play_catchup(const iptv::Entry& channel, const iptv::Programme& p
   previous_index_ = -1;
   catchup_ = true;
   programme_ = programme;
-  force_lcd_ = false;
-  start_current(0);
+  tune(0);
+}
+
+void Playback::tune(double start_s) {
+  retries_ = monitor_retries_ = 0;
+  processor_ = decoder_again_ = heavy_told_ = false;
+  guide_.clear();
+  guide_at_ = 0;
+  start_current(start_s);
+  if (!active_) return;
+  const iptv::Entry& item = current();
+  if (app_.library && !catchup_) app_.library->record(item, start_s, item.duration_s);
+  if (item.kind == iptv::Kind::Live) refresh_guide();
 }
 
 void Playback::start_current(double start_s) {
   active_ = true;
-  loading_ = false;
+  dead_.clear();
+  retry_at_ = 0;
   state_ = player::State{};
-  guide_.clear();
-  guide_at_ = 0;
+  state_.position_s = start_s;
+  started_ms_ = last_save_ = now_;
   const iptv::Entry& item = current();
-  out_ = player::VideoOut{};
-  if (!force_lcd_) {
-    out_ = app_.video_out();
-    if (!out_.hdmi && app_.config.output == store::Output::Hdmi && !app_.monitor_connected()) {
-      app_.toast->show("No monitor on the HDMI port. Playing here.", Toast::Kind::Warning, 3000);
-    }
+  out_ = app_.video_out();
+  if (!out_.hdmi && app_.config.output == store::Output::Hdmi && !app_.monitor_connected()) {
+    app_.toast->show("No monitor on the HDMI port. Playing here.", Toast::Kind::Warning, 3000);
   }
-  const bool live = item.kind == iptv::Kind::Live && !catchup_;
   const std::string url = catchup_ ? app_.source->catchup_url(item, programme_) : app_.source->stream_url(item, app_.config.live_format);
-  const auto headers = app_.source->http_headers();
-  const player::Tuning tune = app_.tuning(live);
-  bool ok = engine_->start(url, start_s, true, app_.config.volume, headers, out_, tune);
-  if (!ok && out_.hdmi) {
-    log::warn("HDMI output failed (%s), falling back to the LCD", engine_->poll(now_).error.c_str());
-    app_.toast->show("Could not use the HDMI monitor. Playing here.", Toast::Kind::Warning, 3000);
-    out_ = player::VideoOut{};
-    force_lcd_ = true;
-    ok = engine_->start(url, start_s, true, app_.config.volume, headers, out_, tune);
-  }
-  if (!ok) {
-    const std::string why = engine_->poll(now_).error;
-    app_.toast->show(why.empty() ? "Cannot play this stream" : why, Toast::Kind::Error, 4000);
-    active_ = false;
+  player::Tuning tune = app_.tuning(is_live());
+  tune.processor = tune.processor || processor_;
+  if (!engine_->start(url, start_s, true, app_.config.volume, app_.source->http_headers(), out_, tune)) give_up(engine_->poll(now_).error);
+}
+
+void Playback::restart_at(double at) {
+  save_progress();
+  engine_->stop();
+  start_current(is_live() ? 0 : at);
+}
+
+void Playback::give_up(const std::string& why) {
+  log::error("playback failed: %s", why.c_str());
+  save_progress();
+  engine_->stop();
+  if (is_live()) {
+    dead_ = why.empty() ? "This channel cannot be played" : why;
     return;
   }
-  last_save_ = now_;
-  if (app_.library && !catchup_) app_.library->record(item, start_s, item.duration_s);
-  if (item.kind == iptv::Kind::Live) refresh_guide();
+  app_.toast->show(why.empty() ? "Cannot play this" : why, Toast::Kind::Error, 4500);
+  active_ = false;
 }
 
 void Playback::refresh_guide() {
@@ -256,7 +268,7 @@ void Playback::refresh_guide() {
 }
 
 void Playback::save_progress() {
-  if (!active_ || !app_.library || catchup_) return;
+  if (!active_ || !app_.library || catchup_ || !state_.started) return;  // not before it runs: a failure would lose the spot
   const iptv::Entry& e = current();
   if (!e.is_video_on_demand()) return;
   const double dur = state_.duration_s > 0 ? state_.duration_s : e.duration_s;
@@ -268,7 +280,7 @@ void Playback::stop() {
   save_progress();
   engine_->stop();
   active_ = false;
-  loading_ = false;
+  dead_.clear();
 }
 
 void Playback::next() {
@@ -284,8 +296,7 @@ void Playback::next() {
   save_progress();
   engine_->stop();
   ++index_;
-  retries_ = 0;
-  start_current(0);
+  tune(0);
 }
 
 void Playback::prev() {
@@ -301,7 +312,7 @@ void Playback::prev() {
   save_progress();
   engine_->stop();
   --index_;
-  start_current(0);
+  tune(0);
 }
 
 void Playback::zap(int delta) {
@@ -310,27 +321,25 @@ void Playback::zap(int delta) {
   engine_->stop();
   previous_index_ = index_;
   index_ = ((index_ + delta) % n + n) % n;
-  retries_ = 0;
-  start_current(0);
+  tune(0);
 }
 
 void Playback::zap_back() {
   if (!is_live() || previous_index_ < 0 || previous_index_ >= static_cast<int>(queue_.size())) return;
   engine_->stop();
   std::swap(index_, previous_index_);
-  retries_ = 0;
-  start_current(0);
+  tune(0);
 }
 
 void Playback::toggle_pause() {
-  if (!active_) return;
+  if (!active_ || !dead_.empty()) return;
   engine_->set_paused(!state_.paused);
   state_.paused = !state_.paused;
 }
 
 void Playback::seek(double seconds) {
   if (!active_ || is_live()) return;
-  engine_->seek_relative(seconds);
+  engine_->command({"seek", std::to_string(seconds), "relative"});
 }
 
 void Playback::change_volume(int delta) {
@@ -348,45 +357,99 @@ void Playback::switch_output() {
   }
   app_.config.output = to_hdmi ? store::Output::Hdmi : store::Output::Lcd;
   app_.save();
-  force_lcd_ = false;
-  const double at = is_live() ? 0 : state_.position_s;
-  save_progress();
-  engine_->stop();
   app_.toast->show(to_hdmi ? "Playing on the HDMI monitor" : "Playing on the Cardputer screen", Toast::Kind::Info, 2000);
-  start_current(at);
+  restart_at(position());
 }
 
 bool Playback::render(uint8_t* buf, int w, int h, size_t stride) {
-  if (!active_ || loading_) return false;
+  if (!active_ || !dead_.empty()) return false;
   return engine_->render(buf, w, h, stride);
+}
+
+void Playback::watch_monitor() {
+  const bool there = app_.monitor_connected();
+  monitor_gone_ = there ? 0 : monitor_gone_ + 1;
+  if (there && monitor_seen_ && !monitor_there_) {
+    log::info("HDMI monitor plugged in");
+    move_to_monitor_ = active_ && !out_.hdmi;
+  }
+  if (there || monitor_gone_ >= 2) {
+    monitor_there_ = there;
+    monitor_seen_ = true;
+  }
+  if (monitor_gone_ >= 2 && active_ && out_.hdmi) {
+    log::info("HDMI monitor unplugged, playing on the LCD");
+    app_.toast->show("Monitor unplugged. Playing here.", Toast::Kind::Info, 2500);
+    restart_at(position());
+  }
+  if (monitor_gone_ == 1) return;  // decide next time
+  // The desktop stays covered as long as the app is open, also while a video plays on the small screen.
+  const player::VideoOut held = app_.video_out(true), out = app_.video_out();
+  engine_->hold_monitor(held.hdmi ? &held : nullptr, now_);
+  if (!active_) engine_->prepare(out);
+  if (!active_ || out_.hdmi || !out.hdmi) move_to_monitor_ = false;
+  // Plugging it in starts the desktop, which takes a while: move once our window is there.
+  if (move_to_monitor_ && engine_->holds_monitor()) {
+    move_to_monitor_ = false;
+    restart_at(position());
+  }
 }
 
 void Playback::tick(uint32_t now) {
   now_ = now;
-  if (!active_) return;
-  state_ = engine_->poll(now);
-  if (out_.hdmi && (state_.failed || engine_->video_output_failed())) {
-    log::warn("HDMI playback failed (%s), moving to the LCD", state_.error.c_str());
-    app_.toast->show("The HDMI monitor did not work. Playing here.", Toast::Kind::Warning, 3000);
-    const double at = is_live() ? 0 : state_.position_s;
-    engine_->stop();
-    force_lcd_ = true;
-    start_current(at);
+  if (now - monitor_at_ >= 1000) {
+    monitor_at_ = now;
+    watch_monitor();
+  }
+  if (!active_ || !dead_.empty()) return;
+  if (retry_at_) {
+    if (static_cast<int32_t>(now - retry_at_) >= 0) start_current(0);
     return;
   }
-  if ((state_.failed || state_.ended) && is_live() && retries_ < 3) {
-    // Live streams drop now and then: tune in again.
+  state_ = engine_->poll(now);
+  if (state_.needs_processor && !processor_) {
+    processor_ = true;
+    app_.toast->show("These subtitles are pictures. The video may not be smooth with them.", Toast::Kind::Info, 3500);
+    restart_at(position());
+    return;
+  }
+  if (state_.decoder_failed && !processor_) {
+    // One that worked and then hung mostly works again. One that never showed anything does not.
+    processor_ = decoder_again_ || !state_.started;
+    decoder_again_ = true;
+    log::warn("the hardware decoder failed, %s", processor_ ? "going on with the processor" : "trying it once more");
+    restart_at(position());
+    return;
+  }
+  if (state_.picture_failed) {
+    if (monitor_retries_++ == 0) {
+      log::warn("no picture on the monitor, trying once more");
+      restart_at(position());
+      return;
+    }
+    give_up("The monitor shows no picture. o plays on the Cardputer.");
+    return;
+  }
+  if (!state_.heavy.empty() && !state_.failed && !heavy_told_) {
+    heavy_told_ = true;
+    app_.toast->show("Much for the Zero (" + state_.heavy + "). It may not be smooth.", Toast::Kind::Warning, 4000);
+  }
+  const uint32_t took = now - started_ms_;
+  if ((state_.failed || state_.ended) && is_live() && state_.heavy.empty() && (state_.started ? retries_ < 3 : retries_ < 1 && took < 8000)) {
+    // Channels drop now and then, and a provider that allows one stream may still count the last one: tune in again.
     ++retries_;
     log::warn("live stream ended (%s), reconnecting (%d)", state_.error.c_str(), retries_);
     app_.toast->show("Reconnecting...", Toast::Kind::Warning, 1500);
     engine_->stop();
-    start_current(0);
+    retry_at_ = std::max<uint32_t>(1, now + 1000);
     return;
   }
-  if (state_.failed) {
-    app_.toast->show(state_.error.empty() ? "Playback failed" : state_.error, Toast::Kind::Error, 4000);
-    log::error("playback failed: %s", state_.error.c_str());
-    stop();
+  // Some servers keep the line open and never send anything.
+  const bool silent = !state_.started && !state_.paused && took > (state_.loaded ? 40000u : 25000u);
+  if (state_.failed || silent || (state_.ended && (is_live() || !state_.started))) {
+    if (state_.failed && !state_.heavy.empty()) give_up("Too much for the Zero: " + state_.heavy);
+    else if (is_live()) log::warn("channel: %s", state_.error.c_str()), give_up("This channel does not answer. It may be off the air.");
+    else give_up(state_.error.empty() ? "The video does not start" : state_.error);
     return;
   }
   if (state_.ended) {
@@ -457,7 +520,15 @@ void open_entry(App& app, const iptv::Entry& e, const std::vector<iptv::Entry>& 
 
 namespace {
 std::atomic<bool> g_quit{false};
-void on_quit_signal(int) { g_quit = true; }
+constexpr unsigned kQuitSeconds = 1;  // the launcher kills us two seconds later
+
+// A hanging player or download must not keep the program from ending.
+void on_quit_signal(int) {
+  g_quit = true;
+  alarm(kQuitSeconds);
+}
+void on_quit_late(int) { _exit(0); }
+
 bool env_on(const char* n) {
   const char* v = std::getenv(n);
   return v && *v && std::string(v) != "0";
@@ -474,6 +545,11 @@ int run() {
 
   std::signal(SIGINT, on_quit_signal);
   std::signal(SIGTERM, on_quit_signal);
+  std::signal(SIGALRM, on_quit_late);
+  app.demo = env_on("SMARTZEROS_DEMO");
+  // First of all, the desktop on the monitor goes.
+  auto engine = app.demo || env_on("SMARTZEROS_FAKE_PLAYER") ? player::make_fake_player() : player::make_player();
+  if (const player::VideoOut out = app.video_out(true); out.hdmi) engine->hold_monitor(&out, platform::tick_ms());
   net::global_init();
 
   lv_init();
@@ -490,7 +566,6 @@ int run() {
   app.fonts = load_fonts();
   bool damaged = false;
   app.config = store::load(app.dir, &damaged);
-  app.demo = env_on("SMARTZEROS_DEMO");
   std::unique_ptr<net::Http> http;
   if (app.demo) http = make_demo_server();
   else http = std::make_unique<net::CurlHttp>();
@@ -507,7 +582,7 @@ int run() {
     Navigator nav(screen);
     Toast toast(lv_layer_top(), app.fonts);
     if (!player::has_media_engine()) log::error("this build has no media engine (libmpv): playback will fail");
-    Playback playback(app, player::make_player(app.demo || env_on("SMARTZEROS_FAKE_PLAYER")));
+    Playback playback(app, std::move(engine));
     app.api = &api;
     app.guide = &guide;
     app.bulk = &bulk;
@@ -537,7 +612,7 @@ int run() {
     if (const char* s = std::getenv("SMARTZEROS_SCRIPT")) script = std::make_unique<Script>(s);
 
     std::vector<KeyEvent> keys;
-    uint32_t last_frame = platform::tick_ms();
+    uint32_t last_frame = platform::tick_ms(), esc_since = 0;
     while (!g_quit) {
       app.now = platform::tick_ms();
       keys.clear();
@@ -565,6 +640,12 @@ int run() {
                      Toast::Kind::Info, 1200);
           continue;
         }
+        if (raw.key == Key::Esc) {
+          // Held for three seconds: leaves, as in the launcher's other apps. Until then it counts as one key.
+          if (!raw.repeat) esc_since = app.now;
+          else if (app.now - esc_since >= 3000) g_quit = true;
+          if (raw.repeat) continue;
+        }
         Screen* top = nav.top();
         if (!top) continue;
         const KeyEvent k = top->wants_text() ? raw : translate_navigation_key(raw);
@@ -589,6 +670,7 @@ int run() {
       last_frame = platform::tick_ms();
     }
     log::info("quitting");
+    alarm(kQuitSeconds);
     app.save();
     playback.stop();
     app.playback = nullptr;

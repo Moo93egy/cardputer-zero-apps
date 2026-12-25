@@ -94,7 +94,7 @@ class PlayerScreen : public Screen {
           case 'n': pb.next(); break;
           case 'p': pb.prev(); break;
           case 'o': pb.switch_output(); break;
-          case 'f': {
+          case 'h': {
             const bool on = app_.library->toggle_favorite(pb.current());
             app_.toast->show(on ? "Added to favorites" : "Removed from favorites", Toast::Kind::Info, 1500);
             break;
@@ -121,7 +121,7 @@ class PlayerScreen : public Screen {
       }
       return;
     }
-    if (!pb.loading() && pb.on_hdmi() != hdmi_) {
+    if (pb.on_hdmi() != hdmi_) {
       // The video moved between the LCD and the monitor: rebuild this page for the new place.
       if (!closing_) {
         closing_ = true;
@@ -186,6 +186,9 @@ class PlayerScreen : public Screen {
     lv_obj_align(status_, LV_ALIGN_BOTTOM_RIGHT, -6, -1);
 
     center_ = make_label(root_, app_.fonts.bold, color::kText, "Tuning in...");
+    lv_obj_set_width(center_, 300);
+    lv_label_set_long_mode(center_, LV_LABEL_LONG_MODE_WRAP);
+    lv_obj_set_style_text_align(center_, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_align(center_, LV_ALIGN_CENTER, 0, 0);
   }
 
@@ -222,7 +225,7 @@ class PlayerScreen : public Screen {
     time_ = make_label(root_, app_.fonts.small, color::kText, "");
     lv_obj_set_pos(time_, 8, 103);
     line2_ = make_label(root_, app_.fonts.small, color::kDim, "");
-    lv_obj_set_width(line2_, 230);
+    lv_obj_set_width(line2_, 304);
     lv_label_set_long_mode(line2_, LV_LABEL_LONG_MODE_DOTS);
     lv_obj_set_height(line2_, lv_font_get_line_height(lv_obj_get_style_text_font(line2_, LV_PART_MAIN)));
     lv_obj_set_pos(line2_, 8, 120);
@@ -305,18 +308,23 @@ class PlayerScreen : public Screen {
         if (it.kind == iptv::Kind::Episode && pb.count() > pb.index() + 1) l2 = "n next episode \xC2\xB7 p previous";
       }
     }
+    if (!pb.dead().empty()) {
+      if (hdmi_) l1 = "Does not play";
+      l2 = hdmi_ ? pb.dead() : "\xE2\x96\xB2\xE2\x96\xBC or n: another channel";
+    }
     lv_label_set_text(line1_, l1.c_str());
     lv_label_set_text(line2_, l2.c_str());
     lv_label_set_text(time_, tm.c_str());
     lv_bar_set_value(bar_, std::clamp(permille, 0, 1000), LV_ANIM_OFF);
-    const char* s = pb.loading() ? "Loading..." : st.buffering ? "Buffering..." : st.paused ? "Paused" : "";
+    const bool dead = !pb.dead().empty();
+    const char* s = dead ? "" : !st.started ? "Loading..." : st.buffering ? "Buffering..." : st.paused ? "Paused" : "";
     lv_label_set_text(status_, s);
 
     if (!hdmi_) {
-      const bool waiting = pb.loading() || !st.started;
+      const bool waiting = dead || !st.started;
       if (waiting) lv_obj_remove_flag(center_, LV_OBJ_FLAG_HIDDEN);
       else lv_obj_add_flag(center_, LV_OBJ_FLAG_HIDDEN);
-      lv_label_set_text(center_, live ? "Tuning in..." : "Loading...");
+      lv_label_set_text(center_, dead ? pb.dead().c_str() : live ? "Tuning in..." : "Loading...");
       const bool show = waiting || st.paused || st.buffering || static_cast<int32_t>(overlay_until_ - now) > 0;
       if (show != overlay_shown_ || force) {
         overlay_shown_ = show;

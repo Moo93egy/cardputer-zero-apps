@@ -317,10 +317,6 @@ class Link(private val context: Context, private val scope: CoroutineScope) {
         follow(id, withPassword { sudo -> use { it.install(pkg, sudo) } })
     }
 
-    fun remove(pkg: String, title: String) = launchTask(title, "remove", pkg) { id ->
-        follow(id, withPassword { sudo -> use { it.remove(pkg, sudo) } })
-    }
-
     /** Lets the device install a file of a GitHub repository. */
     fun fetch(repos: Repos, r: Repo, f: RepoFile) = launchTask(f.pkg.ifEmpty { f.name }, "install", f.pkg, f.api) { id ->
         // The address of a private file is valid for minutes only, so it is made when the device is about to use it.

@@ -828,6 +828,56 @@ std::string lower(std::string s) {
   return s;
 }
 
+std::string fold(const std::string& text) {
+  // U+00C0..U+00FF without their accents; a dot stands for "keep".
+  static const char kLatin[] = "aaaaaaaceeeeiiiidnooooo.ouuuuypsaaaaaaaceeeeiiiidnooooo.ouuuuypy";
+  std::string out;
+  out.reserve(text.size());
+  for (size_t i = 0; i < text.size(); ++i) {
+    const auto c = static_cast<unsigned char>(text[i]);
+    const auto d = i + 1 < text.size() ? static_cast<unsigned char>(text[i + 1]) : 0;
+    if (c < 0xC2 || c > 0xDF || (d & 0xC0) != 0x80) {  // not a pair of bytes
+      out += static_cast<char>(std::tolower(c));
+      continue;
+    }
+    ++i;
+    const unsigned u = (c & 0x1Fu) << 6 | (d & 0x3Fu);
+    if (u >= 0xC0 && u <= 0xFF && kLatin[u - 0xC0] != '.') {
+      out += kLatin[u - 0xC0];
+    } else if (u == 0x622 || u == 0x623 || u == 0x625 || u == 0x671) {
+      out += "\xD8\xA7";  // ا
+    } else if (u == 0x629) {
+      out += "\xD9\x87";  // ه
+    } else if (u == 0x649) {
+      out += "\xD9\x8A";  // ي
+    } else if (u == 0x640 || (u >= 0x64B && u <= 0x652) || u == 0x670) {
+      // stretching and vowel marks
+    } else {
+      out += static_cast<char>(c);
+      out += static_cast<char>(d);
+    }
+  }
+  return out;
+}
+
+std::vector<int> search_titles(const std::vector<std::string>& folded, const std::string& query) {
+  const std::string q = fold(query);
+  std::vector<std::string> words;
+  for (size_t at = 0; at < q.size();) {
+    const size_t end = std::min(q.find(' ', at), q.size());
+    if (end > at) words.push_back(q.substr(at, end - at));
+    at = end + 1;
+  }
+  std::vector<int> starts, others;
+  for (size_t i = 0; i < folded.size(); ++i) {
+    const std::string& t = folded[i];
+    if (!std::all_of(words.begin(), words.end(), [&t](const std::string& w) { return t.find(w) != std::string::npos; })) continue;
+    (!words.empty() && t.rfind(words.front(), 0) == 0 ? starts : others).push_back(static_cast<int>(i));
+  }
+  starts.insert(starts.end(), others.begin(), others.end());
+  return starts;
+}
+
 bool looks_adult(const std::string& name) {
   const std::string n = lower(name);
   return n.find("adult") != std::string::npos || n.find("xxx") != std::string::npos || n.find("18+") != std::string::npos ||

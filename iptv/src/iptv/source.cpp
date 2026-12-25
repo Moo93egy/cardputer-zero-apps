@@ -262,14 +262,51 @@ Result<std::vector<Category>> Source::categories(Kind kind) {
       return Result<std::vector<Category>>::of(list);
     }
   }
-  auto body = get(api(category_action(kind)), 4 * 1024 * 1024);
-  if (!body.ok()) return Result<std::vector<Category>>::fail(body.error.kind, body.error.message, body.error.status);
-  auto r = parse_xtream_categories(body.value);
+  auto r = download_categories(kind);
   if (r.ok()) {
     std::lock_guard<std::mutex> lock(mutex_);
     categories_[kind] = r.value;
   }
   return r;
+}
+
+Result<std::vector<Category>> Source::download_categories(Kind kind) const {
+  auto body = get(api(category_action(kind)), 4 * 1024 * 1024);
+  if (!body.ok()) return Result<std::vector<Category>>::fail(body.error.kind, body.error.message, body.error.status);
+  return parse_xtream_categories(body.value);
+}
+
+Result<bool> Source::refresh(Kind kind, const std::string& category_id) {
+  if (!is_xtream()) {
+    auto r = login();  // replaces the playlist only when the new one could be read
+    if (!r.ok()) return Result<bool>::fail(r.error.kind, r.error.message, r.error.status);
+    std::lock_guard<std::mutex> lock(mutex_);
+    for (Kind k : {Kind::Live, Kind::Movie, Kind::Series}) ++revisions_[k];
+    return Result<bool>::of(true);
+  }
+  auto cats = download_categories(kind);
+  if (!cats.ok()) return Result<bool>::fail(cats.error.kind, cats.error.message, cats.error.status);
+  Result<std::vector<Entry>> list;
+  if (!category_id.empty()) {
+    list = download_entries(kind, category_id);
+    if (!list.ok()) return Result<bool>::fail(list.error.kind, list.error.message, list.error.status);
+  }
+  std::lock_guard<std::mutex> lock(mutex_);
+  const std::string prefix = key_of(kind, "");
+  for (auto it = lists_.begin(); it != lists_.end();) {
+    if (it->first.rfind(prefix, 0) == 0) it = lists_.erase(it);
+    else ++it;
+  }
+  categories_[kind] = std::move(cats.value);
+  if (!category_id.empty()) lists_[key_of(kind, category_id)] = std::move(list.value);
+  ++revisions_[kind];
+  return Result<bool>::of(true);
+}
+
+int Source::revision(Kind kind) const {
+  std::lock_guard<std::mutex> lock(mutex_);
+  const auto it = revisions_.find(kind);
+  return it == revisions_.end() ? 0 : it->second;
 }
 
 Result<std::vector<Entry>> Source::m3u_entries(Kind kind, const std::string& category_id) {
@@ -297,6 +334,21 @@ Result<std::vector<Entry>> Source::entries(Kind kind, const std::string& categor
       return Result<std::vector<Entry>>::of(std::move(out));
     }
   }
+  auto r = download_entries(kind, category_id);
+  if (!r.ok()) return r;
+  std::lock_guard<std::mutex> lock(mutex_);
+  // Keep at most a few category lists besides the full one (RAM).
+  if (lists_.size() > 24) {
+    for (auto it = lists_.begin(); it != lists_.end();) {
+      if (it->first.find("/*") == std::string::npos) it = lists_.erase(it);
+      else ++it;
+    }
+  }
+  lists_[key] = r.value;
+  return r;
+}
+
+Result<std::vector<Entry>> Source::download_entries(Kind kind, const std::string& category_id) const {
   const bool everything = category_id == kAllCategory;
   std::string extra;
   if (!everything) extra = "&category_id=" + net::url_encode(category_id);
@@ -312,15 +364,6 @@ Result<std::vector<Entry>> Source::entries(Kind kind, const std::string& categor
       return a.num < b.num;
     });
   }
-  std::lock_guard<std::mutex> lock(mutex_);
-  // Keep at most a few category lists besides the full one (RAM).
-  if (lists_.size() > 24) {
-    for (auto it = lists_.begin(); it != lists_.end();) {
-      if (it->first.find("/*") == std::string::npos) it = lists_.erase(it);
-      else ++it;
-    }
-  }
-  lists_[key] = r.value;
   return r;
 }
 

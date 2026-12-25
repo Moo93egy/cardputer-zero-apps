@@ -20,6 +20,8 @@ constexpr int kStripTop = kListTop + kRows * kRowH + 1;  // 125
 
 const char* kFavorites = "#fav";
 const char* kRecent = "#recent";
+const char* kRefresh = "#refresh";
+constexpr size_t kFixedRows = 4;  // "All" and the three above
 
 std::string time_range(const App& app, const iptv::Programme& p) { return app.clock(p.start) + " - " + app.clock(p.end); }
 
@@ -224,6 +226,11 @@ class NowNext {
     show({}, false);
   }
 
+  void set_visible(bool v) {
+    if (v) lv_obj_remove_flag(box_, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(box_, LV_OBJ_FLAG_HIDDEN);
+  }
+
   void show(const std::vector<iptv::Programme>& list, bool loading) {
     const time_t t = std::time(nullptr);
     const iptv::Programme* now = nullptr;
@@ -267,7 +274,9 @@ class LiveScreen : public Screen {
     channels_ = std::make_unique<ChannelList>(root_, app, kCatW + 2, kListTop, platform::kScreenW - kCatW - 4);
     channels_->set_empty_text("Loading...");
     strip_ = std::make_unique<NowNext>(root_, app, kCatW + 2, kStripTop, platform::kScreenW - kCatW - 2);
-    header_.set_hint("f fav \xC2\xB7 g guide");
+    // Over the guide strip while searching.
+    field_ = std::make_unique<TextField>(root_, app.fonts, kCatW + 6, kStripTop + 1, platform::kScreenW - kCatW - 12, "");
+    field_->set_visible(false);
     load_categories();
     focus(false);
   }
@@ -276,9 +285,34 @@ class LiveScreen : public Screen {
     channels_->redraw();  // favorites may have changed
   }
 
+  bool wants_text() const override { return in_field_; }
+
   bool on_key(const KeyEvent& k) override {
+    if (in_field_) {
+      if (k.key == Key::Esc) {
+        close_search();
+      } else if (k.key == Key::Enter || k.key == Key::Tab || k.key == Key::Down || k.key == Key::Up) {
+        if (!channels_->items().empty()) leave_field();
+      } else if (field_->handle_key(k)) {
+        filter();
+      }
+      return true;
+    }
+    if (k.key == Key::Char && k.ch == 'r') {
+      refresh();
+      return true;
+    }
+    if (k.key == Key::Tab || (k.key == Key::Char && k.ch == '/')) {
+      if (!in_channels_) {
+        if (on_refresh_row()) select_category(current_cat_);
+        open_category(cats_->selected());
+      }
+      open_search();
+      return true;
+    }
     if (k.key == Key::Esc) {
-      if (in_channels_) focus(false);
+      if (searching_) close_search();
+      else if (in_channels_) focus(false);
       else app_.nav->pop();
       return true;
     }
@@ -301,7 +335,7 @@ class LiveScreen : public Screen {
         if (cur) open_entry(app_, *cur, channels_->items(), channels_->selected());
         return true;
       case Key::Char:
-        if (cur && k.ch == 'f') {
+        if (cur && k.ch == 'h') {
           const bool on = app_.library->toggle_favorite(*cur);
           app_.toast->show(on ? "Added to favorites" : "Removed from favorites", Toast::Kind::Info, 1500);
           channels_->redraw();
@@ -342,6 +376,85 @@ class LiveScreen : public Screen {
   }
 
  private:
+  bool on_refresh_row() const {
+    const int i = cats_->selected();
+    return i >= 0 && i < static_cast<int>(ids_.size()) && ids_[static_cast<size_t>(i)] == kRefresh;
+  }
+
+  void select_category(const std::string& id) {
+    const auto it = std::find(ids_.begin(), ids_.end(), id);
+    if (it != ids_.end()) cats_->select(static_cast<int>(it - ids_.begin()));
+  }
+
+  void show_hint() {
+    header_.set_hint(refreshing_   ? "Refreshing..."
+                     : in_channels_ ? "/ search \xC2\xB7 h \xE2\x99\xA5 \xC2\xB7 g guide"
+                                    : "/ search \xC2\xB7 r refresh");
+  }
+
+  // Categories and channels from the server again; the category, the channel and a search stay.
+  void refresh() {
+    if (refreshing_ || ids_.empty()) return;
+    refreshing_ = true;
+    show_hint();
+    auto src = app_.source;
+    const std::string cat = is_server_category(current_cat_) ? current_cat_ : "";
+    app_.api->run(
+        alive_, [src, cat] { return src->refresh(iptv::Kind::Live, cat); },
+        [this](iptv::Result<bool> r) {
+          refreshing_ = false;
+          show_hint();
+          if (!r.ok()) {
+            app_.error(r.error);
+            return;
+          }
+          app_.toast->show("Channels refreshed", Toast::Kind::Info, 1500);
+          reload_categories();
+        });
+  }
+
+  static bool is_server_category(const std::string& id) { return !id.empty() && id != kFavorites && id != kRecent; }
+
+  // After a refresh: the new categories, then the open one again.
+  void reload_categories() {
+    auto src = app_.source;
+    app_.api->run(
+        alive_, [src] { return src->categories(iptv::Kind::Live); },
+        [this](iptv::Result<std::vector<iptv::Category>> r) {
+          if (!r.ok()) {
+            app_.error(r.error);
+            return;
+          }
+          const int at = cats_->selected();
+          const std::string row = at >= 0 && at < static_cast<int>(ids_.size()) ? ids_[static_cast<size_t>(at)] : "";
+          set_categories(r.value);
+          select_category(row);
+          if (!is_server_category(current_cat_)) return;
+          if (std::find(ids_.begin(), ids_.end(), current_cat_) == ids_.end()) {
+            focus(false);
+            open_category(first_category(), false);  // the server took the open category away
+            cats_->select(first_category());
+          } else {
+            load_channels(current_cat_);
+          }
+        });
+  }
+
+  void set_categories(const std::vector<iptv::Category>& list) {
+    ids_ = {iptv::kAllCategory, kFavorites, kRecent, kRefresh};
+    std::vector<ListView::Row> rows = {
+        {"All", "", false}, {"\xE2\x99\xA5 Favorites", "", false}, {"Recent", "", false}, {"\xE2\x86\xBB Refresh", "", false}};
+    for (const auto& c : list) {
+      if (app_.hidden_category(c.name)) continue;
+      ids_.push_back(c.id);
+      rows.push_back({c.name, c.count > 0 ? std::to_string(c.count) : "", false});
+    }
+    cats_->set_rows(std::move(rows));
+  }
+
+  // The first real category (as the TV apps do), or "All" when there is none.
+  int first_category() const { return ids_.size() > kFixedRows ? static_cast<int>(kFixedRows) : 0; }
+
   void load_categories() {
     auto src = app_.source;
     app_.api->run(
@@ -351,19 +464,9 @@ class LiveScreen : public Screen {
             app_.error(r.error);
             cats_->set_empty_text("Could not load");
           }
-          ids_ = {iptv::kAllCategory, kFavorites, kRecent};
-          std::vector<ListView::Row> rows = {{"All", "", false}, {"\xE2\x99\xA5 Favorites", "", false}, {"Recent", "", false}};
-          int start = -1;
-          for (const auto& c : r.value) {
-            if (app_.hidden_category(c.name)) continue;
-            if (c.id == wanted_) start = static_cast<int>(ids_.size());
-            ids_.push_back(c.id);
-            rows.push_back({c.name, c.count > 0 ? std::to_string(c.count) : "", false});
-          }
-          cats_->set_rows(std::move(rows));
-          if (wanted_ == kFavorites) start = 1;
-          if (wanted_ == kRecent) start = 2;
-          if (start < 0) start = r.value.empty() ? 0 : 3;  // the first real category (as the TV apps do)
+          set_categories(r.value);
+          const auto it = std::find(ids_.begin(), ids_.end(), wanted_);
+          const int start = it != ids_.end() ? static_cast<int>(it - ids_.begin()) : first_category();
           cats_->select(start);
           open_category(start, false);
         });
@@ -372,23 +475,29 @@ class LiveScreen : public Screen {
   void open_category(int i, bool move_focus = true) {
     if (i < 0 || i >= static_cast<int>(ids_.size())) return;
     const std::string id = ids_[static_cast<size_t>(i)];
+    if (id == kRefresh) return refresh();
     header_.set_title("Live TV \xC2\xB7 " + cats_->rows()[static_cast<size_t>(i)].text);
     if (move_focus) focus(true);
     if (id == current_cat_) return;
     current_cat_ = id;
-    channels_->set({});
-    if (id == kFavorites || id == kRecent) {
+    if (searching_) close_search();
+    set_channels({});
+    ++gen_;
+    if (!is_server_category(id)) {
       std::vector<iptv::Entry> list;
       if (id == kFavorites) list = app_.library->favorites(iptv::Kind::Live);
       else
         for (const auto& h : app_.library->history())
           if (h.entry.kind == iptv::Kind::Live) list.push_back(h.entry);
-      channels_->set_empty_text(id == kFavorites ? "No favorites yet (press f)" : "Nothing watched yet");
-      channels_->set(std::move(list));
-      selection_changed();
+      channels_->set_empty_text(id == kFavorites ? "No favorites yet (press h)" : "Nothing watched yet");
+      set_channels(std::move(list));
       return;
     }
     channels_->set_empty_text("Loading...");
+    load_channels(id);
+  }
+
+  void load_channels(const std::string& id) {
     auto src = app_.source;
     const int gen = ++gen_;
     const bool hide = app_.config.hide_adult;
@@ -416,15 +525,78 @@ class LiveScreen : public Screen {
             return;
           }
           channels_->set_empty_text("No channels here");
-          channels_->set(std::move(r.value));
-          selection_changed();
+          set_channels(std::move(r.value));
+          if (in_channels_ && !searching_) focus(true);  // back to the categories when nothing is left
         });
+  }
+
+  void set_channels(std::vector<iptv::Entry> list) {
+    all_ = std::move(list);
+    folded_.clear();
+    const std::string key = channels_->current() ? channels_->current()->key() : "";
+    if (searching_) filter();
+    else channels_->set(all_);
+    select_channel(key);
+    if (!in_field_) selection_changed();
+  }
+
+  void open_search() {
+    if (!searching_) search_label_ = "Search in " + cats_->rows()[static_cast<size_t>(std::max(0, cats_->selected()))].text;
+    searching_ = in_field_ = true;
+    field_->set_label(search_label_);
+    field_->set_visible(true);
+    field_->set_focused(true);
+    strip_->set_visible(false);
+    cats_->set_focused(false);
+    channels_->set_focused(false);
+  }
+
+  // To the channels found; the guide is back for the selected one.
+  void leave_field() {
+    in_field_ = false;
+    field_->set_focused(false);
+    field_->set_visible(false);
+    strip_->set_visible(true);
+    focus(true);
+    selection_changed();
+  }
+
+  // The whole category again, on the channel that was found.
+  void close_search() {
+    const std::string key = channels_->current() ? channels_->current()->key() : "";
+    searching_ = false;
+    field_->set_text("");
+    channels_->set(all_);
+    select_channel(key);
+    leave_field();
+  }
+
+  void select_channel(const std::string& key) {
+    const auto& items = channels_->items();
+    for (size_t i = 0; i < items.size(); ++i) {
+      if (items[i].key() != key) continue;
+      channels_->select(static_cast<int>(i));
+      break;
+    }
+  }
+
+  void filter() {
+    if (folded_.size() != all_.size()) {
+      folded_.clear();
+      for (const auto& e : all_) folded_.push_back(iptv::fold(e.name));
+    }
+    std::vector<iptv::Entry> found;
+    for (const int i : iptv::search_titles(folded_, field_->text())) found.push_back(all_[static_cast<size_t>(i)]);
+    field_->set_label(search_label_ + " \xC2\xB7 " + std::to_string(found.size()) + " found");
+    channels_->set_empty_text("Nothing found");
+    channels_->set(std::move(found));
   }
 
   void focus(bool channels) {
     in_channels_ = channels && !channels_->items().empty();
     cats_->set_focused(!in_channels_);
     channels_->set_focused(in_channels_);
+    show_hint();
   }
 
   void selection_changed() {
@@ -458,6 +630,13 @@ class LiveScreen : public Screen {
   std::vector<std::string> ids_;
   std::string wanted_;
   std::string current_cat_;
+  std::vector<iptv::Entry> all_;     // the open category; the list shows the ones found while searching
+  std::vector<std::string> folded_;  // their names for the search
+  std::unique_ptr<TextField> field_;
+  std::string search_label_;
+  bool searching_ = false;
+  bool refreshing_ = false;
+  bool in_field_ = false;
   bool in_channels_ = false;
   int gen_ = 0;
   uint32_t guide_due_ = 0;

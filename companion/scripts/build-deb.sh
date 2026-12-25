@@ -15,6 +15,7 @@ install -D -m 644 packaging/zerolink.service "$ROOT/usr/lib/systemd/system/zerol
 install -D -m 644 packaging/zerolink.socket "$ROOT/usr/lib/systemd/system/zerolink.socket"
 install -D -m 644 LICENSE "$ROOT/usr/share/doc/zerolink/copyright"
 cat THIRD_PARTY_NOTICES.md >> "$ROOT/usr/share/doc/zerolink/copyright"
+(echo; cat android/licenses/Lucide-LICENSE.txt) >> "$ROOT/usr/share/doc/zerolink/copyright"
 mkdir "$ROOT/DEBIAN"
 install -m 755 packaging/postinst packaging/prerm packaging/postrm "$ROOT/DEBIAN/"
 cat > "$ROOT/DEBIAN/control" <<EOF
@@ -29,7 +30,7 @@ Priority: optional
 Homepage: https://github.com/Moo93egy/cardputer-zero-apps
 Description: Link to the ZeroLink Android companion app
  Pairs an Android phone over Bluetooth LE or Wi-Fi: Wi-Fi setup, app store,
- file sharing and device status.
+ file sharing and device status. iPhone and iPad use a page in their browser.
 EOF
 mkdir -p dist
 dpkg-deb --root-owner-group -Zxz --build "$ROOT" "dist/zerolink_${VERSION}_$ARCH.deb"

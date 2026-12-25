@@ -109,6 +109,7 @@ class TextField {
   void set_text(const std::string& t);
   void set_label(const std::string& l);
   void set_password(bool p);
+  void set_visible(bool v);
   void set_focused(bool f);
   // Chars (Arabic letters when Arabic typing is on), Backspace, Delete. Returns true when the
   // text changed.
