@@ -21,7 +21,7 @@
 #include "core/picture.h"
 #include "media/files.h"
 
-#if ZLC_WITH_MPV
+#if APP_WITH_MPV
 #include <mpv/client.h>
 #include <mpv/render.h>
 #endif
@@ -124,7 +124,7 @@ void trim_cache(const std::string& cache_dir, size_t keep) {
   for (size_t i = 0; i < all.size() - keep; ++i) fs::remove(all[i].second, ec);
 }
 
-#if ZLC_WITH_MPV
+#if APP_WITH_MPV
 int probe_main(const std::string& path, const std::string& base) {
   setpriority(PRIO_PROCESS, 0, 10);
   signal(SIGPIPE, SIG_IGN);

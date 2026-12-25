@@ -17,7 +17,7 @@ struct Config {
   int volume = 80;  // percent, up to 200
   Output output = Output::Auto;
   bool hdmi_sound_on_monitor = true;
-  bool hwdec = false;
+  bool processor_only = false;
   bool resume = true;
   bool shuffle = false;
   Repeat repeat = Repeat::Off;

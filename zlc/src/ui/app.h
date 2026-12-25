@@ -12,7 +12,7 @@
 #include "media/playlist.h"
 #include "net/http.h"
 #include "platform/keys.h"
-#include "player/player.h"
+#include "video/player.h"
 #include "store/config.h"
 #include "ui/images.h"
 #include "ui/widgets.h"
@@ -152,6 +152,8 @@ class Playback {
   std::string title() const;    // the song's own title when it has one
   std::string subtitle() const; // artist and album, the programme on a radio station, or the group
   int place() const { return place_; }
+  // The last channel did not play, and the list goes on after it.
+  bool can_skip() const { return dead_ && !active_ && place_ + 1 < count(); }
   int count() const { return static_cast<int>(order_.size()); }
   const media::Item& at(int place) const { return (*list_)[static_cast<size_t>(order_[static_cast<size_t>(place)])]; }
   const player::State& state() const { return state_; }
@@ -179,7 +181,8 @@ class Playback {
   int place_ = 0;
   bool active_ = false;
   player::VideoOut out_;
-  bool force_lcd_ = false;  // the monitor failed or was unplugged: stay on the LCD for this queue
+  bool processor_ = false;  // the hardware decoder failed on this one
+  bool heavy_told_ = false;
   player::State state_;
   // For this file:
   bool was_loaded_ = false;
@@ -195,6 +198,9 @@ class Playback {
   std::string tag_title_, tag_artist_, tag_album_;
   int failures_ = 0;  // in a row, to not run through a whole list of dead files
   int retries_ = 0;
+  bool dead_ = false;
+  int monitor_retries_ = 0;  // no picture on the monitor: once more before giving up
+  uint32_t opened_at_ = 0;
   // For all files:
   double speed_ = 1;
   bool muted_ = false;
@@ -240,7 +246,7 @@ class App {
   void error(const std::string& text);
   void info(const std::string& text);
   // Where the next video goes, from the Output setting and the HDMI port ($ZLC_OUTPUT=lcd|hdmi overrides).
-  player::VideoOut video_out() const;
+  player::VideoOut video_out(bool any = false) const;
   bool monitor_connected() const;
   bool is_sd(const std::string& path) const;
   std::string home() const;

@@ -315,7 +315,7 @@ class PlayerScreen : public Screen {
     show(top_, bars);
     show(bottom_, bars);
     show(waiting_, !page && (!st.started || st.buffering));
-    if (!page) set(waiting_, st.buffering ? "Buffering..." : it.local() ? "Opening..." : "Connecting...");
+    if (!page) set(waiting_, st.buffering ? "Buffering..." : it.local() ? "Opening..." : pb.count() > 1 ? "Connecting...\nn: the next one" : "Connecting...");
     if (bars) {
       set(video_title_, title);
       set(clock_, clock);

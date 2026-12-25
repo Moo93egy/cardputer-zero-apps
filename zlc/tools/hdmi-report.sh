@@ -32,7 +32,7 @@ for a in $APPS; do
   dir=$HOME/.config/$a; log=$dir/$a.log
   echo "== $a"
   [ -f "$log" ] || { echo "no log, never started here"; continue; }
-  grep -ohE '"(output|hdmi_sound|hwdec)": ?[a-z0-9]+' "$dir"/*.json 2>/dev/null | sort -u | tr '\n' ' '; echo
+  grep -ohE '"(output|hdmi_sound|processor_only)": ?[a-z0-9]+' "$dir"/*.json 2>/dev/null | sort -u | tr '\n' ' '; echo
   echo "log from $(date -r "$log" '+%F %T'), lines about the monitor:"
   grep -aE ' starting,| quitting| bye|playing |player:|HDMI|monitor| [WE] |crash|signal' "$log" | grep -avE 'audio device alsa/' | clean | tail -n 45
 done

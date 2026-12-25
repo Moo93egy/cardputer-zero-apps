@@ -91,13 +91,19 @@ it. ZLC contains no channels and does not run or check any: some are off at time
 
 ## HDMI and speed
 
-Playback on the monitor started as a copy of [IPTV SmartZeros](../iptv/#hdmi-output): a window of its own, black between videos, and
-the choice of the right sound output. The Zero has only 64 MB of graphics memory, and a 1920x1200 desktop takes a third of
-it. So unless the desktop shows pictures straight from the 3D chip, the processor draws them (864x540, or 576x360 when it
-cannot keep up), which needs none of it. `ZLC_HDMI_WINDOW=copy` lets the chip draw, `plain` never does. **Settings → Play videos on** is *auto* by default.
+The monitor stays black as long as ZLC is open, and videos play there and not on the small screen, unless you choose so
+(`o`) or unplug it. **Settings → Play videos on** is *auto* by default.
 
-The Zero decodes films up to 720p H.264 well. 1080p and HEVC may drop pictures; **Settings → Hardware decoding** can
-help with 1080p H.264, but needs 24 MB of free graphics memory and can hang; ZLC then goes on without it.
+| Video | On the monitor |
+|---|---|
+| H.264 up to 1280x720 | the hardware decoder writes the pictures, and the desktop shows them as they are |
+| other formats, larger pictures | the processor does all the work; 1080p may not be smooth |
+| 1080p at 50 or 60 pictures a second | too much for the Zero; ZLC says so |
+
+The Zero's desktop is drawn by the processor, so every enlarged picture is expensive, and there are only 64 MB of graphics
+memory. That is why ZLC gives the decoder few buffers and never uses the 3D chip. The player runs in a process of its own:
+when it hangs, ZLC ends it. **Settings → Hardware decoding: off** makes the processor do it all.
+`ZLC_HDMI_WINDOW=direct` or `plain` forces one of the two ways.
 
 ## Files
 
@@ -122,7 +128,7 @@ when picture or sound are wrong.
 | Folder | What is in it |
 |---|---|
 | `src/media` | files, playlists, USB drives, pictures and facts of files (in a process of its own, so a broken file cannot take the app down) |
-| `src/player`, `src/tv` | libmpv, HDMI output, the window on the monitor (shared with IPTV SmartZeros) |
+| [`../shared/video`](../shared/video/) | libmpv in its own process, HDMI output, the windows on the monitor |
 | `src/ui` | the playback logic and queue (`app.cpp`) and the pages (`screens/`) |
 | `src/store`, `src/net`, `src/platform`, `src/core` | settings and history, downloads, screen and keyboard, helpers |
 

@@ -46,6 +46,9 @@ endif()
 
 pkg_check_modules(MPV IMPORTED_TARGET mpv)
 
+# Playback, shared with the other video apps.
+set(ZLC_VIDEO "${CMAKE_CURRENT_SOURCE_DIR}/../shared/video")
+
 # Core library: no LVGL, so the unit tests build fast and run anywhere.
 add_library(zlc_core STATIC
   src/core/log.cpp
@@ -58,22 +61,23 @@ add_library(zlc_core STATIC
   src/media/drives.cpp
   src/media/probe.cpp
   src/store/config.cpp
-  src/player/player.cpp
+  ${ZLC_VIDEO}/player.cpp
+  ${ZLC_VIDEO}/remote.cpp
   src/platform/keys.cpp)
-target_include_directories(zlc_core PUBLIC src)
+target_include_directories(zlc_core PUBLIC src "${ZLC_VIDEO}/..")
 target_include_directories(zlc_core SYSTEM PRIVATE third_party)
-target_compile_definitions(zlc_core PUBLIC ZLC_VERSION="${PROJECT_VERSION}")
+target_compile_definitions(zlc_core PUBLIC ZLC_VERSION="${PROJECT_VERSION}" APP_NAMESPACE=zlc APP_NAME="ZLC" APP_ENV="ZLC_")
 target_link_libraries(zlc_core PUBLIC nlohmann_json::nlohmann_json CURL::libcurl Threads::Threads)
 target_compile_options(zlc_core PRIVATE -Wall -Wextra)
 if(MPV_FOUND)
-  target_sources(zlc_core PRIVATE src/player/alsa_monitor.cpp src/player/desktop_video.cpp src/tv/frames.cpp src/tv/gl.cpp src/tv/wayland.cpp)
+  target_sources(zlc_core PRIVATE ${ZLC_VIDEO}/alsa_monitor.cpp ${ZLC_VIDEO}/curtain.cpp ${ZLC_VIDEO}/engine.cpp ${ZLC_VIDEO}/wayland.cpp)
   target_link_libraries(zlc_core PUBLIC PkgConfig::MPV ${CMAKE_DL_LIBS})
-  target_compile_definitions(zlc_core PRIVATE ZLC_WITH_MPV=1)
+  target_compile_definitions(zlc_core PRIVATE APP_WITH_MPV=1)
   message(STATUS "ZLC: playback with libmpv")
 elseif(ZLC_REQUIRE_MPV)
   message(FATAL_ERROR "ZLC: libmpv (mpv.pc) not found. Install libmpv-dev in the sysroot (tools/make-sysroot.sh).")
 else()
-  target_compile_definitions(zlc_core PRIVATE ZLC_WITH_MPV=0)
+  target_compile_definitions(zlc_core PRIVATE APP_WITH_MPV=0)
   message(WARNING "ZLC: libmpv not found, nothing can be played")
 endif()
 

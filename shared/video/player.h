@@ -4,9 +4,12 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
-namespace zlc::player {
+#include "video/app.h"
+
+namespace APP_NAMESPACE::player {
 
 struct State {
   double position_s = 0;
@@ -21,6 +24,10 @@ struct State {
   bool has_audio = false;
   bool seekable = false;
   std::string error;
+  bool direct = false;          // HDMI: the hardware decodes, and its pictures go to the desktop as they are
+  bool decoder_failed = false;  // that did not work. Started again with Tuning::processor it plays another way
+  bool picture_failed = false;  // it plays, but no picture reaches the monitor
+  std::string heavy;            // "1920x1080 at 50 pictures a second" when that is more than the Zero can do
 };
 
 // A desktop (Wayland or X11) running on the HDMI monitor. On the Cardputer Zero's OS, plugging in
@@ -36,7 +43,7 @@ struct DesktopSession {
   bool valid() const { return !wayland_display.empty() || !x11_display.empty(); }
   std::string describe() const;  // "Wayland wayland-0", "X11 :0"
 };
-// Looks for a desktop session this user can draw on. $ZLC_RUNTIME_DIR / $ZLC_X11_DIR override
+// Looks for a desktop session this user can draw on. $<APP_ENV>RUNTIME_DIR / $<APP_ENV>X11_DIR override
 // the folders searched (tests).
 bool find_desktop_session(DesktopSession& out);
 
@@ -47,7 +54,6 @@ struct VideoOut {
   std::string drm_device;     // "/dev/dri/card0"
   std::string drm_connector;  // "HDMI-A-1"
   bool monitor_sound = true;  // HDMI: sound on the monitor (false: the Cardputer's speaker)
-  bool save_memory = false;   // leave the graphics memory to the hardware decoder
 };
 
 // A monitor on the HDMI port, found in /sys/class/drm (cardN-HDMI-A-M/status says "connected").
@@ -56,7 +62,7 @@ struct HdmiConnector {
   std::string connector;  // "HDMI-A-1"
   std::string best_mode;  // first line of `modes`, e.g. "1920x1080" (may be empty)
 };
-// `drm_dir` defaults to /sys/class/drm; $ZLC_DRM_DIR overrides it (tests).
+// `drm_dir` defaults to /sys/class/drm; $<APP_ENV>DRM_DIR overrides it (tests).
 bool find_connected_hdmi(HdmiConnector& out, const std::string& drm_dir = "");
 
 // One line of mpv's audio-device-list: "pipewire/alsa_output.platform-3f902000.hdmi.hdmi-stereo".
@@ -73,18 +79,23 @@ std::string audio_outputs_for(const std::string& device);
 // How a stream should be fetched and decoded.
 struct Tuning {
   bool live = false;        // a live channel: no seeking, reconnect, small start buffer
-  bool hwdec = false;       // try the Pi's hardware H.264 decoder (v4l2m2m-copy)
+  bool processor = false;   // HDMI: never use the hardware decoder
   int buffer = 1;           // 0 small (starts fast), 1 normal, 2 large (fewer stalls)
   std::string user_agent;   // empty: mpv's own
   bool local = false;       // a file: no network cache
   bool strongest_shortcuts = true;  // LCD: skip the loop filter for speed
-  std::string crop;         // a video filter, applied before the picture is made small
+  std::string crop;         // "16/9": cut the picture to this shape
   std::vector<std::pair<std::string, std::string>> properties;  // set before the file is opened: speed, subtitles, ...
 };
-// The LCD gets a small picture right after decoding.
-std::string video_filters(bool lcd, const std::string& crop);
+// Graphics memory is what the hardware decoder fails on: the Zero has 64 MB, and the desktop leaves about 35. The decoder
+// writes 32-bit pictures. This is how many it may use at this size, 0 when they do not fit. With 4 it never waited on
+// the Zero; FFmpeg's own 20 used everything up.
+int decoder_pictures(int w, int h);
+// Part of a picture that has this shape ("16/9"), for square or other pixels: "WxH", empty for the whole picture.
+std::string crop_size(const std::string& shape, int w, int h, double pixel_aspect);
 
-// The media engine. All calls on the UI thread.
+// The media engine: libmpv in a process of its own, so that nothing it waits for can hold up the app, and ending it gives
+// back all its memory. All calls on the UI thread; none waits longer than 0.1 s, but stop() up to 1 s.
 class Player {
  public:
   virtual ~Player() = default;
@@ -99,18 +110,13 @@ class Player {
   virtual State poll(uint32_t now_ms) = 0;
   // Draws the newest video frame into an RGB565 buffer. False when there is no new frame.
   virtual bool render(uint8_t* rgb565, int w, int h, size_t stride) = 0;
-  // mpv's own properties and commands, for everything that needs nothing from us. False: refused.
+  // mpv's own properties and commands, for everything that needs nothing from us; and "crop" as in Tuning. False: refused.
   virtual bool set(const std::string& name, const std::string& value) = 0;
   virtual std::string get(const std::string& name) = 0;
   virtual bool command(const std::vector<std::string>& words) = 0;
   virtual void set_paused(bool paused) = 0;
   virtual void set_volume(int percent) = 0;
-  // HDMI only: true when the stream plays but no picture reaches the monitor (the video output
-  // did not open). The caller then moves the video to the LCD.
-  virtual bool video_output_failed() { return false; }
-  // The hardware decoder hangs. Started again, the player goes on without it.
-  virtual bool decoder_stuck() { return false; }
-  // Keeps the desktop on the monitor covered, also while nothing plays: a black window that start() then uses.
+  // Keeps the desktop on the monitor covered for as long as it is called: a black window, with the video in front of it.
   // Null: gives the monitor back. Cheap; call it now and then, it also tries again after the desktop went away.
   virtual void hold_monitor(const VideoOut* /*out*/, uint32_t /*now_ms*/) {}
   // The held window is there.
@@ -119,9 +125,9 @@ class Player {
 
 // libmpv; a build without it gets an engine that reports the problem.
 std::unique_ptr<Player> make_player();
-// A stopped player still hangs in the background: leave the program with _exit, without cleaning up.
-bool left_behind();
+// The other end of make_player(): the program must call this first thing for the arguments "--player" and two numbers.
+int player_main(int socket, int pictures);
 // True when this build can really play media.
 bool has_media_engine();
 
-}  // namespace zlc::player
+}  // namespace APP_NAMESPACE::player

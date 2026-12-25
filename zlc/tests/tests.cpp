@@ -19,7 +19,7 @@
 #include "media/files.h"
 #include "media/playlist.h"
 #include "platform/keys.h"
-#include "player/player.h"
+#include "video/player.h"
 #include "store/config.h"
 
 namespace fs = std::filesystem;
@@ -391,6 +391,17 @@ void test_audio_choice() {
   CHECK(player::audio_outputs_for("pulse/x") == "pulse,pipewire,alsa,");
 }
 
+void test_picture_sizes() {
+  CHECK(player::decoder_pictures(720, 576) == 8);
+  CHECK(player::decoder_pictures(1280, 720) == 5);
+  CHECK(player::decoder_pictures(1920, 1080) == 0);  // does not fit next to the desktop
+  CHECK(player::decoder_pictures(0, 0) == 0);
+  CHECK(player::crop_size("16/9", 720, 576, 64.0 / 45) == "720x576");
+  CHECK(player::crop_size("4/3", 1280, 720, 1) == "960x720");
+  CHECK(player::crop_size("2.35", 1280, 720, 1) == "1280x544");
+  CHECK(player::crop_size("", 1280, 720, 1).empty());
+}
+
 }  // namespace
 
 int main() {
@@ -405,6 +416,7 @@ int main() {
   test_hdmi_detect();
   test_desktop_detect();
   test_audio_choice();
+  test_picture_sizes();
   std::printf("%d checks, %d failed\n", g_checks, g_failed);
   return g_failed == 0 ? 0 : 1;
 }

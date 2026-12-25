@@ -164,7 +164,7 @@ Config load(const std::string& dir, bool* damaged) {
   c.volume = std::clamp(num(j, "volume", c.volume), 0, 200);
   c.output = static_cast<Output>(std::clamp(num(j, "output", 2), 0, 2));
   c.hdmi_sound_on_monitor = flag(j, "hdmi_sound", true);
-  c.hwdec = flag(j, "hwdec", false);
+  c.processor_only = flag(j, "processor_only", false);
   c.resume = flag(j, "resume", true);
   c.shuffle = flag(j, "shuffle", false);
   c.repeat = static_cast<Repeat>(std::clamp(num(j, "repeat", 0), 0, 2));
@@ -187,7 +187,7 @@ Config load(const std::string& dir, bool* damaged) {
 
 bool save(const std::string& dir, const Config& c) {
   const json j = {{"volume", c.volume}, {"output", static_cast<int>(c.output)}, {"hdmi_sound", c.hdmi_sound_on_monitor},
-                  {"hwdec", c.hwdec}, {"resume", c.resume}, {"shuffle", c.shuffle}, {"repeat", static_cast<int>(c.repeat)},
+                  {"processor_only", c.processor_only}, {"resume", c.resume}, {"shuffle", c.shuffle}, {"repeat", static_cast<int>(c.repeat)},
                   {"buffer", c.buffer}, {"subtitle_language", c.sub_lang}, {"audio_language", c.audio_lang},
                   {"subtitles", c.subs_on}, {"subtitle_size", c.sub_size}, {"equalizer", c.eq_preset}, {"equalizer_bands", c.eq},
                   {"night_mode", c.night}, {"sort", c.sort}, {"playlists", list(c.playlists)}};

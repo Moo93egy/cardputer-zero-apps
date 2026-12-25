@@ -146,14 +146,14 @@ bool App::monitor_connected() const {
   return player::find_connected_hdmi(c);
 }
 
-player::VideoOut App::video_out() const {
+player::VideoOut App::video_out(bool any) const {
   player::VideoOut out;
   const char* forced = std::getenv("ZLC_OUTPUT");
   const std::string f = forced ? forced : "";
   if (f == "lcd") return out;
   player::HdmiConnector c;
   const bool found = player::find_connected_hdmi(c);
-  const bool want = f == "hdmi" || config.output == store::Output::Hdmi || (config.output == store::Output::Auto && found);
+  const bool want = any || f == "hdmi" || config.output == store::Output::Hdmi || (config.output == store::Output::Auto && found);
   if (!want) return out;
   if (!found && f != "hdmi") return out;  // asked for HDMI but no monitor: the caller says so
   out.hdmi = true;
@@ -163,7 +163,6 @@ player::VideoOut App::video_out() const {
   out.drm_device = found ? c.device : "/dev/dri/card0";
   out.drm_connector = found ? c.connector : "HDMI-A-1";
   out.monitor_sound = config.hdmi_sound_on_monitor;
-  out.save_memory = config.hwdec;
   return out;
 }
 
@@ -277,7 +276,8 @@ void Playback::play(media::ItemList list, int index, double start_s) {
   make_order(index);
   if (order_.empty()) return;
   failures_ = 0;
-  force_lcd_ = false;
+  monitor_retries_ = 0;
+  processor_ = false;
   start_current(start_s);
 }
 
@@ -334,6 +334,7 @@ void Playback::start_current(double start_s) {
   active_ = true;
   state_ = player::State{};
   was_loaded_ = false;
+  opened_at_ = now_;
   live_ = false;
   tracks_.clear();
   tag_title_.clear();
@@ -360,38 +361,25 @@ void Playback::start_current(double start_s) {
   }
   keep_choices_ = false;
   start_s = std::max(0.0, start_s);
-  out_ = player::VideoOut{};
-  if (!force_lcd_) {
-    out_ = app_.video_out();
-    if (!out_.hdmi && app_.config.output == store::Output::Hdmi && !app_.monitor_connected()) {
-      app_.toast->show("No monitor on the HDMI port. Playing here.", Toast::Kind::Warning, 3000);
-    }
+  heavy_told_ = dead_ = false;
+  out_ = app_.video_out();
+  if (!out_.hdmi && app_.config.output == store::Output::Hdmi && !app_.monitor_connected()) {
+    app_.toast->show("No monitor on the HDMI port. Playing here.", Toast::Kind::Warning, 3000);
   }
   player::Tuning tune;
   tune.live = guess_live(item);
   tune.local = item.local();
-  tune.hwdec = app_.config.hwdec;
+  tune.processor = processor_ || app_.config.processor_only;
   tune.buffer = app_.config.buffer;
   tune.user_agent = item.user_agent;
-  tune.crop = crop_ ? "crop=w='min(iw,ih*" + std::string(crops()[static_cast<size_t>(crop_)]) + "/sar)':h='min(ih,iw*sar/(" + crops()[static_cast<size_t>(crop_)] + "))'" : "";
+  if (crop_) tune.crop = crops()[static_cast<size_t>(crop_)];
   std::vector<std::string> headers;
   if (!item.referrer.empty()) headers.push_back("Referer: " + item.referrer);
   // A song has no picture of its own on the small screen (the page shows its cover); on the monitor its cover is shown.
-  const auto go = [&] {
-    tune.properties = properties();
-    const bool video = item.kind != Kind::Audio || out_.hdmi;
-    return engine_->start(item.url, start_s, video, app_.config.volume, headers, out_, tune);
-  };
+  tune.properties = properties();
+  const bool video = item.kind != Kind::Audio || out_.hdmi;
   log::info("playing %s", item.local() ? media::base_name(item.url).c_str() : item.url.c_str());
-  bool ok = go();
-  if (!ok && out_.hdmi) {
-    log::warn("HDMI output failed (%s), falling back to the LCD", engine_->poll(now_).error.c_str());
-    app_.toast->show("Could not use the HDMI monitor. Playing here.", Toast::Kind::Warning, 3000);
-    out_ = player::VideoOut{};
-    force_lcd_ = true;
-    ok = go();
-  }
-  if (!ok) {
+  if (!engine_->start(item.url, start_s, video, app_.config.volume, headers, out_, tune)) {
     const std::string why = engine_->poll(now_).error;
     app_.error(why.empty() ? "Cannot play this" : why);
     active_ = false;
@@ -467,6 +455,8 @@ void Playback::jump_to(int place) {
   engine_->stop();
   place_ = place;
   retries_ = 0;
+  monitor_retries_ = 0;
+  processor_ = false;
   // Within a list, the next film starts where it was left, too.
   start_current(kResume);
 }
@@ -518,7 +508,6 @@ void Playback::switch_output() {
   }
   app_.config.output = to_hdmi ? store::Output::Hdmi : store::Output::Lcd;
   app_.save();
-  force_lcd_ = false;
   app_.toast->show(to_hdmi ? "Playing on the HDMI monitor" : "Playing on the Cardputer screen", Toast::Kind::Info, 2000);
   restart_at(state_.position_s);
 }
@@ -715,10 +704,8 @@ void Playback::set_aspect(int i) {
 void Playback::set_crop(int i) {
   const int n = static_cast<int>(crops().size());
   crop_ = (i % n + n) % n;
-  std::string f;
   std::string name = crops()[static_cast<size_t>(crop_)];
-  if (crop_) f = "crop=w='min(iw,ih*" + name + "/sar)':h='min(ih,iw*sar/(" + name + "))'";
-  engine_->set("vf", player::video_filters(!out_.hdmi, f));
+  engine_->set("crop", crop_ ? name : "");
   std::replace(name.begin(), name.end(), '/', ':');
   say("Crop: " + name);
 }
@@ -732,7 +719,9 @@ void Playback::set_zoom(double z) {
 
 void Playback::toggle_deinterlace() {
   deinterlace_ = !deinterlace_;
-  engine_->set("deinterlace", deinterlace_ ? "yes" : "no");
+  // The pictures of the hardware decoder go straight to the monitor. Only the processor can deinterlace.
+  if (out_.hdmi) restart_at(state_.position_s);
+  else engine_->set("deinterlace", deinterlace_ ? "yes" : "no");
   say(deinterlace_ ? "Deinterlace on" : "Deinterlace off");
 }
 
@@ -861,7 +850,6 @@ void Playback::watch_monitor() {
   monitor_gone_ = there ? 0 : monitor_gone_ + 1;
   if (there && monitor_seen_ && !monitor_there_) {
     log::info("HDMI monitor plugged in");
-    force_lcd_ = false;
     move_to_monitor_ = active_ && !out_.hdmi;
   }
   if (there || monitor_gone_ >= 2) {
@@ -875,8 +863,9 @@ void Playback::watch_monitor() {
     restart_at(at);
   }
   if (monitor_gone_ == 1) return;  // decide next time
-  const player::VideoOut out = app_.video_out();
-  engine_->hold_monitor(out.hdmi && !(active_ && force_lcd_) ? &out : nullptr, now_);
+  // The desktop stays covered as long as the app is open, also while a video plays on the small screen.
+  const player::VideoOut held = app_.video_out(true), out = app_.video_out();
+  engine_->hold_monitor(held.hdmi ? &held : nullptr, now_);
   if (!active_ || out_.hdmi || !out.hdmi) move_to_monitor_ = false;
   // Plugging it in starts the desktop, which takes a while: move once our window is there.
   if (move_to_monitor_ && engine_->holds_monitor()) {
@@ -916,18 +905,25 @@ void Playback::tick(uint32_t now) {
       tag_album_ = engine_->get("metadata/by-key/album");
     }
   }
-  if (out_.hdmi && engine_->video_output_failed()) {
-    log::warn("HDMI playback failed (%s), moving to the LCD", state_.error.c_str());
-    app_.toast->show("The HDMI monitor did not work. Playing here.", Toast::Kind::Warning, 3000);
-    const double at = state_.position_s;
-    force_lcd_ = true;
-    restart_at(at);
-    return;
-  }
-  if (engine_->decoder_stuck()) {
-    app_.toast->show("The hardware decoder hangs. Going on without it.", Toast::Kind::Warning, 4000);
+  if (state_.decoder_failed && !processor_) {
+    log::warn("the hardware decoder failed, going on with the processor");
+    processor_ = true;
     restart_at(state_.position_s);
     return;
+  }
+  if (state_.picture_failed) {
+    if (monitor_retries_++ == 0) {
+      log::warn("no picture on the monitor, trying once more");
+      restart_at(state_.position_s);
+      return;
+    }
+    stop();
+    app_.error("The monitor shows no picture. Tab plays on the Cardputer screen.");
+    return;
+  }
+  if (!state_.heavy.empty() && !state_.failed && !heavy_told_) {
+    heavy_told_ = true;
+    app_.toast->show("Much for the Zero (" + state_.heavy + "). It may not be smooth.", Toast::Kind::Warning, 4000);
   }
   const Item item = current();
   // A drive that was pulled out: files end early or fail. Keep the place, and do not run through the rest of the list.
@@ -947,13 +943,20 @@ void Playback::tick(uint32_t now) {
     start_current(0);
     return;
   }
+  // Some servers keep the line open and never send anything.
+  if (!item.local() && !state_.started && !state_.paused && !state_.failed && now - opened_at_ > (state_.loaded ? 40000u : 25000u)) {
+    state_.failed = true;
+    state_.error = "nothing came for too long";
+  }
   if (state_.failed) {
     log::error("playback failed: %s", state_.error.c_str());
     const bool stream = !item.local();
-    app_.error(stream ? "This stream does not answer or cannot be played" : "Cannot play " + media::base_name(item.url));
+    const std::string skip = stream && place_ + 1 < count() ? "\nn: the next one" : "";
+    app_.error((!state_.heavy.empty() ? "Too much for the Zero: " + state_.heavy : stream ? "\"" + item.title + "\" does not answer or cannot be played. It may be off the air." : "Cannot play " + media::base_name(item.url)) + skip);
     // In a list of files, go on with the next one. A channel that is off stays the person's choice.
     if (!stream && place_ + 1 < count() && ++failures_ < 5) next();
     else stop();
+    dead_ = stream;
     return;
   }
   if (state_.ended) {
@@ -977,7 +980,7 @@ void Playback::tick(uint32_t now) {
 
 namespace {
 std::atomic<bool> g_quit{false};
-constexpr unsigned kQuitSeconds = 2;  // the launcher kills us a second later
+constexpr unsigned kQuitSeconds = 1;  // the launcher kills us two seconds later
 
 // A hanging drive or player must not keep the program from ending.
 void on_quit_signal(int) {
@@ -998,6 +1001,11 @@ bool global_key(App& app, const KeyEvent& k) {
       case Key::VolumeDown: pb.change_volume(-5); return true;
       default: break;
     }
+  }
+  if (pb.can_skip() && k.key == Key::Char && k.ch == 'n' && !k.ctrl && app.nav->top() && !app.nav->top()->wants_text()) {
+    pb.jump_to(pb.place() + 1);
+    if (pb.active()) app.nav->push(make_player_screen(app));
+    return true;
   }
   if (k.key == Key::Char && k.ctrl && (k.ch == 'q' || k.ch == 'Q')) {
     app.quit = true;
@@ -1157,7 +1165,6 @@ int run(const std::vector<std::string>& files) {
   }
   net::global_cleanup();
   log::info("bye");
-  if (player::left_behind()) _exit(0);
   return 0;
 }
 

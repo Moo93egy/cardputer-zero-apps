@@ -330,7 +330,7 @@ class SettingsScreen : public Screen {
     change("Go on where I stopped", on_off(c.resume), [&c](int) { c.resume = !c.resume; });
     static const char* const kBuffer[] = {"small", "normal", "large"};
     change("Buffer for streams", kBuffer[c.buffer], [&c](int d) { c.buffer = (c.buffer + d + 3) % 3; });
-    change("Hardware decoding", c.hwdec ? "try it" : "off", [&c](int) { c.hwdec = !c.hwdec; });
+    change("Hardware decoding", c.processor_only ? "off" : "auto", [&c](int) { c.processor_only = !c.processor_only; });
     r.push_back({"Forget what was played", "", [&app] {
       app.library->clear_history();
       app.info("History cleared");
