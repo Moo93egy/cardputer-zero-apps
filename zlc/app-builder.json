@@ -1,6 +1,6 @@
 {
   "package_name": "zlc",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "app_name": "ZLC",
   "bin_name": "zlc",
   "description": "Media player with VLC's keys: videos, music, playlists and streams from the SD card, USB drives and the network.",
