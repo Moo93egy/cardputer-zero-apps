@@ -20,6 +20,7 @@
 #include "media/playlist.h"
 #include "platform/keys.h"
 #include "video/player.h"
+#include "video/subtitles.h"
 #include "store/config.h"
 
 namespace fs = std::filesystem;
@@ -402,6 +403,21 @@ void test_picture_sizes() {
   CHECK(player::crop_size("", 1280, 720, 1).empty());
 }
 
+void test_subtitles() {
+  // Clear, half see-through white, solid red; the last pixel of each row is not touched.
+  player::Overlay o;
+  o.x = 1, o.y = 1, o.w = 3, o.h = 1;
+  o.pixels = {0, 0, 0, 0, 128, 128, 128, 128, 0, 0, 255, 255};
+  std::vector<uint8_t> picture(5 * 4 * 3, 100);
+  player::draw(o, picture.data() + 5 * 4 + 4, 5 * 4);
+  const uint8_t* row = picture.data() + 5 * 4;
+  CHECK(row[0] == 100 && row[4] == 100);
+  CHECK(row[8] == 128 + 100 * 127 / 255 && row[11] == 255);
+  CHECK(row[12] == 0 && row[14] == 255);
+  CHECK(row[16] == 100 && picture[7] == 100 && picture[5 * 4 * 2 + 9] == 100);
+  CHECK(!player::render({}));
+}
+
 }  // namespace
 
 int main() {
@@ -417,6 +433,7 @@ int main() {
   test_desktop_detect();
   test_audio_choice();
   test_picture_sizes();
+  test_subtitles();
   std::printf("%d checks, %d failed\n", g_checks, g_failed);
   return g_failed == 0 ? 0 : 1;
 }

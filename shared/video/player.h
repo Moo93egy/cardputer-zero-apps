@@ -26,6 +26,7 @@ struct State {
   std::string error;
   bool direct = false;          // HDMI: the hardware decodes, and its pictures go to the desktop as they are
   bool decoder_failed = false;  // that did not work. Started again with Tuning::processor it plays another way
+  bool needs_processor = false;  // the chosen subtitles are pictures, which only that way shows
   bool picture_failed = false;  // it plays, but no picture reaches the monitor
   std::string heavy;            // "1920x1080 at 50 pictures a second" when that is more than the Zero can do
 };
@@ -96,7 +97,7 @@ int decoder_pictures(int w, int h);
 std::string crop_size(const std::string& shape, int w, int h, double pixel_aspect);
 
 // The media engine: libmpv in a process of its own, so that nothing it waits for can hold up the app, and ending it gives
-// back all its memory. All calls on the UI thread; none waits longer than 0.1 s, but stop() up to 1 s.
+// back all its memory. All calls on the UI thread; none waits longer than 0.1 s.
 class Player {
  public:
   virtual ~Player() = default;
@@ -105,7 +106,10 @@ class Player {
   virtual bool start(const std::string& url, double start_s, bool video, int volume,
                      const std::vector<std::string>& headers = {}, const VideoOut& out = {},
                      const Tuning& tuning = {}) = 0;
+  // Returns at once; what is started next begins when the old one is gone.
   virtual void stop() = 0;
+  // Waits until the file that was stopped is closed, e.g. to eject its drive. False: not in time.
+  virtual bool closed(double /*seconds*/) { return true; }
   // Gets the player process ready for videos going there, so that the first one starts fast. Cheap; call now and then.
   virtual void prepare(const VideoOut& /*out*/) {}
   virtual bool active() const = 0;

@@ -186,7 +186,7 @@ class HomeScreen : public Screen {
     const std::string mount = entries_[static_cast<size_t>(i)].item.url;
     for (const auto& d : app_.drives->drives()) {
       if (d.mount.empty() || d.mount != mount) continue;
-      if (app_.playback->active() && app_.playback->current().url.rfind(mount + "/", 0) == 0) app_.playback->stop();
+      if (app_.playback->active() && app_.playback->current().url.rfind(mount + "/", 0) == 0) app_.playback->stop(true);
       app_.drives->eject(d.device);
       app_.info("Ejecting " + d.label + "...");
     }

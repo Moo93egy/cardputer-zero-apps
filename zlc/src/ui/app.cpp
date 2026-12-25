@@ -277,7 +277,7 @@ void Playback::play(media::ItemList list, int index, double start_s) {
   if (order_.empty()) return;
   failures_ = 0;
   monitor_retries_ = 0;
-  processor_ = false;
+  processor_ = decoder_again_ = false;
   start_current(start_s);
 }
 
@@ -413,10 +413,11 @@ void Playback::save_progress(bool finished) {
   app_.library->record(s);
 }
 
-void Playback::stop() {
+void Playback::stop(bool closed) {
   if (!active_) return;
   save_progress();
   engine_->stop();
+  if (closed) engine_->closed(1);
   active_ = false;
 }
 
@@ -456,7 +457,7 @@ void Playback::jump_to(int place) {
   place_ = place;
   retries_ = 0;
   monitor_retries_ = 0;
-  processor_ = false;
+  processor_ = decoder_again_ = false;
   // Within a list, the next film starts where it was left, too.
   start_current(kResume);
 }
@@ -906,9 +907,17 @@ void Playback::tick(uint32_t now) {
       tag_album_ = engine_->get("metadata/by-key/album");
     }
   }
-  if (state_.decoder_failed && !processor_) {
-    log::warn("the hardware decoder failed, going on with the processor");
+  if (state_.needs_processor && !processor_) {
     processor_ = true;
+    app_.toast->show("These subtitles are pictures. The video may not be smooth with them.", Toast::Kind::Info, 3500);
+    restart_at(state_.position_s);
+    return;
+  }
+  if (state_.decoder_failed && !processor_) {
+    // One that worked and then hung mostly works again. One that never showed anything does not.
+    processor_ = decoder_again_ || !state_.started;
+    decoder_again_ = true;
+    log::warn("the hardware decoder failed, %s", processor_ ? "going on with the processor" : "trying it once more");
     restart_at(state_.position_s);
     return;
   }

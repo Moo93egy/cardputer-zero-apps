@@ -90,7 +90,7 @@ class Playback {
   void play(media::ItemList list, int index, double start_s = kResume);
   void enqueue(const media::Item& item);  // after everything else
   void remove(int place);                 // from the queue
-  void stop();
+  void stop(bool closed = false);         // `closed`: waits a moment until the file is closed
   // `by_itself`: the file ended (repeat one then plays it again).
   void next(bool by_itself = false);
   void prev();
@@ -182,6 +182,7 @@ class Playback {
   bool active_ = false;
   player::VideoOut out_;
   bool processor_ = false;  // the hardware decoder failed on this one
+  bool decoder_again_ = false;  // it had its second chance
   bool heavy_told_ = false;
   player::State state_;
   // For this file:

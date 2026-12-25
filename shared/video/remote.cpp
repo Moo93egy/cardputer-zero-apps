@@ -32,6 +32,7 @@ class RemotePlayer : public Player {
  public:
   ~RemotePlayer() override {
     stop();
+    closed(1);
     if (pid_ > 0) kill(pid_, SIGKILL), ended_within(0.3);
     if (socket_ >= 0) close(socket_);
     if (pictures_) munmap(pictures_, sizeof(Pictures));
@@ -47,8 +48,8 @@ class RemotePlayer : public Player {
     w_ = h_ = 0;
     // The black window first: what opens later comes in front of it.
     if (out.hdmi && !curtain_.is_open() && !out.desktop.wayland_displays.empty()) cover(out);
-    pictures_reset();
-    if (!alive() && !spawn()) return fail("cannot start the player");
+    if (!stopping_) pictures_reset();
+    if (!stopping_ && !alive() && !spawn()) return fail("cannot start the player");
     playing_ = true;
     heard_at_ = Clock::now();
     json options = json::array();
@@ -57,13 +58,14 @@ class RemotePlayer : public Player {
     message.update({{"do", "start"}, {"url", url}, {"at", start_s}, {"video", video}, {"volume", volume}, {"headers", headers},
                     {"live", tuning.live}, {"processor", tuning.processor}, {"buffer", tuning.buffer}, {"agent", tuning.user_agent},
                     {"local", tuning.local}, {"shortcuts", tuning.strongest_shortcuts}, {"crop", tuning.crop}, {"properties", options}, {"audio", tuning.audio}});
-    tell(socket_, message);
+    send(message);
     hdmi_ = out.hdmi;
     return true;
   }
 
   void prepare(const VideoOut& out) override {
-    if (playing_) return;
+    settle();
+    if (playing_ || stopping_) return;
     const json now = where(out);
     if (alive() && now == prepared_) return;
     if (pid_ <= 0 && !spawn()) return;
@@ -73,30 +75,36 @@ class RemotePlayer : public Player {
     tell(socket_, message);
   }
 
+  // Nothing waits here: ending a video can take the Zero more than a second, and whoever looks through the channels would
+  // wait for each one. The next start waits in later_, and a newer one takes its place.
   void stop() override {
     if (playing_) {
-      const auto began = Clock::now();
-      stopped_ = false;
-      tell(socket_, {{"do", "stop"}});
-      while (!stopped_ && pid_ > 0) {
-        const int left = 1000 - static_cast<int>(since(began) * 1000);
-        pollfd p{socket_, POLLIN, 0};
-        if (left <= 0 || ::poll(&p, 1, left) <= 0) {
-          log::warn("player: does not stop, killing it");
-          end();
-        } else if (listen() == Heard::Gone) {
-          end();
-        }
+      later_.clear();
+      if (!stopping_) {
+        tell(socket_, {{"do", "stop"}});
+        stopping_ = true;
+        stopping_at_ = Clock::now();
       }
-      if (since(began) > 0.5) log::info("player: stopped after %.1f s", since(began));
     }
     playing_ = hdmi_ = false;
+  }
+
+  bool closed(double seconds) override {
+    const auto began = Clock::now();
+    while (settle(), stopping_) {
+      const int left = static_cast<int>((seconds - since(began)) * 1000);
+      pollfd p{socket_, POLLIN, 0};
+      if (left <= 0 || ::poll(&p, 1, left) <= 0) return false;
+    }
+    return true;
   }
 
   bool active() const override { return playing_; }
 
   State poll(uint32_t) override {
     dying_.erase(std::remove_if(dying_.begin(), dying_.end(), [](pid_t p) { return waitpid(p, nullptr, WNOHANG) != 0; }), dying_.end());
+    settle();
+    if (stopping_) return state_;
     while (playing_) {
       const Heard h = listen();
       if (h == Heard::Nothing) break;
@@ -113,7 +121,7 @@ class RemotePlayer : public Player {
   }
 
   bool render(uint8_t* to, int w, int h, size_t stride) override {
-    if (!playing_ || hdmi_ || static_cast<size_t>(w) * 2 * static_cast<size_t>(h) > Pictures::kRoom) return false;
+    if (!playing_ || stopping_ || hdmi_ || static_cast<size_t>(w) * 2 * static_cast<size_t>(h) > Pictures::kRoom) return false;
     if (w != w_ || h != h_) {
       w_ = w, h_ = h;
       tell(socket_, {{"do", "size"}, {"w", w}, {"h", h}});
@@ -145,17 +153,18 @@ class RemotePlayer : public Player {
     return it == answers_.end() ? "" : it->second;  // while it is busy: what it said last
   }
 
-  bool command(const std::vector<std::string>& words) override { return playing_ && tell(socket_, {{"do", "command"}, {"words", words}}); }
+  bool command(const std::vector<std::string>& words) override { return playing_ && send({{"do", "command"}, {"words", words}}); }
   void set_paused(bool p) override {
     if (!playing_) return;
-    tell(socket_, {{"do", "tell"}, {"name", "pause"}, {"value", p ? "yes" : "no"}});
+    send({{"do", "tell"}, {"name", "pause"}, {"value", p ? "yes" : "no"}});
     state_.paused = p;
   }
   void set_volume(int percent) override {
-    if (playing_) tell(socket_, {{"do", "tell"}, {"name", "volume"}, {"value", std::to_string(std::clamp(percent, 0, 200))}});
+    if (playing_) send({{"do", "tell"}, {"name", "volume"}, {"value", std::to_string(std::clamp(percent, 0, 200))}});
   }
 
   void hold_monitor(const VideoOut* out, uint32_t now) override {
+    settle();
     if (!out || !out->hdmi || out->desktop.wayland_displays.empty()) {
       if (!playing_ || !hdmi_) curtain_.close();
       return;
@@ -172,14 +181,48 @@ class RemotePlayer : public Player {
             {"card", out.drm_device}, {"connector", out.drm_connector}, {"monitor_sound", out.monitor_sound}};
   }
 
+  bool send(const json& message) {
+    if (!stopping_) return tell(socket_, message);
+    later_.push_back(message);
+    return true;
+  }
+  // Looks whether the last video has ended, and then sends what waited for that.
+  void settle() {
+    while (stopping_) {
+      const Heard h = listen();
+      if (!stopping_) {
+        if (since(stopping_at_) > 0.5) log::info("player: stopped after %.1f s", since(stopping_at_));
+      } else if (h == Heard::Gone || since(stopping_at_) > 6) {
+        log::warn("player: %s", h == Heard::Gone ? "closed unexpectedly while stopping" : "does not stop, killing it");
+        const bool next = playing_;
+        end();
+        playing_ = next;
+        stopping_ = false;
+      } else if (h == Heard::Nothing) {
+        return;
+      }
+      if (stopping_) continue;
+      heard_at_ = Clock::now();
+      if (!playing_) return;
+      pictures_reset();
+      if (!alive() && !spawn()) {
+        playing_ = false;
+        fail("cannot start the player");
+        return;
+      }
+      for (const auto& m : later_) tell(socket_, m);
+      later_.clear();
+    }
+  }
+
   // The process is there. It may have died while it had nothing to do.
   bool alive() {
     if (pid_ > 0 && waitpid(pid_, nullptr, WNOHANG) != 0) pid_ = -1;
     return pid_ > 0;
   }
   void end() {
-    kill(pid_, SIGKILL);
-    if (!ended_within(0.3)) dying_.push_back(pid_);  // waits for the kernel: a drive, say. Nothing holds us up.
+    if (pid_ > 0) kill(pid_, SIGKILL);
+    if (pid_ > 0 && !ended_within(0.3)) dying_.push_back(pid_);  // waits for the kernel: a drive, say. Nothing holds us up.
     pid_ = -1;
     playing_ = false;
   }
@@ -261,6 +304,10 @@ class RemotePlayer : public Player {
     heard_ = true;
     heard_at_ = Clock::now();
     waited_in_vain_ = false;
+    if (stopping_) {  // what else it says is about the old video
+      if (j.contains("stopped")) stopping_ = false;
+      return h;
+    }
     if (const auto s = j.find("state"); s != j.end()) {
       State& t = state_;
       t.position_s = s->value("position", t.position_s), t.duration_s = s->value("duration", 0.0);
@@ -268,10 +315,10 @@ class RemotePlayer : public Player {
       t.ended = s->value("ended", false), t.failed = s->value("failed", false), t.loaded = s->value("loaded", false);
       t.has_video = s->value("video", false), t.has_audio = s->value("audio", false), t.seekable = s->value("seekable", false);
       t.direct = s->value("direct", false), t.decoder_failed = s->value("decoder_failed", false);
+      t.needs_processor = s->value("needs_processor", false);
       t.picture_failed = s->value("picture_failed", false);
       t.error = s->value("error", ""), t.heavy = s->value("heavy", "");
     }
-    if (j.contains("stopped")) stopped_ = true;
     if (j.contains("answer")) {
       if (j.contains("name")) answers_[j.value("name", "")] = j.value("value", "");
       if (j.value("answer", 0u) == asked_) answer_ = j;
@@ -283,7 +330,7 @@ class RemotePlayer : public Player {
   json ask(json question) {
     question["ask"] = ++asked_;
     answer_ = nullptr;
-    if (!tell(socket_, question) || waited_in_vain_) return nullptr;
+    if (!send(question) || stopping_ || waited_in_vain_) return nullptr;
     const auto began = Clock::now();
     while (answer_.is_null()) {
       const int left = 100 - static_cast<int>(since(began) * 1000);
@@ -310,8 +357,9 @@ class RemotePlayer : public Player {
   Pictures* pictures_ = nullptr;
   uint32_t shown_ = 0, asked_ = 0;
   int w_ = 0, h_ = 0;
-  bool playing_ = false, stopped_ = false, hdmi_ = false, heard_ = false, waited_in_vain_ = false;
-  Clock::time_point heard_at_;
+  bool playing_ = false, stopping_ = false, hdmi_ = false, heard_ = false, waited_in_vain_ = false;
+  Clock::time_point heard_at_, stopping_at_;
+  std::vector<json> later_;  // for the player, once it has ended the last video
   json answer_, prepared_;
   std::map<std::string, std::string> answers_;
   State state_;
