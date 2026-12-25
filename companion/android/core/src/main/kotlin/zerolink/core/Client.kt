@@ -48,7 +48,7 @@ data class Details(
 data class Network(val ssid: String, val signal: Int = 0, val security: String = "open", val saved: Boolean = false, val active: Boolean = false)
 
 @Serializable
-data class InstalledApp(val pkg: String, val version: String = "", val title: String = "", val removable: Boolean = false)
+data class InstalledApp(val pkg: String, val version: String = "", val title: String = "")
 
 @Serializable
 data class Job(
@@ -167,9 +167,6 @@ class Client(private val channel: Channel, scope: CoroutineScope) : Closeable {
         ask<OneJob>("apps.fetch", 60_000) {
             put("url", url); put("name", name); put("pkg", pkg); put("size", size); put("sha256", sha256); put("sudo", sudo.orEmpty())
         }.job
-
-    suspend fun remove(pkg: String, sudo: String? = null): Job =
-        ask<OneJob>("apps.remove", 60_000) { put("pkg", pkg); put("sudo", sudo.orEmpty()) }.job
 
     suspend fun jobList(): List<Job> = ask<Jobs>("jobs").jobs.orEmpty()
     suspend fun power(action: String, sudo: String? = null) { call("power") { put("action", action); put("sudo", sudo.orEmpty()) } }

@@ -78,14 +78,19 @@ printf 'Package: zl-hang\nVersion: 1.0\nArchitecture: all\nMaintainer: test <tes
 printf '#!/bin/sh\nsleep infinity\n' > /tmp/hang/DEBIAN/postinst
 chmod 755 /tmp/hang/DEBIAN/postinst
 dpkg-deb --build /tmp/hang /tmp/zl-hang.deb
-chmod 644 /tmp/zl-hello.deb /tmp/zl-hang.deb
+# One that could only be installed by removing zl-hello.
+mkdir -p /tmp/rival/DEBIAN
+printf 'Package: zl-rival\nVersion: 1.0\nArchitecture: all\nConflicts: zl-hello\nReplaces: zl-hello\nMaintainer: test <test@example.com>\nDescription: test\n' > /tmp/rival/DEBIAN/control
+dpkg-deb --build /tmp/rival /tmp/zl-rival.deb
+chmod 644 /tmp/zl-hello.deb /tmp/zl-hang.deb /tmp/zl-rival.deb
 
 echo "== phone"
 ZEROLINK_RADIO="$LINK" ./dist/radio.test -test.run TestRadio -test.v
 ! dpkg -s zl-hang 2>/dev/null | grep -q "^Status"
 test -z "$(dpkg --audit)"
 test ! -e /var/log/apt/history.log # these packages need nothing else, so apt must not have run
-! dpkg -s zl-hello 2>/dev/null | grep -q "ok installed"
+dpkg -s zl-hello | grep -q "ok installed"
+! dpkg -s zl-rival 2>/dev/null | grep -q "ok installed"
 
 WEB=$(sudo -u "$USERNAME" $ZL link web)
 $PY -c 'import sys, urllib.request; assert b"screens.js" in urllib.request.urlopen(sys.argv[1].split("#")[0]).read()' "$WEB"

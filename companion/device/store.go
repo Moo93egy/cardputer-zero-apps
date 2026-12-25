@@ -24,7 +24,6 @@ type state struct {
 	dir    string
 	ID     string   `json:"id"`
 	Phones []phone  `json:"phones"`
-	Local  []string `json:"local"` // packages installed from a file, which may be removed again
 }
 
 func openState(dir string) (*state, error) {
@@ -84,23 +83,4 @@ func (s *state) phones() []phone {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([]phone{}, s.Phones...)
-}
-
-func (s *state) isLocal(pkg string) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for _, l := range s.Local {
-		if l == pkg {
-			return true
-		}
-	}
-	return false
-}
-
-// addLocal remembers a package that is not from the store.
-func (s *state) addLocal(pkg string) error {
-	if s.isLocal(pkg) {
-		return nil
-	}
-	return s.change(func() { s.Local = append(s.Local, pkg) })
 }

@@ -19,7 +19,7 @@ func NewMock(id, name, version string, port int) *Mock {
 	return &Mock{Info: Status{ID: id, Name: name, Version: version, Model: "Cardputer Zero (demo)", OS: "Debian GNU/Linux 13 (trixie)",
 		Uptime: 8040, Battery: 82, Temp: 47.2, CPU: 12, SwapTotal: 439 << 20, SwapFree: 380 << 20, MemTotal: 439 << 20, MemFree: 212 << 20, DiskTotal: 29 << 30, DiskFree: 21 << 30,
 		SSID: "Home", Signal: 78, Port: port},
-		apps: []App{{"zerolink", version, "ZeroLink", false}, {"meshcore", "1.0.0", "MeshCore", true}, {"cardterm", "0.0.1", "cardterm", true}}}
+		apps: []App{{"zerolink", version, "ZeroLink"}, {"meshcore", "1.0.0", "MeshCore"}, {"cardterm", "0.0.1", "cardterm"}}}
 }
 
 func (m *Mock) Status() Status {
@@ -93,7 +93,7 @@ func (m *Mock) set(pkg, version string) {
 	}
 	m.apps = keep
 	if version != "" {
-		m.apps = append(m.apps, App{pkg, version, pkg, true})
+		m.apps = append(m.apps, App{pkg, version, pkg})
 	}
 }
 
@@ -102,12 +102,6 @@ func (m *Mock) Installed(pkg, version string) { m.set(pkg, version) }
 
 func (m *Mock) InstallDeb(ctx context.Context, path string) error {
 	time.Sleep(1500 * time.Millisecond)
-	return nil
-}
-
-func (m *Mock) RemovePkg(ctx context.Context, pkg string) error {
-	time.Sleep(700 * time.Millisecond)
-	m.set(pkg, "")
 	return nil
 }
 
