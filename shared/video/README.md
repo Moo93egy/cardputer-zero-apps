@@ -10,7 +10,7 @@ its build (`engine.cpp`, `subtitles.cpp`, `decoder_memory.cpp` and `alsa_monitor
 | `remote.cpp` | the app's side: keeps the player process, ends it by force if it hangs |
 | `engine.cpp` | that process: libmpv, and the choice of how a video is decoded and shown |
 | `subtitles.cpp` | writes subtitles into the pictures of the hardware decoder: anything in front of the video would make the desktop draw it all itself, which is too slow |
-| `decoder_memory.cpp` | asks for the decoder's pictures again when the graphics memory is busy |
+| `decoder_memory.cpp` | keeps graphics memory for the decoder's next video, and asks again when it is busy |
 | `hls.cpp` | leaves one variant in a channel's playlist, because FFmpeg opens them all |
 | `curtain.cpp` | the black window that covers the desktop between videos |
 | `wayland.cpp` | a window drawn by the processor |

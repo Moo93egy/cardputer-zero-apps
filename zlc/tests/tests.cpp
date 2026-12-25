@@ -395,7 +395,7 @@ void test_audio_choice() {
 
 void test_picture_sizes() {
   CHECK(player::decoder_pictures(720, 576) == 8);
-  CHECK(player::decoder_pictures(1280, 720) == 5);
+  CHECK(player::decoder_pictures(1280, 720) == 4);
   CHECK(player::decoder_pictures(1920, 1080) == 0);  // does not fit next to the desktop
   CHECK(player::decoder_pictures(0, 0) == 0);
   CHECK(player::crop_size("16/9", 720, 576, 64.0 / 45) == "720x576");

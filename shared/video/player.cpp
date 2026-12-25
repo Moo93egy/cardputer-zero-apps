@@ -121,7 +121,7 @@ std::string audio_outputs_for(const std::string& device) {
 }
 
 int decoder_pictures(int w, int h) {
-  constexpr long kBudget = 20L << 20;
+  constexpr long kBudget = 16L << 20;
   if (w <= 0 || h <= 0) return 0;
   const long one = static_cast<long>((w + 31) / 32 * 32) * ((h + 15) / 16 * 16) * 4;
   const long n = std::min(8L, kBudget / one);

@@ -93,7 +93,10 @@ struct Tuning {
 // writes 32-bit pictures. This is how many it may use at this size, 0 when they do not fit. With 4 it never waited on
 // the Zero; FFmpeg's own 20 used everything up.
 int decoder_pictures(int w, int h);
-// The player process: true once after there was not enough of it.
+// The player process keeps that memory for its next video. False: could not get all of it yet.
+bool hold_decoder_memory();
+bool release_decoder_memory();  // was there all of it?
+// True once after the decoder did not get enough.
 bool decoder_is_short();
 // Part of a picture that has this shape ("16/9"), for square or other pixels: "WxH", empty for the whole picture.
 std::string crop_size(const std::string& shape, int w, int h, double pixel_aspect);

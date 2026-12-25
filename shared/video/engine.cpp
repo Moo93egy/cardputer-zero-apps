@@ -590,6 +590,7 @@ class Engine {
     log::info("player: open after %.1f s: %s %dx%d, %.0f pictures/s: %s", seconds(began_), codec.c_str(), w, h, fps,
               state_.direct ? ("decoded by the hardware, " + std::to_string(buffers) + " buffers, straight to the desktop").c_str() : "decoded by the processor");
     if (state_.direct) {
+      hold_decoder_memory();  // what is still missing
       set_now("vo", "dmabuf-wayland");
       set_now("hwdec", "v4l2m2m");
       set_now("hwdec-extra-frames", "0");
@@ -602,6 +603,7 @@ class Engine {
       for (const char* name : {"sub-text", "sub-scale", "current-tracks/sub/codec", "video-params/w", "video-params/h", "video-params/par"}) watch(name);
       return;
     }
+    release_decoder_memory();  // the processor needs all there is
     const double load = static_cast<double>(w) * h * fps;
     if (load > kSmooth) {
       state_.heavy = std::to_string(w) + "x" + std::to_string(h) + " at " + std::to_string(static_cast<int>(fps + 0.5)) + " pictures a second";
@@ -827,9 +829,11 @@ int player_main(int socket, int memory) {
   std::unique_ptr<Engine> engine;  // one for each video
   json said;
   auto said_at = Clock::now();
+  bool monitor = false;
+  int holding = 0;  // attempts left to get the decoder's memory
   for (;;) {
     pollfd p[] = {{socket, POLLIN, 0}, {wake, POLLIN, 0}};
-    ::poll(p, 2, engine ? 100 : -1);
+    ::poll(p, 2, engine ? 100 : holding > 0 ? 1000 : -1);
     uint64_t n;
     (void)!read(wake, &n, sizeof n);
     for (;;) {
@@ -840,14 +844,21 @@ int player_main(int socket, int memory) {
       if (!j.is_object()) continue;
       const std::string what = j.value("do", ""), name = j.value("name", "");
       if (what == "prepare") {
+        monitor = j.value("hdmi", false) && !j.value("wayland", std::vector<std::string>()).empty();
+        if (monitor) holding = hold_decoder_memory() ? 0 : 60;
+        else release_decoder_memory(), holding = 0;
         prepare(j);
       } else if (what == "start") {
         engine = std::make_unique<Engine>(wake, static_cast<Pictures*>(at));
         said = nullptr;
+        monitor = j.value("hdmi", false) && !j.value("wayland", std::vector<std::string>()).empty();
+        if (monitor) hold_decoder_memory();  // opening the file fills the memory, too
+        else release_decoder_memory();
         engine->start(j);
       } else if (what == "stop") {
         engine = nullptr;
         malloc_trim(0);
+        if (monitor) holding = hold_decoder_memory() ? 0 : 60;
         tell(socket, {{"stopped", true}});
       } else if (!engine) {
         continue;
@@ -863,7 +874,11 @@ int player_main(int socket, int memory) {
         engine->command(j.value("words", std::vector<std::string>()));
       }
     }
-    if (!engine) continue;
+    if (!engine) {
+      if (holding > 0 && hold_decoder_memory()) holding = 0;
+      else if (holding > 0 && --holding == 0) log::warn("player: graphics memory is short, 720p may not play well");
+      continue;
+    }
     json now = describe(engine->poll());
     engine->draw();
     if (now != said || Clock::now() - said_at > std::chrono::seconds(1)) {
