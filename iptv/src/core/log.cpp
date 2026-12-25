@@ -4,6 +4,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <cstdarg>
 #include <cstdio>
 #include <ctime>
@@ -77,6 +78,20 @@ void error(const char* fmt, ...) {
 
 std::string redact(const std::string& text) {
   std::string out = text;
+  // Addresses of channels often hold a user name and a password: only the host is logged.
+  for (size_t at = 0; (at = out.find("://", at)) != std::string::npos;) {
+    at += 3;
+    const size_t end = std::min(out.find_first_of(" \"'\n", at), out.size());
+    if (out[at] == '/' || at >= end) continue;  // a file
+    std::string host = out.substr(at, end - at);
+    const size_t path = host.find_first_of("/?#");
+    const bool cut = path != std::string::npos && path + 1 < host.size();
+    host = host.substr(0, path);
+    if (const size_t user = host.rfind('@'); user != std::string::npos) host = "***" + host.substr(user);
+    if (cut) host += "/***";
+    out.replace(at, end - at, host);
+    at += host.size();
+  }
   for (const char* key : {"api_key=", "Token=\"", "AccessToken\":\"", "ApiKey=", "\"Pw\":\""}) {
     size_t pos = 0;
     const std::string k = key;

@@ -2,9 +2,9 @@ name: iptv (SmartZeros)
 
 on:
   push:
-    paths: ["iptv/**", ".github/workflows/iptv.yml"]
+    paths: ["iptv/**", "shared/video/**", ".github/workflows/iptv.yml"]
   pull_request:
-    paths: ["iptv/**", ".github/workflows/iptv.yml"]
+    paths: ["iptv/**", "shared/video/**", ".github/workflows/iptv.yml"]
 
 jobs:
   deb:
