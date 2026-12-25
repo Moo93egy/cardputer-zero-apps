@@ -43,7 +43,7 @@ IPTV Smarters or any IPTV provider; IPTV Smarters is a trademark of its owners.
   downloads, so even big guides fit in memory). A guide time offset in Settings for providers with the wrong zone.
 - **Video on the Cardputer screen** (scaled to 320x170) or **on an HDMI monitor** (full screen, sound on the monitor
   or the Cardputer). See [HDMI output](#hdmi-output).
-- **Settings**: live stream format (MPEG-TS or HLS), buffer size, hardware decoding, hide adult categories, 12/24 h
+- **Settings**: live stream format (MPEG-TS or HLS), buffer size, video decoding, hide adult categories, 12/24 h
   clock, guide offset, autoplay next episode, output and HDMI sound.
 - A **demo mode** with a built-in pretend provider: `SMARTZEROS_DEMO=1` (no network needed).
 
@@ -51,11 +51,12 @@ IPTV Smarters or any IPTV provider; IPTV Smarters is a trademark of its owners.
 
 | Where | Keys |
 |---|---|
+| Everywhere | Esc held for 3 seconds: quits, even when a video hangs |
 | Lists and menus | Up/Down, Left/Right between panes, Enter open, Esc back (Esc twice on Home quits), a letter jumps in category lists, `r` or the row ↻ Refresh downloads the lists again |
 | Profiles | Enter connect, `a` add, `e` edit, `d` delete |
 | Live channels | Enter watch, `/` or Tab search in the category, `h` favorite, `r` refresh the lists, `g` guide, digits: channel number, Space: back to the playing video |
 | Poster walls | arrows move, Enter open, `/` or Tab search in the category, `s` sort, `h` favorite, `r` refresh the list |
-| Player (live) | Up/Down zap, Backspace last channel, `+`/`-` volume, `g` guide, `h` favorite, `o` LCD/HDMI, Tab info bar, Esc stop |
+| Player (live) | Up/Down zap, Backspace last channel, `+`/`-` volume, `g` guide, `h` favorite, `o` LCD/HDMI, Tab info bar, Esc stop. A channel that does not play says so, and Up/Down or `n` go on |
 | Player (movie, episode, catch-up) | Enter or Space pause, Left/Right seek 10 s (held: 30 s), Up/Down volume, `n`/`p` next/previous episode, `o` LCD/HDMI, Esc stop |
 
 ## Arabic
@@ -68,31 +69,30 @@ Shift+M و, Shift+N ز, Shift+B ظ, Shift+V ذ; alef forms: Shift+H أ, Shift+Y 
 Shift+E/R/A/D/U add fatha, damma, kasra, sukun and shadda. Press Shift+Space again for English. Passwords always
 type English letters.
 
-## A note on performance
+## HDMI and speed
 
-IPTV streams are sent at full size (often 1080p H.264, sometimes HEVC), unlike Jellyfin, which can shrink a stream for
-a small screen. The Cardputer Zero's CPU decodes SD and 720p H.264 well; 1080p may drop frames on the LCD. If a
-channel stutters, try Settings → Hardware decoding, or the HLS format (SmartZeros then picks the lowest quality on the
-LCD), or ask your provider for an SD line.
+The monitor stays black as long as SmartZeros is open, also in the menus and between channels, and videos play there and
+not on the small screen, unless you choose so (`o`) or unplug it. **Settings → Play videos on** is *Auto* by default.
 
-## HDMI output
+IPTV streams are sent at full size, unlike Jellyfin, which can shrink a stream for a small device. What the Cardputer Zero
+can do with them on the monitor:
 
-The Cardputer Zero (Raspberry Pi CM0, BCM2837) puts out at most **1080p at 30 fps** on its HDMI port, and its
-H.264 decoder is rated for the same ([M5Stack docs](https://docs.m5stack.com/en/CardputerZero)). SmartZeros decodes in
-software by default and can try the Pi's hardware decoder (Settings → Hardware decoding).
+| Video | |
+|---|---|
+| H.264 up to 1280x720 | the hardware decoder writes the pictures, and the desktop shows them as they are |
+| other formats and 1080p at 25 or 30 pictures a second | the processor does it all: not smooth, and SmartZeros says so |
+| 1080p at 50 or 60, 4K | too much for the Zero: SmartZeros says so instead of stuttering |
 
-- **Settings → Play videos on**: *Auto* (the monitor when one is plugged in, the default), *Cardputer screen*, or
-  *HDMI monitor*. `o` in the player moves a playing video across.
-- **Settings → HDMI sound**: the monitor's speakers (`alsa/hdmi:CARD=vc4hdmi`) or the Cardputer's.
-- On the Cardputer Zero's OS, plugging in a monitor starts the Raspberry Pi desktop on it, and the desktop then owns
-  the screen. SmartZeros finds that desktop (a Wayland socket in `$XDG_RUNTIME_DIR`, else an X11 display in
-  `/tmp/.X11-unix`) and plays in a full-screen window on it, with sound through the desktop's sound server (the HDMI
-  sink for "Monitor speakers"; if it has none, the HDMI card's ALSA device). The window (`src/tv`) draws at most
-  1280x720 and the display hardware enlarges it; if it cannot open, mpv's own full-size window is used
-  (`SMARTZEROS_HDMI_WINDOW=mpv` asks for that one). With no desktop running, mpv draws straight to the screen through DRM.
-- The monitor is found in `/sys/class/drm/card*-HDMI-A-*/status`. If it cannot be opened or no picture reaches it
-  within 10 s, the video moves to the LCD at the same spot. `SMARTZEROS_OUTPUT=lcd|hdmi` overrides the setting,
-  `SMARTZEROS_HDMI_MODE=drm` skips the desktop.
+Ask your provider for a 720p or SD line, or try the HLS format in the settings: when a channel comes in several sizes,
+SmartZeros takes the best one up to 720p for the monitor and the smallest one for the small screen.
+
+- **Settings → HDMI video decoding**: *Processor only* never uses the hardware decoder, for a channel it does not like.
+- **Settings → HDMI sound**: the monitor's speakers or the Cardputer's.
+- On the Cardputer Zero's OS, plugging in a monitor starts the Raspberry Pi desktop on it, and SmartZeros plays in a
+  full-screen window there. Playback is in a program of its own (`smartzeros-player`), so a video that hangs never holds up
+  the app. How this works, and why: [shared/video](../shared/video).
+- Tests: `SMARTZEROS_OUTPUT=lcd|hdmi` overrides the setting, `SMARTZEROS_HDMI_MODE=drm` skips the desktop,
+  `SMARTZEROS_HDMI_WINDOW=direct|plain` chooses how the video is shown.
 
 ## Built not to crash
 
@@ -139,11 +139,10 @@ Environment variables: `SMARTZEROS_DEMO=1`, `SMARTZEROS_HOME` (data folder), `SM
 
 ```
 src/core      logging, crash handler, background worker, picture decoding (stb_image)
-src/tv        the full-screen window on the HDMI monitor's desktop (from ZeroKick)
 src/net       HTTP (libcurl), address handling
 src/iptv      Xtream Codes API, M3U and XMLTV parsers, models, the Source that hides which kind a profile is
 src/store     settings, profiles, favorites and history
-src/player    libmpv (software render to the LCD, or full screen on HDMI), HDMI detection, a fake player for tests
+src/player    a fake player for the demo and tests; the real one is shared/video (smartzeros-player)
 src/platform  framebuffer + evdev (device), SDL (simulator), CP0 key map
 src/ui        app loop, navigation, playback, picture cache, widgets, screens, demo provider, script runner
 tests         unit tests (no framework)
@@ -151,6 +150,11 @@ tests         unit tests (no framework)
 
 ## Changes
 
+- 0.4.1: smooth video on the monitor: H.264 up to 720p is decoded by the hardware and goes to the desktop as it is. The
+  monitor stays black as long as the app is open, whatever the output setting, and a video never moves to the small screen
+  by itself. Playback runs in a program of its own; Esc held for 3 seconds always quits. Channels whose playlist comes
+  without a length no longer hang while opening, a channel that does not answer says so, and HLS films start at their
+  beginning.
 - 0.3.1: `r`, or the row ↻ Refresh in the category lists, downloads the live channels, films or series again; when the
   server does not answer, the old lists stay. Favorite is now `h` (heart) everywhere: `f` is the up arrow in lists.
 - 0.3.0: search inside a category of films, series or live channels, filtered while typing. Words in any order; accents

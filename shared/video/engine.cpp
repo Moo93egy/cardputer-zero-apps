@@ -824,6 +824,10 @@ json describe(const State& s) {
 }  // namespace
 
 int player_main(int socket, int memory) {
+  // Every video brings new threads, and glibc gives them heaps of their own that never shrink: after 30 channel changes the
+  // player kept 80 MB instead of 23, and the Zero spent its time swapping. Big blocks now go back to the system at once.
+  mallopt(M_ARENA_MAX, 2);
+  mallopt(M_MMAP_THRESHOLD, 128 * 1024);
   // When the Zero runs out of memory, the player goes, and not the desktop or the network.
   if (std::FILE* f = std::fopen("/proc/self/oom_score_adj", "w")) std::fputs("800", f), std::fclose(f);
   void* at = mmap(nullptr, sizeof(Pictures), PROT_READ | PROT_WRITE, MAP_SHARED, memory, 0);

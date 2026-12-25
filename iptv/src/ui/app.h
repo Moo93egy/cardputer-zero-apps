@@ -9,7 +9,7 @@
 #include "iptv/source.h"
 #include "lvgl.h"
 #include "platform/keys.h"
-#include "player/player.h"
+#include "video/player.h"
 #include "store/config.h"
 #include "ui/images.h"
 #include "ui/widgets.h"
@@ -102,12 +102,19 @@ class Playback {
   const player::State& state() const { return state_; }
   bool render(uint8_t* buf, int w, int h, size_t stride);
   void tick(uint32_t now);
-  bool loading() const { return loading_; }
+  // Why the channel does not play; the page stays, so that another one can be chosen. Empty: it plays or is on its way.
+  const std::string& dead() const { return dead_; }
   // The guide for the playing channel (now, next), refreshed in the background.
   const std::vector<iptv::Programme>& guide() const { return guide_; }
 
  private:
+  // The one at index_, from the beginning of its tries.
+  void tune(double start_s);
   void start_current(double start_s);
+  // The same again from this spot: another screen, or another way to decode.
+  void restart_at(double at);
+  void give_up(const std::string& why);
+  double position() const { return is_live() ? 0 : state_.position_s; }
   void save_progress();
   void refresh_guide();
   // Keeps the monitor covered as long as the output setting includes it, and follows it being plugged in and out.
@@ -119,11 +126,16 @@ class Playback {
   int index_ = 0;
   int previous_index_ = -1;
   bool active_ = false;
-  bool loading_ = false;
+  std::string dead_;
   bool catchup_ = false;
   iptv::Programme programme_;
   player::VideoOut out_;
-  bool force_lcd_ = false;  // the monitor failed or was unplugged: stay on the LCD for this queue
+  bool processor_ = false;      // the hardware decoder failed on this one
+  bool decoder_again_ = false;  // it had its second chance
+  bool heavy_told_ = false;
+  int monitor_retries_ = 0;     // no picture on the monitor: once more before giving up
+  uint32_t started_ms_ = 0;
+  uint32_t retry_at_ = 0;       // when to tune in again, 0: not waiting for that
   player::State state_;
   uint32_t last_save_ = 0;
   uint32_t now_ = 0;
@@ -165,7 +177,8 @@ class App {
   void leave_profile();
   void error(const iptv::Error& e);
   // Where the next video goes, from the Output setting and the HDMI port ($SMARTZEROS_OUTPUT=lcd|hdmi overrides).
-  player::VideoOut video_out() const;
+  // `any`: the monitor whenever there is one, whatever the setting says.
+  player::VideoOut video_out(bool any = false) const;
   bool monitor_connected() const;
   player::Tuning tuning(bool live) const;
   bool hidden_category(const std::string& name) const { return config.hide_adult && iptv::looks_adult(name); }
