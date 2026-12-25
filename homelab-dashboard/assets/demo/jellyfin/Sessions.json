@@ -1,0 +1,41 @@
+[
+ {
+  "UserName": "Sam",
+  "Client": "Jellyfin Android TV",
+  "DeviceName": "Living room TV",
+  "NowPlayingItem": {
+   "Name": "Pilot",
+   "SeriesName": "Slow Trains",
+   "ParentIndexNumber": 2,
+   "IndexNumber": 4,
+   "RunTimeTicks": 30000000000
+  },
+  "PlayState": {
+   "PositionTicks": 12600000000,
+   "IsPaused": false,
+   "PlayMethod": "DirectPlay"
+  }
+ },
+ {
+  "UserName": "Alex",
+  "Client": "Finch",
+  "DeviceName": "Cardputer Zero",
+  "NowPlayingItem": {
+   "Name": "Harbour Lights",
+   "RunTimeTicks": 66000000000
+  },
+  "PlayState": {
+   "PositionTicks": 7000000000,
+   "IsPaused": false,
+   "PlayMethod": "Transcode"
+  },
+  "TranscodingInfo": {
+   "Bitrate": 6000000
+  }
+ },
+ {
+  "UserName": "Sam",
+  "Client": "Jellyfin Web",
+  "DeviceName": "Firefox"
+ }
+]

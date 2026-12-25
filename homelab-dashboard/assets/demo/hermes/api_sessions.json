@@ -1,0 +1,17 @@
+{
+ "object": "list",
+ "data": [
+  {
+   "id": "s1",
+   "source": "telegram",
+   "title": "Plan the garage shelves",
+   "message_count": 24
+  },
+  {
+   "id": "s2",
+   "source": "cron",
+   "title": "Morning brief",
+   "message_count": 6
+  }
+ ]
+}

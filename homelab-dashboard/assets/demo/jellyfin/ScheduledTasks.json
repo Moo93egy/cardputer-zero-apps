@@ -1,0 +1,23 @@
+[
+ {
+  "Name": "Scan Media Library",
+  "State": "Idle",
+  "LastExecutionResult": {
+   "Status": "Completed",
+   "EndTimeUtc": "@iso-5000"
+  }
+ },
+ {
+  "Name": "Generate Trickplay Images",
+  "State": "Idle",
+  "LastExecutionResult": {
+   "Status": "Failed",
+   "EndTimeUtc": "@iso-36000"
+  }
+ },
+ {
+  "Name": "Clean Cache",
+  "State": "Idle",
+  "LastExecutionResult": null
+ }
+]

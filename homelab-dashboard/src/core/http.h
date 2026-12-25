@@ -53,6 +53,10 @@ std::unique_ptr<Http> make_curl_http();
 std::unique_ptr<Http> make_fixture_http(const std::string& root);
 std::unique_ptr<WebSocket> make_fixture_websocket(const std::string& root);
 
+// Sample data can hold times relative to now: "@now-60" (with its quotes) becomes unix seconds,
+// "@mil-60" milliseconds and "@iso-60" an ISO time in quotes. Exposed for the tests.
+std::string fill_fixture_times(const std::string& body, int64_t now);
+
 // "/api/stats/summary?x" -> "api_stats_summary". Exposed for the tests and the mock server.
 std::string fixture_name_for_path(const std::string& path);
 

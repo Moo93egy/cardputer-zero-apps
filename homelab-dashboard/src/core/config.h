@@ -11,6 +11,7 @@ struct AppConfig {
   std::string title = "Homelab";
   int refresh_s = 30;          // default poll interval for every widget
   std::string layout = "grid"; // "grid" (2x3 tiles) or "list" (one row per widget)
+  bool overview = true;        // start on the lab overview ("start": "overview"), else on the tiles
   bool dark = true;
   std::vector<WidgetConfig> widgets;
   std::vector<std::string> problems;  // widgets that were skipped and why

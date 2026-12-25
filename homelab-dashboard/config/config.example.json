@@ -5,6 +5,7 @@
   "title": "Homelab",
   "refresh_seconds": 30,
   "layout": "grid",          // "grid" (6 tiles per page) or "list" (7 rows per page)
+  "start": "overview",       // the whole lab on one screen, or "tiles"
   "theme": "dark",           // or "light"
   "widgets": [
     // Pi-hole v6: the web password or an app password. For Pi-hole v5 add "api_version": 5
@@ -46,6 +47,18 @@
     // (Credentials > API keys), over https. Or press S in LabDash and sign in.
     { "type": "truenas", "name": "NAS", "url": "https://192.168.1.40", "username": "truenas_admin",
       "api_key": "1-...", "verify_tls": false, "enabled": false },
+
+    // Jellyfin: Dashboard > API Keys (Jellyfin has no read-only keys). Or press S and sign in.
+    { "type": "jellyfin", "name": "Jellyfin", "url": "http://192.168.1.20:8096", "token": "...", "enabled": false },
+
+    // Wazuh: a user with the "readonly" role in the server API. The alerts are in the indexer; leave
+    // the indexer lines out for agents only. Or press S: LabDash makes both users.
+    { "type": "wazuh", "name": "Wazuh", "url": "https://192.168.1.50:55000", "username": "labdash", "password": "...",
+      "indexer_url": "https://192.168.1.50:9200", "indexer_username": "labdash", "indexer_password": "...",
+      "verify_tls": false, "enabled": false },
+
+    // Hermes Agent: API_SERVER_KEY from ~/.hermes/.env, with API_SERVER_ENABLED=true there.
+    { "type": "hermes", "name": "Hermes", "url": "http://192.168.1.60:8642", "api_key": "...", "enabled": false },
 
     // AdGuard Home: the web login.
     { "type": "adguard", "name": "AdGuard", "url": "http://192.168.1.3", "username": "admin", "password": "...",

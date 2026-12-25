@@ -1,0 +1,484 @@
+[
+ [
+  {
+   "entity_id": "sensor.house_power",
+   "state": "565.8",
+   "last_changed": "@iso-86340"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "428.5",
+   "last_changed": "@iso-85440"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "375.2",
+   "last_changed": "@iso-84540"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "578.3",
+   "last_changed": "@iso-83640"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "657.2",
+   "last_changed": "@iso-82740"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "375.0",
+   "last_changed": "@iso-81840"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "573.3",
+   "last_changed": "@iso-80940"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "605.3",
+   "last_changed": "@iso-80040"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "485.3",
+   "last_changed": "@iso-79140"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "565.8",
+   "last_changed": "@iso-78240"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "511.3",
+   "last_changed": "@iso-77340"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "562.4",
+   "last_changed": "@iso-76440"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "610.2",
+   "last_changed": "@iso-75540"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "764.5",
+   "last_changed": "@iso-74640"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "814.4",
+   "last_changed": "@iso-73740"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "684.7",
+   "last_changed": "@iso-72840"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "647.7",
+   "last_changed": "@iso-71940"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "793.9",
+   "last_changed": "@iso-71040"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "952.9",
+   "last_changed": "@iso-70140"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "808.1",
+   "last_changed": "@iso-69240"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "886.5",
+   "last_changed": "@iso-68340"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "879.7",
+   "last_changed": "@iso-67440"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "1124.7",
+   "last_changed": "@iso-66540"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "1067.2",
+   "last_changed": "@iso-65640"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "923.6",
+   "last_changed": "@iso-64740"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "967.4",
+   "last_changed": "@iso-63840"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "1102.4",
+   "last_changed": "@iso-62940"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "1186.3",
+   "last_changed": "@iso-62040"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "1245.4",
+   "last_changed": "@iso-61140"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "1073.8",
+   "last_changed": "@iso-60240"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "1124.3",
+   "last_changed": "@iso-59340"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "1338.6",
+   "last_changed": "@iso-58440"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "1257.1",
+   "last_changed": "@iso-57540"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "1231.2",
+   "last_changed": "@iso-56640"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "1257.9",
+   "last_changed": "@iso-55740"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "1506.4",
+   "last_changed": "@iso-54840"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "1289.8",
+   "last_changed": "@iso-53940"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "1393.6",
+   "last_changed": "@iso-53040"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "1328.4",
+   "last_changed": "@iso-52140"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "1357.9",
+   "last_changed": "@iso-51240"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "1525.2",
+   "last_changed": "@iso-50340"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "1576.8",
+   "last_changed": "@iso-49440"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "1350.8",
+   "last_changed": "@iso-48540"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "1290.5",
+   "last_changed": "@iso-47640"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "1479.2",
+   "last_changed": "@iso-46740"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "1285.9",
+   "last_changed": "@iso-45840"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "1208.0",
+   "last_changed": "@iso-44940"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "1521.7",
+   "last_changed": "@iso-44040"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "1338.9",
+   "last_changed": "@iso-43140"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "1468.8",
+   "last_changed": "@iso-42240"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "1305.0",
+   "last_changed": "@iso-41340"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "1460.0",
+   "last_changed": "@iso-40440"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "1289.7",
+   "last_changed": "@iso-39540"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "1162.1",
+   "last_changed": "@iso-38640"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "1087.2",
+   "last_changed": "@iso-37740"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "1257.1",
+   "last_changed": "@iso-36840"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "1264.4",
+   "last_changed": "@iso-35940"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "1335.1",
+   "last_changed": "@iso-35040"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "1012.3",
+   "last_changed": "@iso-34140"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "1175.8",
+   "last_changed": "@iso-33240"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "1055.8",
+   "last_changed": "@iso-32340"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "1073.6",
+   "last_changed": "@iso-31440"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "913.5",
+   "last_changed": "@iso-30540"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "931.3",
+   "last_changed": "@iso-29640"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "984.8",
+   "last_changed": "@iso-28740"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "1097.9",
+   "last_changed": "@iso-27840"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "771.2",
+   "last_changed": "@iso-26940"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "875.9",
+   "last_changed": "@iso-26040"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "956.5",
+   "last_changed": "@iso-25140"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "982.4",
+   "last_changed": "@iso-24240"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "673.4",
+   "last_changed": "@iso-23340"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "616.4",
+   "last_changed": "@iso-22440"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "879.4",
+   "last_changed": "@iso-21540"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "861.0",
+   "last_changed": "@iso-20640"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "654.4",
+   "last_changed": "@iso-19740"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "471.7",
+   "last_changed": "@iso-18840"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "758.8",
+   "last_changed": "@iso-17940"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "539.3",
+   "last_changed": "@iso-17040"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "700.7",
+   "last_changed": "@iso-16140"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "575.6",
+   "last_changed": "@iso-15240"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "627.8",
+   "last_changed": "@iso-14340"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "368.9",
+   "last_changed": "@iso-13440"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "576.2",
+   "last_changed": "@iso-12540"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "357.1",
+   "last_changed": "@iso-11640"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "408.5",
+   "last_changed": "@iso-10740"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "555.3",
+   "last_changed": "@iso-9840"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "538.9",
+   "last_changed": "@iso-8940"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "298.0",
+   "last_changed": "@iso-8040"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "304.6",
+   "last_changed": "@iso-7140"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "365.9",
+   "last_changed": "@iso-6240"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "406.6",
+   "last_changed": "@iso-5340"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "358.5",
+   "last_changed": "@iso-4440"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "267.1",
+   "last_changed": "@iso-3540"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "316.3",
+   "last_changed": "@iso-2640"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "494.9",
+   "last_changed": "@iso-1740"
+  },
+  {
+   "entity_id": "sensor.house_power",
+   "state": "565.7",
+   "last_changed": "@iso-840"
+  }
+ ]
+]

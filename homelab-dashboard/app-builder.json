@@ -1,23 +1,23 @@
 {
   "package_name": "labdash",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "app_name": "LabDash",
   "bin_name": "labdash",
-  "description": "Homelab dashboard for the Cardputer Zero: sign in to Proxmox, Home Assistant or TrueNAS on the device.",
+  "description": "Homelab dashboard for the Cardputer Zero: Proxmox, Home Assistant, TrueNAS, Jellyfin, Wazuh and Hermes on one screen.",
   "store": {
-    "summary": "Homelab at a glance. Sign in to Proxmox, Home Assistant, TrueNAS on the device.",
-    "description": "LabDash turns the Cardputer Zero into a pocket status board for your homelab.\n\nAdd Proxmox VE, Home Assistant and TrueNAS right on the device: type the address, your user name and password (2FA codes work too), and LabDash creates its own read-only token or API key and fetches everything else. Your password is never stored.\n\nSix tiles per page (or a compact list) show each service with a green, yellow or red bar, its main number and a short line of detail. Open a tile for the full picture: Proxmox nodes, VMs, containers and storage; TrueNAS apps, pools and alerts; open doors, unlocked locks, updates, people, thermostats and lights from Home Assistant.\n\nAlso supported through a config file: Pi-hole (v6 and v5), AdGuard Home, Uptime Kuma status pages, Docker (Engine API or socket proxy), Sonarr, Radarr, Lidarr, Readarr, Prowlarr, qBittorrent, Jellyseerr/Overseerr, and generic HTTP and TCP checks. Pause Pi-hole or AdGuard blocking and switch qBittorrent's speed limits with one key.\n\nPress D on the first screen to try the demo with sample data. LabDash talks only to the servers you add.",
+    "summary": "Your whole homelab on one screen: Proxmox, TrueNAS, Home Assistant and more.",
+    "description": "LabDash turns the Cardputer Zero into a pocket status board for your homelab.\n\nThe lab overview shows every service with its health and main number, and under them what needs you now: a server that is down, a failed backup, a disconnected agent, a full pool, an open door. Open one for the full picture, and press G for graphs of the last 24 hours.\n\nAdd Proxmox VE, Home Assistant, TrueNAS, Jellyfin and Wazuh right on the device: type the address, your user name and password (2FA codes work too), and LabDash creates its own token, key or read-only user. The password you type is not stored. Hermes Agent connects with its API key.\n\nAlso supported through a config file: Pi-hole (v6 and v5), AdGuard Home, Uptime Kuma status pages, Docker (Engine API or socket proxy), Sonarr, Radarr, Lidarr, Readarr, Prowlarr, qBittorrent, Jellyseerr/Overseerr, and generic HTTP and TCP checks. Pause Pi-hole or AdGuard blocking and switch qBittorrent's speed limits with one key.\n\nPress D on the first screen to try the demo with sample data. LabDash talks only to the servers you add.",
     "categories": [
       "System Tools",
       "Hardware & IoT"
     ],
     "screenshots": [
-      "screenshots/dashboard.png",
-      "screenshots/setup-proxmox.png",
+      "screenshots/overview.png",
+      "screenshots/graphs-proxmox.png",
+      "screenshots/detail-wazuh.png",
+      "screenshots/detail-jellyfin.png",
       "screenshots/detail-truenas.png",
-      "screenshots/detail-home.png",
-      "screenshots/services-add.png",
-      "screenshots/detail-proxmox.png"
+      "screenshots/setup-proxmox.png"
     ],
     "icon": "assets/images/labdash-256.png",
     "license": "MIT",
@@ -39,11 +39,11 @@
     "locales": {
       "zh-CN": {
         "title": "LabDash",
-        "summary": "家庭实验室状态一览：在设备上直接登录 Proxmox、Home Assistant、TrueNAS"
+        "summary": "整个家庭实验室一屏掌握：Proxmox、TrueNAS、Home Assistant、Jellyfin、Wazuh"
       },
       "ar": {
         "title": "LabDash",
-        "summary": "لوحة مختبرك المنزلي: سجّل الدخول إلى Proxmox وHome Assistant وTrueNAS من الجهاز"
+        "summary": "مختبرك المنزلي كله على شاشة واحدة: Proxmox وTrueNAS وHome Assistant وJellyfin وWazuh"
       }
     }
   }

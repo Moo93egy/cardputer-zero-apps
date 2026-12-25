@@ -1,0 +1,8 @@
+{
+ "data": {
+  "title": "Wazuh API",
+  "api_version": "v4.14.1",
+  "hostname": "wazuh"
+ },
+ "error": 0
+}

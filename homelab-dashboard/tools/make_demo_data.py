@@ -4,7 +4,9 @@
 The answers follow the real API shapes of each service. Run again after changing it.
 """
 import json
+import math
 import os
+import random
 import sys
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "demo")
@@ -23,8 +25,12 @@ config = {
     "refresh_seconds": 5,
     "widgets": [
         {"type": "proxmox", "name": "Proxmox", "url": "demo://pve", "token_id": "root@pam!dash", "token_secret": "x"},
-        {"type": "homeassistant", "name": "Home", "url": "demo://ha", "token": "x"},
         {"type": "truenas", "name": "TrueNAS", "url": "demo://truenas", "username": "truenas_admin", "api_key": "x"},
+        {"type": "homeassistant", "name": "Home", "url": "demo://ha", "token": "x"},
+        {"type": "jellyfin", "name": "Jellyfin", "url": "demo://jellyfin", "token": "x"},
+        {"type": "wazuh", "name": "Wazuh", "url": "demo://wazuh", "username": "labdash", "password": "x",
+         "indexer_url": "demo://wazuh-indexer", "indexer_username": "labdash", "indexer_password": "x"},
+        {"type": "hermes", "name": "Hermes", "url": "demo://hermes", "api_key": "x"},
         {"type": "pihole", "name": "Pi-hole", "url": "demo://pihole", "password": "demo"},
         {"type": "uptime_kuma", "name": "Uptime Kuma", "url": "demo://kuma", "slug": "home"},
         {"type": "docker", "name": "Docker (nas)", "url": "demo://docker"},
@@ -193,8 +199,11 @@ put("ha", "api_states", [
     st("light.desk", "on", friendly_name="Desk lamp", brightness=77),
     st("light.bedroom", "off", friendly_name="Bedroom"),
     st("switch.coffee", "off", friendly_name="Coffee machine"),
-    st("sensor.house_power", "1342.7", friendly_name="House power", unit_of_measurement="W"),
-    st("sensor.outdoor_temperature", "4.2", friendly_name="Outside", unit_of_measurement="°C"),
+    st("sensor.house_power", "1342.7", friendly_name="House power", unit_of_measurement="W", device_class="power"),
+    st("sensor.outdoor_temperature", "4.2", friendly_name="Outside", unit_of_measurement="°C",
+       device_class="temperature"),
+    st("sensor.back_door_battery", "11", friendly_name="Back door battery", unit_of_measurement="%",
+       device_class="battery"),
     st("sensor.garage_humidity", "unavailable", friendly_name="Garage humidity"),
     st("update.home_assistant_core_update", "on", friendly_name="Home Assistant Core Update",
        installed_version="2026.11.3", latest_version="2026.12.1"),
@@ -241,3 +250,122 @@ put("adguard", "control_status", {"protection_enabled": True, "running": True, "
 put("nextcloud", "status.php", {"installed": True, "maintenance": False, "version": "31.0.4.1",
                                  "versionstring": "31.0.4", "productname": "Nextcloud"})
 print("demo data written to", os.path.normpath(ROOT))
+
+# ---- History and the lab services. Times are relative: "@now-60" becomes unix seconds, "@mil-60"
+# milliseconds and "@iso-60" an ISO time when the sample is read (fill_fixture_times in http.cpp, and
+# the mock server does the same).
+random.seed(7)
+
+
+def day(n, base, swing, noise):
+    """n values over 24 hours: a daily wave with some noise."""
+    return [round(max(0, base + swing * math.sin(i * 6.28 / n - 1.2) + random.uniform(-noise, noise)), 4)
+            for i in range(n)]
+
+
+def ago(i, n):
+    return 86400 - 86400 * i // n - 60
+
+
+for node, cpu, mem, total in (("pve1", 0.18, 0.62, 64 << 30), ("pve2", 0.07, 0.55, 16 << 30)):
+    c, m = day(144, cpu, cpu / 2, cpu / 4), day(144, mem, 0.03, 0.01)
+    put("pve", f"api2_json_nodes_{node}_rrddata", {"data": [
+        {"time": f"@now-{ago(i, 144)}", "cpu": c[i], "memused": int(m[i] * total), "memtotal": total}
+        for i in range(144)]})
+put("pve", "api2_json_cluster_tasks", {"data": [
+    {"upid": "UPID:pve1:1", "node": "pve1", "type": "vzdump", "id": "200", "user": "root@pam",
+     "starttime": "@now-30600", "endtime": "@now-30000", "status": "job errors"},
+    {"upid": "UPID:pve1:2", "node": "pve1", "type": "vncproxy", "id": "101", "user": "root@pam",
+     "starttime": "@now-4000", "endtime": "@now-3990", "status": "connection timed out"},
+    {"upid": "UPID:pve2:3", "node": "pve2", "type": "vzdump", "id": "201", "user": "root@pam",
+     "starttime": "@now-30000", "endtime": "@now-29000", "status": "OK"},
+    {"upid": "UPID:pve2:4", "node": "pve2", "type": "vzdump", "id": "201", "user": "root@pam",
+     "starttime": "@now-50000", "endtime": "@now-49000", "status": "job errors"}]})
+
+cpu, avail = day(144, 14, 8, 3), day(144, 0.31 * 34359738368, 1.5e9, 4e8)
+put("truenas", "rpc_reporting.netdata_get_data", [
+    {"name": "cpu", "identifier": "cpu", "legend": ["time", "cpu", "cpu0", "cpu1"],
+     "data": [[f"@now-{ago(i, 144)}", cpu[i], cpu[i] + 1, cpu[i] - 1] for i in range(144)]},
+    {"name": "memory", "identifier": "memory", "legend": ["time", "available"],
+     "data": [[f"@now-{ago(i, 144)}", int(avail[i])] for i in range(144)]}])
+put("truenas", "rpc_disk.temperatures", {"sda": 36, "sdb": 38, "nvme0n1": 44, "sdc": None})
+
+for entity, base, swing, noise in (("sensor.house_power", 900, 500, 180), ("sensor.outdoor_temperature", 4, 3, 0.2),
+                                   ("sensor.living_room_temperature", 21, 0.8, 0.1),
+                                   ("sensor.solar_power", 1200, 1900, 200)):
+    v = day(96, base, swing, noise)
+    put("ha", "api_history_" + entity, [[{"entity_id": entity, "state": str(round(v[i], 1)),
+                                          "last_changed": f"@iso-{ago(i, 96)}"} for i in range(96)]])
+
+# Jellyfin
+put("jellyfin", "System_Info", {"ServerName": "media", "Version": "12.0.1", "HasPendingRestart": False})
+put("jellyfin", "System_Info_Public", {"ServerName": "media", "Version": "12.0.1"})
+put("jellyfin", "Sessions", [
+    {"UserName": "Sam", "Client": "Jellyfin Android TV", "DeviceName": "Living room TV",
+     "NowPlayingItem": {"Name": "Pilot", "SeriesName": "Slow Trains", "ParentIndexNumber": 2, "IndexNumber": 4,
+                        "RunTimeTicks": 30_000_000_000},
+     "PlayState": {"PositionTicks": 12_600_000_000, "IsPaused": False, "PlayMethod": "DirectPlay"}},
+    {"UserName": "Alex", "Client": "Finch", "DeviceName": "Cardputer Zero",
+     "NowPlayingItem": {"Name": "Harbour Lights", "RunTimeTicks": 66_000_000_000},
+     "PlayState": {"PositionTicks": 7_000_000_000, "IsPaused": False, "PlayMethod": "Transcode"},
+     "TranscodingInfo": {"Bitrate": 6_000_000}},
+    {"UserName": "Sam", "Client": "Jellyfin Web", "DeviceName": "Firefox"}])
+put("jellyfin", "Items_Counts", {"MovieCount": 412, "SeriesCount": 63, "EpisodeCount": 3120, "SongCount": 0})
+put("jellyfin", "ScheduledTasks", [
+    {"Name": "Scan Media Library", "State": "Idle",
+     "LastExecutionResult": {"Status": "Completed", "EndTimeUtc": "@iso-5000"}},
+    {"Name": "Generate Trickplay Images", "State": "Idle",
+     "LastExecutionResult": {"Status": "Failed", "EndTimeUtc": "@iso-36000"}},
+    {"Name": "Clean Cache", "State": "Idle", "LastExecutionResult": None}])
+media = {"FreeSpace": 9_100_000_000_000, "UsedSpace": 14_900_000_000_000, "DeviceId": "0:50"}
+put("jellyfin", "System_Info_Storage", {
+    "ProgramDataFolder": {"Path": "/config", "FreeSpace": 41_000_000_000, "UsedSpace": 59_000_000_000, "DeviceId": "8:1"},
+    "Libraries": [{"Id": "1", "Name": "Movies", "Folders": [{"Path": "/media/movies", **media}]},
+                  {"Id": "2", "Name": "Shows", "Folders": [{"Path": "/media/shows", **media}]}]})
+
+# Wazuh: the server API (agents) and the indexer (alerts, vulnerabilities)
+put("wazuh", "security_user_authenticate", "demo-jwt")
+put("wazuh", "index", {"data": {"title": "Wazuh API", "api_version": "v4.14.1", "hostname": "wazuh"}, "error": 0})
+put("wazuh", "agents_summary_status", {"data": {"connection": {
+    "active": 5, "disconnected": 1, "never_connected": 1, "pending": 0, "total": 7}}, "error": 0})
+debian = {"name": "Debian GNU/Linux"}
+put("wazuh", "agents", {"data": {"affected_items": [
+    {"id": "000", "name": "wazuh", "status": "active", "os": debian, "lastKeepAlive": "9999-12-31T23:59:59+00:00"},
+    {"id": "001", "name": "pve1", "status": "active", "os": debian, "lastKeepAlive": "@iso-8"},
+    {"id": "002", "name": "docker", "status": "active", "os": debian, "lastKeepAlive": "@iso-5"},
+    {"id": "003", "name": "cardputer", "status": "active", "os": debian, "lastKeepAlive": "@iso-9"},
+    {"id": "004", "name": "win11", "status": "disconnected", "os": {"name": "Microsoft Windows 11 Pro"},
+     "lastKeepAlive": "@iso-187000"},
+    {"id": "005", "name": "nas", "status": "active", "os": {"name": "Ubuntu"}, "lastKeepAlive": "@iso-3"},
+    {"id": "006", "name": "old-pi", "status": "never_connected"}],
+    "total_affected_items": 7, "failed_items": []}, "error": 0})
+buckets = [{"key_as_string": f"@iso-{ago(i, 48)}", "doc_count": int(x)} for i, x in enumerate(day(48, 22, 14, 9))]
+buckets[31]["doc_count"] = 96
+put("wazuh-indexer", "wazuh-alerts-___search", {
+    "hits": {"total": {"value": sum(b["doc_count"] for b in buckets), "relation": "eq"}, "hits": []},
+    "aggregations": {"hours": {"buckets": buckets}, "high": {"doc_count": 3, "rules": {"buckets": [
+        {"key": "sshd: brute force trying to get access to the system", "doc_count": 2, "last": {"value": "@mil-29000"},
+         "critical": {"doc_count": 0}, "agents": {"buckets": [{"key": "docker", "doc_count": 2}]}},
+        {"key": "Multiple authentication failures followed by a success", "doc_count": 1,
+         "last": {"value": "@mil-28800"}, "critical": {"doc_count": 0},
+         "agents": {"buckets": [{"key": "docker", "doc_count": 1}]}}]}}}})
+put("wazuh-indexer", "wazuh-states-vulnerabilities___search", {"aggregations": {"severity": {"buckets": [
+    {"key": "Medium", "doc_count": 214}, {"key": "High", "doc_count": 87}, {"key": "Critical", "doc_count": 4}]}}})
+
+# Hermes Agent
+put("hermes", "health_detailed", {
+    "status": "ok", "platform": "hermes-agent", "version": "0.21.0", "gateway_state": "running",
+    "readiness": {"status": "ok", "checks": {"config": {"status": "ok"}, "state_db": {"status": "ok"},
+                                             "disk": {"status": "ok", "used_percent": 41}}},
+    "platforms": {"telegram": {"state": "connected"}, "discord": {"state": "connected"},
+                  "api_server": {"state": "connected"}},
+    "metrics_today": {"requests": 38, "messages": 38, "tokens": 214000, "latency_p95_ms": 8200},
+    "active_agents": 1, "gateway_busy": True, "pid": 812})
+put("hermes", "api_jobs", {"jobs": [
+    {"id": "a1", "name": "Morning brief", "state": "scheduled", "enabled": True, "last_status": "ok",
+     "last_error": None, "next_run_at": "@iso+31000"},
+    {"id": "a2", "name": "Backup check", "state": "scheduled", "enabled": True, "last_status": "ok",
+     "last_error": None, "next_run_at": "@iso+7300"}]})
+put("hermes", "api_sessions", {"object": "list", "data": [
+    {"id": "s1", "source": "telegram", "title": "Plan the garage shelves", "message_count": 24},
+    {"id": "s2", "source": "cron", "title": "Morning brief", "message_count": 6}]})

@@ -1,7 +1,9 @@
-// TrueNAS (25.04 and later): apps, pools and alerts over the JSON-RPC websocket API.
+// TrueNAS (25.04 and later): apps, pools, alerts, CPU, memory and disk temperatures over the JSON-RPC websocket API.
 // "url": "https://nas.lan", "username": "truenas_admin", "api_key": "1-abc...".
 // The connection stays open between polls, so TrueNAS logs one sign-in, not one per poll.
 #include <algorithm>
+#include <ctime>
+#include <map>
 
 #include "core/format.h"
 #include "core/truenas_api.h"
@@ -48,7 +50,6 @@ class TrueNas : public Widget {
         return error_state(login == TrueNasApi::Login::NeedOtp ? "API key needs a 2FA code" : err);
       }
     }
-    using json = nlohmann::json;
     json info, apps, pools, alerts;
     if (!api_->call("system.info", json::array(), info, err)) return fail(err);
     const json app_opts = json::array({json::array(), {{"select", {"name", "state", "upgrade_available", "human_version"}}}});
@@ -78,7 +79,9 @@ class TrueNas : public Widget {
         if (first_pool.empty()) {
           first_pool = p.value("name", std::string("?")) + " " + (healthy ? fmt::percent(pct, 0) : status);
           if (size > 0) s.metric = pct;
+          s.metric_label = "Pool " + p.value("name", std::string("?")) + " %";
         }
+        if (l.health == Health::Ok) s.highlights.push_back({Health::Ok, "pool " + p.value("name", std::string("?")), fmt::percent(pct, 0) + " full"});
         pool_lines.push_back(l);
       }
     }
@@ -128,6 +131,20 @@ class TrueNas : public Widget {
       }
     }
 
+    const double physmem = fmt::num(info, "physmem");
+    if (std::time(nullptr) - history_at_ >= 600) load_history(physmem);
+    s.graphs = graphs_;
+    double cpu = NAN, mem = NAN;
+    current_load(physmem, cpu, mem);
+    if (!std::isnan(cpu)) sys_lines.push_back({cpu > 95 ? Health::Warn : Health::Ok, "CPU", fmt::percent(cpu, 0)});
+    // ZFS gives its cache back when apps need memory, so "available" is the number that counts.
+    if (!std::isnan(mem)) sys_lines.push_back({mem > 95 ? Health::Warn : Health::Ok, "memory in use", fmt::percent(mem, 0)});
+    for (const auto& [disk, t] : disk_temps_) {
+      const bool hot = t > (disk.rfind("nvme", 0) == 0 ? 70 : 55);
+      sys_lines.push_back({hot ? Health::Warn : Health::Ok, "disk " + disk, fmt::text(json(t)) + "\u00b0C"});
+    }
+    for (const Line& l : sys_lines) s.health = worst(s.health, l.health);
+
     if (info.is_object()) {
       sys_lines.push_back({Health::Ok, info.value("hostname", std::string("TrueNAS")), info.value("version", std::string())});
       std::string load;
@@ -148,12 +165,74 @@ class TrueNas : public Widget {
     return s;
   }
 
+  // CPU and "memory available" of a time range, one row per point: [time, value, ...].
+  using json = nlohmann::json;
+
+  bool report(const json& query, json& cpu, json& mem) {
+    json r;
+    std::string err;
+    const json graphs = json::array({{{"name", "cpu"}}, {{"name", "memory"}}});
+    if (!api_->call("reporting.netdata_get_data", json::array({graphs, query}), r, err, 20000) || !r.is_array()) return false;
+    for (json& g : r) {
+      if (fmt::str(g, "name") == "cpu") cpu = std::move(g);
+      else if (fmt::str(g, "name") == "memory") mem = std::move(g);
+    }
+    return true;
+  }
+
+  // The values of the column called name (else of the first column after the time).
+  static std::vector<double> column(const json& graph, const std::string& name) {
+    std::vector<double> out;
+    if (!graph.is_object() || !graph.contains("data") || !graph["data"].is_array()) return out;
+    size_t col = 1;
+    if (graph.contains("legend") && graph["legend"].is_array()) {
+      for (size_t i = 0; i < graph["legend"].size(); ++i)
+        if (graph["legend"][i] == name) col = i;
+    }
+    for (const json& row : graph["data"])
+      out.push_back(row.is_array() && col < row.size() && row[col].is_number() ? row[col].get<double>() : NAN);
+    return out;
+  }
+
+  static std::vector<double> used_percent(std::vector<double> available, double physmem) {
+    for (double& v : available) v = physmem > 0 && v > 0 ? 100 - v * 100 / physmem : NAN;
+    return available;
+  }
+
+  void current_load(double physmem, double& cpu, double& mem) {
+    const int64_t now = std::time(nullptr);
+    json c, m;
+    if (!report({{"start", now - 60}, {"end", now}, {"aggregate", false}}, c, m)) return;
+    const std::vector<double> cv = downsample(column(c, "cpu"), 1), mv = downsample(used_percent(column(m, "available"), physmem), 1);
+    if (!cv.empty()) cpu = cv[0];
+    if (!mv.empty()) mem = mv[0];
+  }
+
+  void load_history(double physmem) {
+    history_at_ = std::time(nullptr);
+    json c, m;
+    if (report({{"unit", "DAY"}, {"page", 1}, {"aggregate", false}}, c, m)) {
+      graphs_ = {{"CPU", "%", "24 h", NAN, downsample(column(c, "cpu"))},
+                 {"Memory in use", "%", "24 h", 100, downsample(used_percent(column(m, "available"), physmem))}};
+    }
+    json t;
+    std::string err;
+    if (api_->call("disk.temperatures", json::array(), t, err, 20000) && t.is_object()) {
+      disk_temps_.clear();
+      for (const auto& [disk, v] : t.items())
+        if (v.is_number()) disk_temps_[disk] = v.get<double>();
+    }
+  }
+
   WidgetState fail(const std::string& err) {
     if (api_) api_->close();
     return error_state(err);
   }
 
   std::unique_ptr<TrueNasApi> api_;
+  std::vector<Graph> graphs_;
+  std::map<std::string, double> disk_temps_;
+  int64_t history_at_ = 0;
 };
 
 }  // namespace
