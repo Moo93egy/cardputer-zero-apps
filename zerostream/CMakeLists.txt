@@ -54,6 +54,7 @@ add_library(zerostream_core STATIC
   src/core/picture.cpp
   src/net/http.cpp
   src/net/url.cpp
+  src/net/phone_page.cpp
   src/media/models.cpp
   src/media/entry_json.cpp
   src/ext/sha256.cpp

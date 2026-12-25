@@ -48,6 +48,14 @@ wait 200
 type 4
 wait 200
 shot 08-extensions
+key down
+key enter
+wait 300
+shot 20-add-from-phone
+key esc
+wait 200
+key up
+wait 200
 key enter
 wait 200
 type https://demo.zerostream.test/repo.json

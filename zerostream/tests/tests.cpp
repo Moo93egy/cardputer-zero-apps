@@ -21,6 +21,7 @@
 #include "ext/repository.h"
 #include "ext/sha256.h"
 #include "media/models.h"
+#include "net/phone_page.h"
 #include "net/url.h"
 #include "platform/keys.h"
 #include "player/player.h"
@@ -416,6 +417,41 @@ void test_audio_choice() {
   CHECK(player::audio_outputs_for("pulse/x") == "pulse,pipewire,alsa,");
 }
 
+void test_phone_page() {
+  net::PhonePage page;
+  std::string error, text;
+  CHECK(page.start(error));
+  const std::string base = "http://127.0.0.1:" + std::to_string(page.port());
+  net::CurlHttp http;
+  auto send = [&](const std::string& path, const std::string& method = "GET", const std::string& body = "") {
+    net::HttpRequest r;
+    r.method = method;
+    r.url = base + path;
+    r.body = body;
+    r.timeout_ms = 3000;
+    return http.send(r);
+  };
+  CHECK(send(page.path()).body.find("Add a repository") != std::string::npos);
+  CHECK(send("/").status == 404);  // only with the code
+  CHECK(send("/wrong1/add", "POST", "x").status == 404);
+  page.set_state({false, false, "", {"Caf\xC3\xA9 \"<b>\"", "bad \xFF"}});
+  CHECK(nlohmann::json::parse(send(page.path() + "/state").body)["added"].size() == 2);
+  CHECK(!page.take(text));
+  CHECK(send(page.path() + "/add", "POST", "  ").status == 400);
+  CHECK(send(page.path() + "/add", "POST", "a\nb").status == 400);
+  CHECK(send(page.path() + "/add", "POST", std::string(5000, 'a')).status == 400);
+  CHECK(send(page.path() + "/add", "POST", " https://a.test/repo.json\n").status == 200);
+  CHECK(send(page.path() + "/add", "POST", "https://b.test").status == 409);  // one at a time
+  CHECK(page.take(text) && text == "https://a.test/repo.json");
+  CHECK(nlohmann::json::parse(send(page.path() + "/state").body)["busy"] == true);
+  page.set_state({false, true, "no", {}});
+  CHECK(send(page.path() + "/add", "POST", "https://b.test").status == 200);
+  const std::string old = page.path();
+  page.stop();
+  CHECK(send(old).status == 0);
+  CHECK(page.start(error) && page.path() != old);
+}
+
 }  // namespace
 
 int main() {
@@ -433,6 +469,7 @@ int main() {
   test_hdmi_detect();
   test_desktop_detect();
   test_audio_choice();
+  test_phone_page();
   std::printf("%d checks, %d failed\n", g_checks, g_failed);
   return g_failed == 0 ? 0 : 1;
 }

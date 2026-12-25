@@ -15,6 +15,8 @@ Only use sources that are allowed to share what they show.
 - **Public domain films** from the Internet Archive are built in, so there is something to watch at once.
 - **Repositories**: type the address the way the Android app takes it (`https://…/repo.json`, `cloudstreamrepo://…`,
   `https://cs.repo/?…` or a short code) and install extensions from its list.
+- **Add from a phone**: scan the QR code on the Zero and paste the address on the page that opens. Both must be in the same
+  network. The page exists only while the code is on the screen, and its address changes every time.
 - **Home** of the source you pick, **search** in all sources together, **library** with favorites and history.
 - Resume, next episode by itself, several links per title with the next one tried when one fails, subtitles.
 - HDMI: full screen on the monitor, with the Zero as the remote control.

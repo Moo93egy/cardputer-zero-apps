@@ -1,6 +1,7 @@
-// Repositories and extensions: add a repository, look through its list, install, update, remove.
+// Repositories and extensions: add a repository (typed here or on a phone), look through its list, install, update, remove.
 #include <algorithm>
 
+#include "net/phone_page.h"
 #include "ui/tabs.h"
 
 namespace zerostream::ui {
@@ -203,6 +204,16 @@ class RepositoryScreen : public Screen {
 
 // ---------- Add a repository ----------
 
+store::RepositoryLink remember(App& app, const ext::RepositoryContents& r) {
+  const store::RepositoryLink link{r.repository.url, r.repository.name};
+  auto& list = app.config.repositories;
+  const auto it = std::find_if(list.begin(), list.end(), [&](const auto& x) { return x.url == link.url; });
+  if (it == list.end()) list.push_back(link);
+  else *it = link;
+  app.save();
+  return link;
+}
+
 class AddScreen : public Screen {
  public:
   explicit AddScreen(App& app) : Screen(app), header_(root_, app.fonts, "Add a repository"), field_(root_, app.fonts, 7, 28, 306, "Address or short code") {
@@ -241,12 +252,7 @@ class AddScreen : public Screen {
             app_.toast->show(r.error.message, Toast::Kind::Error, 4000);
             return;
           }
-          const store::RepositoryLink link{r.value.repository.url, r.value.repository.name};
-          auto& list = app_.config.repositories;
-          const auto it = std::find_if(list.begin(), list.end(), [&](const auto& x) { return x.url == link.url; });
-          if (it == list.end()) list.push_back(link);
-          else *it = link;
-          app_.save();
+          const store::RepositoryLink link = remember(app_, r.value);
           app_.nav->replace(std::make_unique<RepositoryScreen>(app_, link, std::move(r.value.plugins)));
         });
   }
@@ -255,6 +261,110 @@ class AddScreen : public Screen {
   TextField field_;
   lv_obj_t* note_;
   bool busy_ = false;
+};
+
+// ---------- Add a repository from a phone ----------
+
+// Shows a QR code. The phone opens a page on the Zero with it and sends the address from there.
+class PhoneScreen : public Screen {
+ public:
+  explicit PhoneScreen(App& app) : Screen(app), header_(root_, app.fonts, "Add from a phone") {
+    result_ = make_line(root_, app.fonts.small, color::kAccent, 6, 155, 308);
+    ip_ = app.demo ? "192.168.1.20" : net::local_address();
+    std::string error;
+    if (ip_.empty()) error = "The Zero is not in a network. Connect it to the same Wi-Fi as your phone first.";
+    else page_.start(error);
+    if (!error.empty()) {
+      text(7, 306, color::kText, error);
+      return;
+    }
+    // The demo's address must not change between screenshots.
+    const std::string address = app.demo ? ip_ + ":8639/demo42" : ip_ + ":" + std::to_string(page_.port()) + page_.path();
+    lv_obj_t* qr = lv_qrcode_create(root_);
+    lv_qrcode_set_size(qr, 116);
+    lv_qrcode_set_dark_color(qr, lv_color_black());
+    lv_qrcode_set_light_color(qr, lv_color_white());
+    const std::string link = "http://" + address;
+    lv_qrcode_update(qr, link.data(), static_cast<uint32_t>(link.size()));
+    lv_obj_set_style_border_color(qr, lv_color_white(), 0);
+    lv_obj_set_style_border_width(qr, 6, 0);
+    lv_obj_set_pos(qr, 7, 23);
+    text(146, 168, color::kText, "Scan this with your phone. It must be in the same Wi-Fi as the Zero.\n\nOr open in its browser:");
+    lv_obj_update_layout(text_);
+    lv_obj_t* a = make_label(root_, app.fonts.small, color::kAccent, address);
+    lv_label_set_long_mode(a, LV_LABEL_LONG_MODE_WRAP);
+    lv_obj_set_width(a, 168);
+    lv_obj_set_pos(a, 146, 24 + lv_obj_get_height(text_) + 2);
+    lv_label_set_text(result_, "Waiting for the phone");
+    tell({});
+    used_at_ = app.now;
+  }
+
+  void tick(uint32_t now) override {
+    std::string typed;
+    if (page_.take(typed)) {
+      used_at_ = now;
+      add(typed);
+    }
+    // Not open for longer than needed.
+    if (page_.port() != 0 && !busy_ && now - used_at_ > 15 * 60 * 1000) {
+      page_.stop();
+      lv_label_set_text(result_, "Closed after 15 minutes. Go back and open it again.");
+    }
+  }
+
+  bool on_key(const KeyEvent& k) override {
+    if (k.key == Key::Esc) app_.nav->pop();
+    else if (k.key == Key::Enter && !last_.url.empty()) app_.nav->replace(std::make_unique<RepositoryScreen>(app_, last_, std::move(plugins_)));
+    return true;
+  }
+
+ private:
+  void text(int x, int w, uint32_t color, const std::string& t) {
+    text_ = make_label(root_, app_.fonts.small, color, t);
+    lv_label_set_long_mode(text_, LV_LABEL_LONG_MODE_WRAP);
+    lv_obj_set_width(text_, w);
+    lv_obj_set_pos(text_, x, 24);
+  }
+
+  void tell(net::PhonePage::State s) {
+    for (const auto& r : app_.config.repositories) s.added.push_back(r.name.empty() ? r.url : r.name);
+    page_.set_state(std::move(s));
+  }
+
+  void add(const std::string& typed) {
+    busy_ = true;
+    lv_label_set_text(result_, "Looking at the repository...");
+    auto* http = app_.http;
+    app_.bulk->run(
+        alive_, [http, typed] { return ext::fetch_repository(*http, typed); },
+        [this](media::Result<ext::RepositoryContents> r) {
+          busy_ = false;
+          net::PhonePage::State s;
+          if (!r.ok()) {
+            s.failed = true;
+            s.message = r.error.message;
+            lv_label_set_text(result_, s.message.c_str());
+          } else {
+            last_ = remember(app_, r.value);
+            plugins_ = std::move(r.value.plugins);
+            const auto here = std::count_if(plugins_.begin(), plugins_.end(), [](const auto& p) { return p.runs_here(); });
+            const std::string count = std::to_string(here) + " of " + std::to_string(plugins_.size()) + " extensions run on the Zero.";
+            s.message = "Added " + last_.name + ". " + count + " Press Enter on the Zero to pick some.";
+            lv_label_set_text(result_, ("Added. Enter opens " + last_.name).c_str());
+          }
+          tell(std::move(s));
+        });
+  }
+
+  Header header_;
+  net::PhonePage page_;
+  lv_obj_t *text_ = nullptr, *result_;
+  std::string ip_;
+  store::RepositoryLink last_;
+  std::vector<ext::Plugin> plugins_;
+  bool busy_ = false;
+  uint32_t used_at_ = 0;
 };
 
 // ---------- The page ----------
@@ -276,6 +386,7 @@ class ExtensionsScreen : public TabScreen {
     const Item* it = list_.selected() < static_cast<int>(items_.size()) ? &items_[static_cast<size_t>(list_.selected())] : nullptr;
     if (it && k.key == Key::Enter) {
       if (it->what == What::Add) app_.nav->push(std::make_unique<AddScreen>(app_));
+      if (it->what == What::Phone) app_.nav->push(std::make_unique<PhoneScreen>(app_));
       if (it->what == What::Repository) app_.nav->push(std::make_unique<RepositoryScreen>(app_, app_.config.repositories[it->index], std::vector<ext::Plugin>{}));
       return true;
     }
@@ -287,7 +398,7 @@ class ExtensionsScreen : public TabScreen {
   }
 
  private:
-  enum class What { Add, Repository, Title, Extension };
+  enum class What { Add, Phone, Repository, Title, Extension };
   struct Item {
     What what;
     size_t index = 0;
@@ -317,8 +428,8 @@ class ExtensionsScreen : public TabScreen {
   }
 
   void fill() {
-    items_ = {{What::Add, 0, ""}};
-    std::vector<ListView::Row> rows = {{"+ Add a repository", "", false}};
+    items_ = {{What::Add, 0, ""}, {What::Phone, 0, ""}};
+    std::vector<ListView::Row> rows = {{"+ Add a repository", "", false}, {"+ Add from a phone", "", false}};
     const auto& installed = app_.catalog->installed().plugins();
     for (size_t i = 0; i < app_.config.repositories.size(); ++i) {
       const auto& r = app_.config.repositories[i];

@@ -55,6 +55,7 @@
 #define LV_USE_LABEL 1
 #define LV_USE_BAR 1
 #define LV_USE_CANVAS 1
+#define LV_USE_QRCODE 1
 #define LV_USE_IMAGE 1
 #define LV_USE_FLEX 1
 #define LV_USE_GRID 1
