@@ -43,5 +43,6 @@ set(CPACK_DEBIAN_PACKAGE_HOMEPAGE "https://github.com/Moo93egy/cardputer-zero-ap
 # Cross builds cannot run dpkg-shlibdeps; these are the Debian 13 package names.
 set(CPACK_DEBIAN_ZEROSTREAM_PACKAGE_DEPENDS
     "libc6 (>= 2.38), libstdc++6 (>= 13), libgcc-s1, libmpv2, libegl1, libgles2, libgbm1, libcurl4t64 | libcurl4, libfreetype6, bubblewrap, openjdk-21-jre-headless | java21-runtime-headless")
+set(CPACK_DEBIAN_ZEROSTREAM_PACKAGE_CONTROL_EXTRA "${PROJECT_SOURCE_DIR}/packaging/preinst")
 set(CPACK_DEBIAN_PACKAGE_CONTROL_STRICT_PERMISSION TRUE)
 include(CPack)

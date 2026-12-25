@@ -1,10 +1,11 @@
 #!/bin/bash
 # Checks ZeroStream on a real Zero with a monitor, without sound (volume 0) and without installing it: the package next to
 # this script is unpacked here, and settings go into this folder. Our apps closed, the Zero idle, over ssh, one step per call:
-#   bash zero-check.sh menu|film|playlist|extension|javafilms|java|stop
+#   bash zero-check.sh menu|film|playlist|again|extension|javafilms|java|stop
 # menu       the monitor is black while the menus are open
 # film       a film of the built-in source, back to the menus (monitor black), and again
 # playlist   hls/film.m3u8 (720p) from a small web server on the Zero that sends the playlist without a length
+# again      hls/film.m3u8 fifteen times in one run: the player's memory must stay level and later starts must not get slower
 # extension  adds the example repository of the CloudStream project the way a phone does, installs its Internet Archive
 #            extension and plays Big Buck Bunny (free licence): Java runs while browsing, not during the film, and again after it
 # javafilms  after "extension": the same film six times, each time right after Java has found its links
@@ -46,7 +47,7 @@ look() {
   echo "  $1: monitor $bright; Java $(pgrep -c -x java); $(mem)"
   local p
   for p in $(players; pgrep -x zerostream; pgrep -x java; pgrep -x labwc); do
-    echo "    $(cat /proc/$p/comm 2>/dev/null) cpu ticks $(awk '{print $14+$15}' /proc/$p/stat 2>/dev/null), $(awk '/^Pss:/{print int($2/1024)}' /proc/$p/smaps_rollup 2>/dev/null) MB"
+    echo "    $(cat /proc/$p/comm 2>/dev/null) cpu ticks $(awk '{print $14+$15}' /proc/$p/stat 2>/dev/null), $(awk '/^Pss:/{m=$2}/^SwapPss:/{s=$2}END{print int(m/1024) "+" int(s/1024)}' /proc/$p/smaps_rollup 2>/dev/null) MB (memory+swap)"
   done
 }
 # Waits until the log has this text that many times and then some seconds more; not longer than 2 minutes.
@@ -129,6 +130,13 @@ for what in "${@:-menu}"; do for w in $what; do
     check playlist "$START,key enter,wait 500,idle,wait 500,key enter,wait 30000,shot playlist,quit" "player: playing|1|3:film" "player: playing|1|20:film"
     serve no
     echo "  playlist asked for $(grep -c film.mp4 server.log) times (a handful is right, hundreds are wrong)" ;;
+  again)
+    serve
+    check again "$START,key enter,wait 500,idle,wait 500$(for i in $(seq 15); do printf ',key enter,wait 12000,key esc,wait 2500'; done),quit" \
+      $(for i in $(seq 15); do echo "player:.stopped.at|$i|1:film,after-$i"; done)
+    serve no
+    log=$D/again/zerostream.log
+    echo "  RESULT: $(grep -c 'player: playing after' "$log") of 15 starts, $(grep -cE 'decoder hangs|does not stop|unexpectedly|hardware decoder failed' "$log") hangs or failures" ;;
   extension)
     # The phone page, the extension from the repository's list, the extension as the source, a search, a film, the menus.
     check extension "$START,type 4,wait 300,key down,key enter,wait 20000,shot phone,key esc,wait 500,key down,key enter,wait 500,idle,wait 500,key down,key enter,wait 300,key enter,wait 1000,idle,wait 1000,shot installed,key esc,wait 200,type 1,wait 300,type s,wait 300,key down,key enter,wait 500,idle,wait 2000,shot source,type 2,wait 300,type BigBuckBunny_124,key enter,wait 1000,idle,wait 2000,key down,key right,wait 300,shot found,key enter,wait 500,idle,wait 1000,key enter,wait 45000,shot playing,key esc,wait 300,key esc,wait 300,key esc,wait 300,type 1,wait 300,type r,wait 1000,idle,wait 10000,shot again,quit" \

@@ -1,0 +1,6 @@
+#!/bin/sh
+# Java's setup makes links in this folder and stops when it is missing, as on
+# systems that leave out the manual pages. dpkg would skip the folder there if
+# the package shipped it, so make it here: apt runs this before Java's setup.
+set -e
+mkdir -p /usr/share/man/man1
