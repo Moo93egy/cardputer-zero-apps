@@ -133,6 +133,7 @@ class Playback {
   int ticket_ = 0;          // links for a title that was left are dropped
   player::VideoOut out_;
   bool processor_ = false;  // the hardware decoder failed on this title
+  bool decoder_again_ = false;  // it had its second chance
   bool heavy_told_ = false;
   int monitor_retries_ = 0;  // no picture on the monitor: once more before giving up
   player::State state_;

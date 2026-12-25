@@ -27,6 +27,7 @@
 
 #include "video/alsa_monitor.h"
 #include "video/player.h"
+#include "video/subtitles.h"
 #include "video/window.h"
 #include "video/wire.h"
 
@@ -193,6 +194,14 @@ Sound find_sound(mpv_handle* mpv, bool monitor) {
   return s;
 }
 
+// mpv's own scripts, for keys and menus nobody sees here. Each one is a thread that has to start and end.
+void no_scripts(mpv_handle* mpv) {
+  for (const char* name : {"load-stats-overlay", "load-console", "load-osd-console", "load-auto-profiles", "load-select", "load-positioning", "load-commands"})
+    mpv_set_option_string(mpv, name, "no");  // refused by versions that do not have it
+}
+
+double seconds(Clock::time_point from) { return std::chrono::duration<double>(Clock::now() - from).count(); }
+
 // Before the first video: loads what mpv loads, and looks for the sound output.
 void prepare(const json& j) {
   const auto began = Clock::now();
@@ -202,6 +211,7 @@ void prepare(const json& j) {
   if (!mpv) return;
   for (const auto& [name, v] : {std::pair{"config", "no"}, {"terminal", "no"}, {"load-scripts", "no"}, {"ytdl", "no"}, {"osc", "no"}, {"idle", "yes"}, {"vo", "null"}})
     mpv_set_option_string(mpv, name, v);
+  no_scripts(mpv);
   if (mpv_initialize(mpv) >= 0) find_sound(mpv, j.value("monitor_sound", true));
   mpv_terminate_destroy(mpv);
   log::info("player: ready after %.1f s", std::chrono::duration<double>(Clock::now() - began).count());
@@ -215,14 +225,19 @@ class Engine {
     if (!mpv_) return;
     if (playing_ && state_.has_video)
       log::info("player: stopped at %.0f s, %s late (%ld at the start), %s skipped", state_.position_s, value("frame-drop-count").c_str(), std::max(0L, late_at_start_), value("decoder-frame-drop-count").c_str());
+    const auto began = Clock::now();
+    subtitles_ = nullptr;
     const char* halt[] = {"stop", nullptr};  // breaks off whatever waits for a server
     mpv_command_async(mpv_, 0, halt);
     window_.stop();
+    const double window = seconds(began);
     if (render_) mpv_render_context_free(render_);  // always before the core
     mpv_terminate_destroy(mpv_);
+    if (const double all = seconds(began); all > 0.5) log::info("player: closing took %.1f s, %.1f s of it the window", all, window);
   }
 
   void start(const json& j) {
+    began_ = Clock::now();
     url_ = j.value("url", "");
     video_ = j.value("video", true);
     hdmi_ = video_ && j.value("hdmi", false);
@@ -287,7 +302,7 @@ class Engine {
     if (!logged_ && playing_ && (!value("current-ao").empty() || playing > 1)) {
       logged_ = true;
       const std::string ao = value("current-ao");
-      log::info("player: playing, audio output %s, device %s", ao.empty() ? "none" : ao.c_str(), value("audio-device").c_str());
+      log::info("player: playing after %.1f s, audio output %s, device %s", first_picture_, ao.empty() ? "none" : ao.c_str(), value("audio-device").c_str());
     }
     if (playing > 5 && late_at_start_ < 0) late_at_start_ = static_cast<long>(number("frame-drop-count"));
     // Playing, but the time stands still: the hardware decoder hangs.
@@ -350,6 +365,12 @@ class Engine {
       crop_ = text;
       name = state_.direct ? "video-crop" : "vf";
       text = state_.direct ? cropped() : filters();
+      write_subtitles();
+    }
+    if (subtitles_ && name == "sub-visibility") {
+      show_subtitles_ = text == "yes";
+      write_subtitles();
+      return true;
     }
     const char* v = text.c_str();
     int rc = mpv_set_property_async(mpv_, ++asked_, name.c_str(), MPV_FORMAT_STRING, &v);
@@ -369,6 +390,7 @@ class Engine {
   }
   std::string get(const std::string& name) {
     if (!mpv_) return "";
+    if (subtitles_ && name == "sub-visibility") return show_subtitles_ ? "yes" : "no";
     if (!values_.count(name)) {
       watch(name);
       pump([&] { return values_.count(name) > 0; });
@@ -399,6 +421,7 @@ class Engine {
       if (const int rc = mpv_set_option_string(mpv_, k, v); rc < 0) log::warn("mpv option %s=%s rejected: %s", k, v, mpv_error_string(rc));
     };
     for (const char* k : {"config", "terminal", "load-scripts", "ytdl", "input-default-bindings", "input-vo-keyboard", "osc", "keep-open", "hwdec"}) opt(k, "no");
+    no_scripts(mpv_);
     opt("idle", "yes");  // keep the core alive after the end, so it never shuts down under us
     if (const std::string agent = j.value("agent", ""); !agent.empty()) opt("user-agent", agent.c_str());
     // A film that drops goes on where it was. Not for channels, and never "reconnect_streamed": many servers send a
@@ -518,7 +541,7 @@ class Engine {
     const int buffers = decoder_pictures(w, h);
     state_.direct = hdmi_ && !wayland_.empty() && codec == "h264" && eight_bits && buffers && !processor_ && !deinterlace_;
     if (forced && hdmi_) state_.direct = std::string(forced) == "direct";
-    log::info("player: %s %dx%d, %.0f pictures/s: %s", codec.c_str(), w, h, fps,
+    log::info("player: open after %.1f s: %s %dx%d, %.0f pictures/s: %s", seconds(began_), codec.c_str(), w, h, fps,
               state_.direct ? ("decoded by the hardware, " + std::to_string(buffers) + " buffers, straight to the desktop").c_str() : "decoded by the processor");
     if (state_.direct) {
       set_now("vo", "dmabuf-wayland");
@@ -526,6 +549,11 @@ class Engine {
       set_now("hwdec-extra-frames", "0");
       if (!forced) set_now("vd-lavc-o", "pixel_format=bgr0,num_output_buffers=2,num_capture_buffers=" + std::to_string(buffers));
       if (!crop_.empty()) set_now("vf", ""), set_now("video-crop", cropped());
+      show_subtitles_ = get_now("sub-visibility") == "yes";
+      set_now("sub-visibility", "no");
+      font_ = get_now("sub-font"), fonts_dir_ = get_now("sub-fonts-dir");
+      subtitles_ = std::make_unique<Subtitles>();
+      for (const char* name : {"sub-text", "sub-scale", "current-tracks/sub/codec", "video-params/w", "video-params/h", "video-params/par"}) watch(name);
       return;
     }
     const double load = static_cast<double>(w) * h * fps;
@@ -550,6 +578,26 @@ class Engine {
     }
   }
 
+  void write_subtitles() {
+    if (!subtitles_) return;
+    // Subtitles that are pictures (DVD, Blu-ray, digital TV) come without text.
+    const std::string codec = value("current-tracks/sub/codec");
+    if (show_subtitles_ && (codec == "hdmv_pgs_subtitle" || codec == "dvd_subtitle" || codec == "dvb_subtitle" || codec == "xsub") && !state_.needs_processor) {
+      log::warn("player: %s only works with the processor", codec.c_str());
+      state_.needs_processor = true;
+      return;
+    }
+    Subtitles::Look look;
+    if (show_subtitles_) look.text = value("sub-text");
+    look.w = static_cast<int>(number("video-params/w")), look.h = static_cast<int>(number("video-params/h"));
+    look.pixel_aspect = number("video-params/par");
+    if (const double s = number("sub-scale"); s > 0) look.scale = s;
+    int w = 0, h = 0;
+    if (!crop_.empty() && std::sscanf(crop_size(crop_, look.w, look.h, look.pixel_aspect).c_str(), "%dx%d", &w, &h) == 2)
+      look.left = (look.w - w) / 2, look.top = (look.h - h) / 2;
+    look.font = font_, look.fonts_dir = fonts_dir_;
+    subtitles_->show(look);
+  }
   std::string cropped() { return crop_size(crop_, static_cast<int>(number_now("video-params/w", "demux-w")), static_cast<int>(number_now("video-params/h", "demux-h")), std::strtod(get_now("video-params/par").c_str(), nullptr)); }
   double number_now(const char* name, const char* before) {
     const std::string v = get_now(name);
@@ -609,6 +657,7 @@ class Engine {
         // The counts are gone at the end of the file, but the log wants them.
         if (p->format != MPV_FORMAT_STRING && std::strstr(p->name, "drop-count")) break;
         values_[p->name] = p->format == MPV_FORMAT_STRING && p->data ? *static_cast<char**>(p->data) : "";
+        if (subtitles_ && (std::strstr(p->name, "sub") || std::strstr(p->name, "video-params"))) write_subtitles();
         break;
       }
       case MPV_EVENT_SET_PROPERTY_REPLY:
@@ -626,6 +675,7 @@ class Engine {
       case MPV_EVENT_FILE_LOADED: state_.loaded = true; break;
       case MPV_EVENT_PLAYBACK_RESTART:
         if (!video_ || hdmi_ || !had_picture_) state_.started = true;
+        if (!playing_) first_picture_ = seconds(began_);
         playing_ = true;
         break;
       case MPV_EVENT_END_FILE: {
@@ -651,6 +701,11 @@ class Engine {
   mpv_handle* mpv_ = nullptr;
   mpv_render_context* render_ = nullptr;
   WindowVideo window_;
+  std::unique_ptr<Subtitles> subtitles_;  // with the hardware decoder
+  bool show_subtitles_ = true;
+  std::string font_, fonts_dir_;
+  Clock::time_point began_{};
+  double first_picture_ = 0;
   std::string url_, crop_, wayland_, socket_;
   bool video_ = false, hdmi_ = false, live_ = false, processor_ = false, deinterlace_ = false;
   std::map<std::string, std::string> values_;  // of the properties mpv was asked to tell about
@@ -668,7 +723,7 @@ json describe(const State& s) {
   return {{"position", s.position_s}, {"duration", s.duration_s}, {"paused", s.paused}, {"buffering", s.buffering}, {"started", s.started},
           {"ended", s.ended}, {"failed", s.failed}, {"loaded", s.loaded}, {"video", s.has_video}, {"audio", s.has_audio},
           {"seekable", s.seekable}, {"error", s.error}, {"direct", s.direct}, {"decoder_failed", s.decoder_failed},
-          {"picture_failed", s.picture_failed}, {"heavy", s.heavy}};
+          {"needs_processor", s.needs_processor}, {"picture_failed", s.picture_failed}, {"heavy", s.heavy}};
 }
 
 }  // namespace

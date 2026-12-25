@@ -227,7 +227,7 @@ void Playback::resolve(double start_s) {
   link_ = 0;
   subtitle_ = -1;
   retries_ = monitor_retries_ = 0;
-  processor_ = false;
+  processor_ = decoder_again_ = false;
   start_s_ = start_s;
   // Known before the links are, so the right page opens at once.
   out_ = app_.video_out();
@@ -488,9 +488,17 @@ void Playback::tick(uint32_t now) {
     if (subtitle_ >= 0 && !subtitle_shown_) show_subtitle();
     subtitle_shown_ = true;
   }
-  if (state_.decoder_failed && !processor_) {
-    log::warn("the hardware decoder failed, going on with the processor");
+  if (state_.needs_processor && !processor_) {
     processor_ = true;
+    app_.toast->show("These subtitles are pictures. The video may not be smooth with them.", Toast::Kind::Info, 3500);
+    restart_at(position());
+    return;
+  }
+  if (state_.decoder_failed && !processor_) {
+    // One that worked and then hung mostly works again. One that never showed anything does not.
+    processor_ = decoder_again_ || !state_.started;
+    decoder_again_ = true;
+    log::warn("the hardware decoder failed, %s", processor_ ? "going on with the processor" : "trying it once more");
     restart_at(position());
     return;
   }
