@@ -163,14 +163,12 @@
     <string name="task_downloading">جارٍ التنزيل… %1$d%%</string>
     <string name="task_installed">تم التثبيت</string>
     <string name="task_installing">جارٍ التثبيت…</string>
-    <string name="task_removed">تمت الإزالة</string>
-    <string name="task_removing">جارٍ الإزالة…</string>
     <string name="task_sending">جارٍ الإرسال… %1$d%%</string>
     <string name="task_sent">تم الإرسال إلى مجلد Downloads</string>
     <string name="temperature">المعالج</string>
     <string name="this_phone">هذا الهاتف</string>
     <string name="tool_apps">التطبيقات المثبّتة</string>
-    <string name="tool_apps_sub">تحديث أو إزالة</string>
+    <string name="tool_apps_sub">عرض وتحديث</string>
     <string name="tool_power">الطاقة</string>
     <string name="tool_power_sub">إعادة تشغيل أو إيقاف</string>
     <string name="tool_send">إرسال ملفات</string>
@@ -215,8 +213,6 @@
         <item quantity="other">قبل %d أسبوع</item>
     </plurals>
     <string name="task_waiting">في الانتظار</string>
-    <string name="remove_text">سيُزال من جهازك، وقد تبقى إعداداته.</string>
-    <string name="remove_title">إزالة %1$s؟</string>
     <string name="github">مستودعات GitHub</string>
     <string name="github_sub">نسخك التجريبية، حتى من المستودعات الخاصة</string>
     <string name="github_text">ثبّت ملف ‎.deb من الإصدارات أو من أي فرع في المستودع. جهازك ينزّله بنفسه.</string>

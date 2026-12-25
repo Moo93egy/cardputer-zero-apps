@@ -177,15 +177,12 @@ func TestPairAndUse(t *testing.T) {
 	found := false
 	for _, a := range p.ok("apps.list", nil)["apps"].([]any) {
 		m := a.(map[string]any)
-		found = found || m["pkg"] == "clock" && m["version"] == "1.2" && m["removable"] == true
-		if m["pkg"] == "zerolink" && m["removable"] == true {
-			t.Fatal("zerolink must not remove itself")
-		}
+		found = found || m["pkg"] == "clock" && m["version"] == "1.2"
 	}
 	if !found {
 		t.Fatal("clock is not listed")
 	}
-	p.want("unsupported", "apps.remove", map[string]any{"pkg": "zerolink"})
+	p.want("unsupported", "apps.remove", map[string]any{"pkg": "clock", "sudo": "zero"}) // the store allows no app to remove others
 }
 
 func TestUploads(t *testing.T) {
@@ -263,23 +260,18 @@ func TestFragments(t *testing.T) {
 	}
 }
 
-// An install that is asked for while the same app is being removed must run after it.
-func TestInstallDuringRemoval(t *testing.T) {
+// The same install asked for twice is one job.
+func TestInstallTwice(t *testing.T) {
 	s, addr := start(t)
 	p := pairPhone(t, s, addr)
-	ask := func(m string) job {
+	ask := func() job {
 		t.Helper()
-		b, _ := json.Marshal(p.ok(m, map[string]any{"pkg": "cardterm", "sudo": "zero"})["job"])
+		b, _ := json.Marshal(p.ok("apps.install", map[string]any{"pkg": "cardterm", "sudo": "zero"})["job"])
 		var j job
 		json.Unmarshal(b, &j)
 		return j
 	}
-	remove := ask("apps.remove")
-	install := ask("apps.install")
-	if install.Kind != "install" || install.ID == remove.ID {
-		t.Fatalf("the phone waits for %+v", install)
-	}
-	if again := ask("apps.install"); again.ID != install.ID {
+	if first, again := ask(), ask(); first.Kind != "install" || again.ID != first.ID {
 		t.Fatal("the same install is queued twice")
 	}
 }
@@ -298,11 +290,11 @@ func TestFetchFromALink(t *testing.T) {
 		}
 	}
 	for _, a := range p.ok("apps.list", nil)["apps"].([]any) {
-		if m := a.(map[string]any); m["pkg"] == "demo-app" && m["removable"] == true {
+		if m := a.(map[string]any); m["pkg"] == "demo-app" {
 			return
 		}
 	}
-	t.Fatal("the app is not listed as removable")
+	t.Fatal("the app is not listed")
 }
 
 func TestDetails(t *testing.T) {
