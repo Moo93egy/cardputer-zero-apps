@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <chrono>
 #include <condition_variable>
+#include <cstdio>
 #include <cstring>
 #include <functional>
 #include <map>
@@ -667,6 +668,8 @@ json describe(const State& s) {
 }  // namespace
 
 int player_main(int socket, int memory) {
+  // When the Zero runs out of memory, the player goes, and not the desktop or the network.
+  if (std::FILE* f = std::fopen("/proc/self/oom_score_adj", "w")) std::fputs("800", f), std::fclose(f);
   void* at = mmap(nullptr, sizeof(Pictures), PROT_READ | PROT_WRITE, MAP_SHARED, memory, 0);
   const int wake = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
   if (at == MAP_FAILED || wake < 0) return 1;

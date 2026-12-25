@@ -11,7 +11,7 @@ Worker::Worker(std::string name, bool background)
         if (background) {
           const auto self = static_cast<id_t>(syscall(SYS_gettid));
           setpriority(PRIO_PROCESS, self, 15);
-          syscall(SYS_ioprio_set, 1 /* one thread */, 0, 3 << 13 /* when idle */);
+          syscall(SYS_ioprio_set, 1 /* one thread */, 0, 2 << 13 | 7 /* after the others */);
         }
         loop();
       }) {}
