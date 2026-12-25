@@ -103,6 +103,9 @@ The monitor stays black as long as ZLC is open, and videos play there and not on
 The Zero's desktop is drawn by the processor, so every enlarged picture is expensive, and there are only 64 MB of graphics
 memory. That is why ZLC gives the decoder few buffers and never uses the 3D chip. The player runs in a process of its own:
 when it hangs, ZLC ends it. **Settings → Hardware decoding: off** makes the processor do it all.
+Subtitles that are text are written into the decoder's pictures and cost nothing. Subtitles that are pictures (DVD, Blu-ray)
+need the processor, so a larger film may stutter with them.
+
 `ZLC_HDMI_WINDOW=direct` or `plain` forces one of the two ways.
 
 ## Files
