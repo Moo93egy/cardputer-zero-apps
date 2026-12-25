@@ -318,6 +318,8 @@ class Master : public Engine {
         log.add("Connected to " + link_->name());
         last_error.clear();
         retry = 500;
+      }
+      {
         std::lock_guard<std::mutex> l(m_);
         connected_ = true;
       }

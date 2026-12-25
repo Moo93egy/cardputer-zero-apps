@@ -44,7 +44,7 @@ class Controller : public Engine, private Runtime {
     }
     if ((ip_ & mask_) != (device_ip_ & mask_)) return close_all(), address_.remove(), "The device's IP address must be in the same subnet as the controller's";
     if (ip_ == device_ip_) return close_all(), address_.remove(), "The device and the controller need different IP addresses";
-    if (const std::string e = open_rpc(iface == "lo" ? ip_ : 0); !e.empty()) return close_all(), address_.remove(), e;
+    if (const std::string e = open_rpc(ip_); !e.empty()) return close_all(), address_.remove(), e;
     t0_ = now_us();
     log.add("PROFINET controller \"" + p_.station + "\" on " + iface + ", " + ip_text(ip_));
     run_thread();

@@ -120,6 +120,7 @@ if(FIELDRACK_BUILD_TESTS)
   enable_testing()
   add_executable(fieldrack_tests tests/tests.cpp)
   target_link_libraries(fieldrack_tests PRIVATE fieldrack_core)
+  target_compile_definitions(fieldrack_tests PRIVATE FIELDRACK_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
   # Runs one configuration without the screen: for tests against other Modbus and PROFINET software.
   add_executable(fieldrack_run tests/run.cpp)
   target_link_libraries(fieldrack_run PRIVATE fieldrack_core)

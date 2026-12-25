@@ -146,6 +146,7 @@ class Device : public Engine, private Runtime {
     Rpc ready_call;         // our ApplicationReady request
     int64_t ready_next = 0;
     int ready_tries = 0;
+    std::vector<ExpectedSub> wrong;
   };
 
   // ---------- addressing ----------
@@ -176,7 +177,7 @@ class Device : public Engine, private Runtime {
       mask_ = ip ? mask : 0;
       gateway_ = gateway;
     }
-    return open_rpc(iface_ == "lo" ? ip : 0);
+    return open_rpc(ip);  // bound to the address, so answers leave with it even when the port has others
   }
 
   void on_dcp(const Frame& f, const Dcp& d) {
@@ -424,14 +425,14 @@ class Device : public Engine, private Runtime {
     send_raw(w.b);
   }
 
-  void abort(uint32_t status, bool tell) {
+  void abort(uint32_t status, bool tell, bool released = false) {
     if (tell) {
       Alarm a{ar_.alarm_ref, kMyAlarmRef, 4, 0xffff, 0xfffe, Writer().u32(status ? status : 0xCF81FD11).b};
       send_raw(make_frame(ar_.mac, mac_, 0xfe01, make_alarm(a), 0xa000));
     }
     std::lock_guard<PiMutex> l(m_);
     ar_ = Ar{};
-    ++aborts_;
+    if (!released) ++aborts_;
     out_run_ = out_valid_ = false;
     memset(out_, 0, sizeof out_);
     memset(out_good_, 0, sizeof out_good_);
@@ -496,7 +497,7 @@ class Device : public Engine, private Runtime {
     for (const auto& d : done_answer_) send_rpc(d, from, false);
     if (after_answer_ == 1) {
       log.add("The controller released the connection");
-      abort(0, false);
+      abort(0, false, true);
     } else if (after_answer_ == 2) {
       ar_.params_done = true;
       ar_.ready_next = now_us();
@@ -588,6 +589,7 @@ class Device : public Engine, private Runtime {
       begin_block(w, 0x8104);
       put_diff(w, wrong);
       end_block(w, at);
+      n.wrong = wrong;
       log.add("The PLC expects " + std::to_string(wrong.size()) + " module(s) that FieldRack doesn't have");
     }
     if (c.properties & 0x40000000u) {
@@ -748,7 +750,10 @@ class Device : public Engine, private Runtime {
         }
         return true;
       case 0xe002:  // differences from the expected modules
-        return true;
+        if (ar_.wrong.empty()) return true;
+        begin_block(d, 0x8104);
+        put_diff(d, ar_.wrong);
+        break;
       case 0x800a: case 0x800b: case 0x800c: case 0xc00a: case 0xc00b: case 0xc00c: case 0xe00a: case 0xe00b: case 0xe00c: case 0xf00a: case 0xf00b: case 0xf00c:
       case 0xf80c:  // diagnosis: none
         return true;
