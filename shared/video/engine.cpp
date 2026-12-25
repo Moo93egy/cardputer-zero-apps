@@ -356,7 +356,7 @@ class Engine {
     if (!state_.direct || !state_.loaded || state_.paused || state_.buffering || state_.ended || state_.failed || state_.position_s != moved_to_) {
       moved_to_ = state_.position_s;
       moved_at_ = now;
-    } else if (std::chrono::duration<double>(now - moved_at_).count() > 8 && !state_.decoder_failed) {
+    } else if (std::chrono::duration<double>(now - moved_at_).count() > 6 && !state_.decoder_failed) {
       log::warn("player: the hardware decoder hangs");
       state_.decoder_failed = true;
     }
@@ -584,7 +584,8 @@ class Engine {
     if (!had_picture_) return;
     const char* forced = APP_GETENV("HDMI_WINDOW");  // tests: "direct" or "plain"
     const bool eight_bits = profile.find("10") == std::string::npos && profile.find("4:") == std::string::npos;
-    const int buffers = decoder_pictures(w, h);
+    int buffers = decoder_pictures(w, h);
+    if (const char* n = APP_GETENV("PICTURES"); n && buffers) buffers = std::atoi(n);  // tests
     state_.direct = hdmi_ && !wayland_.empty() && codec == "h264" && eight_bits && buffers && !processor_ && !deinterlace_;
     if (forced && hdmi_) state_.direct = std::string(forced) == "direct";
     log::info("player: open after %.1f s: %s %dx%d, %.0f pictures/s: %s", seconds(began_), codec.c_str(), w, h, fps,
@@ -594,7 +595,9 @@ class Engine {
       set_now("vo", "dmabuf-wayland");
       set_now("hwdec", "v4l2m2m");
       set_now("hwdec-extra-frames", "0");
-      if (!forced) set_now("vd-lavc-o", "pixel_format=bgr0,num_output_buffers=2,num_capture_buffers=" + std::to_string(buffers));
+      // One more than wanted: FFmpeg adds its extra_hw_frames, which is -1 when nobody sets it. With three pictures in all
+      // the decoder hung on the Zero.
+      if (!forced) set_now("vd-lavc-o", "pixel_format=bgr0,num_output_buffers=2,num_capture_buffers=" + std::to_string(buffers + 1));
       if (!crop_.empty()) set_now("vf", ""), set_now("video-crop", cropped());
       show_subtitles_ = get_now("sub-visibility") == "yes";
       set_now("sub-visibility", "no");

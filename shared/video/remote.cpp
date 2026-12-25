@@ -194,7 +194,7 @@ class RemotePlayer : public Player {
       const Heard h = listen();
       if (!stopping_) {
         if (since(stopping_at_) > 0.5) log::info("player: stopped after %.1f s", since(stopping_at_));
-      } else if (h == Heard::Gone || since(stopping_at_) > 6) {
+      } else if (h == Heard::Gone || since(stopping_at_) > 4) {
         log::warn("player: %s", h == Heard::Gone ? "closed unexpectedly while stopping" : "does not stop, killing it");
         const bool next = playing_;
         end();
