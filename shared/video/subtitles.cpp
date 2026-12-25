@@ -1,12 +1,9 @@
 #include "video/subtitles.h"
 
 #include <dlfcn.h>
-#include <fcntl.h>
 #include <linux/dma-buf.h>
-#include <linux/videodev2.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
-#include <sys/syscall.h>
 #include <unistd.h>
 
 #include <algorithm>
@@ -250,16 +247,6 @@ void write_into(const void* frame, const Overlay& o) {
   munmap(at, size);
   static bool told = false;
   if (!std::exchange(told, true)) log::info("player: subtitles are written into the pictures");
-}
-
-// FFmpeg asks the decoder's driver for read-only access to the pictures. Ours is to write, too.
-extern "C" __attribute__((visibility("default"))) int ioctl(int fd, unsigned long request, ...) noexcept {
-  va_list list;
-  va_start(list, request);
-  void* arg = va_arg(list, void*);
-  va_end(list);
-  if (request == VIDIOC_EXPBUF) static_cast<v4l2_exportbuffer*>(arg)->flags |= O_RDWR;
-  return static_cast<int>(syscall(SYS_ioctl, fd, request, arg));
 }
 
 // libmpv takes every decoded picture from FFmpeg through this function. This program's comes first in the search order of

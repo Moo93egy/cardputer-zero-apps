@@ -417,8 +417,14 @@ void test_audio_choice() {
   CHECK(player::audio_outputs_for("pulse/x") == "pulse,pipewire,alsa,");
 }
 
+void test_link_order() {
+  std::vector<media::Link> l = {{"a", "https://s.test/film.AVI?x=1.mp4", 720, {}, {}}, {"b", "https://s.test/film.mp4", 720, {}, {}}, {"c", "https://s.test/small.mp4", 480, {}, {}}};
+  media::sort_links(l, 720);
+  CHECK(l[0].name == "b" && l[1].name == "a" && l[2].name == "c");
+}
+
 void test_picture_sizes() {
-  CHECK(player::decoder_pictures(1280, 720) == 5);
+  CHECK(player::decoder_pictures(1280, 720) == 4);
   CHECK(player::decoder_pictures(1920, 1080) == 0);  // does not fit next to the desktop
 }
 
@@ -474,6 +480,7 @@ int main() {
   test_hdmi_detect();
   test_desktop_detect();
   test_audio_choice();
+  test_link_order();
   test_picture_sizes();
   test_phone_page();
   std::printf("%d checks, %d failed\n", g_checks, g_failed);

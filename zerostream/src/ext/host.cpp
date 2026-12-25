@@ -132,6 +132,11 @@ void Host::stop_locked() {
   kill(-pid_, SIGKILL);
   while (waitpid(pid_, nullptr, 0) < 0 && errno == EINTR) {
   }
+  // Behind the sandbox Java ends a little later. Its end of the socket closes once its memory is free, which the video needs.
+  const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+  char rest[4096];
+  for (pollfd p{out_, POLLIN, 0}; poll(&p, 1, ms_left(until)) > 0;)
+    if (const ssize_t n = read(out_, rest, sizeof rest); n == 0 || (n < 0 && errno != EINTR)) break;
   close(in_);
   close(out_);
   pid_ = -1;
@@ -145,8 +150,14 @@ Result<bool> Host::start_locked() {
   if (pid_ > 0) return R::of(true);
   if (const std::string why = missing(); !why.empty()) return R::fail(ErrorKind::Source, why);
   std::vector<std::string> args;
-  if (sandboxed()) args = sandbox(data_);
-  else log::warn("extensions: no sandbox here");
+  // When memory runs out, the extensions go first: before the player, which has 800.
+  if (exists("/usr/bin/choom")) args = {"/usr/bin/choom", "-n", "900", "--"};
+  if (sandboxed()) {
+    const auto box = sandbox(data_);
+    args.insert(args.end(), box.begin(), box.end());
+  } else {
+    log::warn("extensions: no sandbox here");
+  }
   const std::string runtime = runtime_dir();
   args.push_back(java());
   // Small and quick to start rather than fast in the long run: the Zero has 352 MB for everything.

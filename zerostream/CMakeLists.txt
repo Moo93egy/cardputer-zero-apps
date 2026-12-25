@@ -68,6 +68,7 @@ add_library(zerostream_core STATIC
   src/source/catalog.cpp
   src/store/config.cpp
   src/player/fake.cpp
+  ${ZEROSTREAM_VIDEO}/hls.cpp
   ${ZEROSTREAM_VIDEO}/player.cpp
   ${ZEROSTREAM_VIDEO}/remote.cpp
   src/platform/keys.cpp)
@@ -79,9 +80,9 @@ target_compile_options(zerostream_core PRIVATE -Wall -Wextra)
 if(MPV_FOUND)
   target_sources(zerostream_core PRIVATE ${ZEROSTREAM_VIDEO}/curtain.cpp ${ZEROSTREAM_VIDEO}/wayland.cpp)
   # All that needs libmpv. The Zero takes seconds to load that, so the app itself does without.
-  add_executable(zerostream-player src/player_main.cpp ${ZEROSTREAM_VIDEO}/alsa_monitor.cpp ${ZEROSTREAM_VIDEO}/engine.cpp ${ZEROSTREAM_VIDEO}/subtitles.cpp)
+  add_executable(zerostream-player src/player_main.cpp ${ZEROSTREAM_VIDEO}/alsa_monitor.cpp ${ZEROSTREAM_VIDEO}/decoder_memory.cpp ${ZEROSTREAM_VIDEO}/engine.cpp ${ZEROSTREAM_VIDEO}/subtitles.cpp)
   target_link_libraries(zerostream-player PRIVATE zerostream_core PkgConfig::MPV ${CMAKE_DL_LIBS})
-  set_target_properties(zerostream-player PROPERTIES ENABLE_EXPORTS ON)  # for subtitles.cpp
+  set_target_properties(zerostream-player PROPERTIES ENABLE_EXPORTS ON)  # for subtitles.cpp and decoder_memory.cpp
   target_compile_options(zerostream-player PRIVATE -Wall -Wextra)
   target_compile_definitions(zerostream-player PRIVATE APP_WITH_MPV=1)
   target_compile_definitions(zerostream_core PRIVATE APP_WITH_MPV=1)

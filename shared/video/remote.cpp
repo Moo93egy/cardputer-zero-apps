@@ -80,7 +80,9 @@ class RemotePlayer : public Player {
   void stop() override {
     if (playing_) {
       later_.clear();
-      if (!stopping_) {
+      if (!stopping_ && state_.direct && state_.decoder_failed && state_.started) {
+        end();  // it hangs in the decoder and would not answer
+      } else if (!stopping_) {
         tell(socket_, {{"do", "stop"}});
         stopping_ = true;
         stopping_at_ = Clock::now();
@@ -192,7 +194,7 @@ class RemotePlayer : public Player {
       const Heard h = listen();
       if (!stopping_) {
         if (since(stopping_at_) > 0.5) log::info("player: stopped after %.1f s", since(stopping_at_));
-      } else if (h == Heard::Gone || since(stopping_at_) > 6) {
+      } else if (h == Heard::Gone || since(stopping_at_) > 4) {
         log::warn("player: %s", h == Heard::Gone ? "closed unexpectedly while stopping" : "does not stop, killing it");
         const bool next = playing_;
         end();

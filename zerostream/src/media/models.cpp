@@ -220,7 +220,14 @@ void sort_links(std::vector<Link>& links, int max_height) {
     if (l.height <= max_height) return max_height - l.height;
     return 200000 + l.height;
   };
-  std::stable_sort(links.begin(), links.end(), [&](const Link& a, const Link& b) { return rank(a) < rank(b); });
+  // The hardware only decodes H.264, which these files hardly ever have.
+  auto old = [](const Link& l) {
+    const std::string path = lower(l.url.substr(0, l.url.find_first_of("?#")));
+    for (const std::string end : {".avi", ".ogv", ".webm", ".mpg", ".mpeg", ".wmv", ".flv"})
+      if (path.size() > end.size() && path.compare(path.size() - end.size(), end.size(), end) == 0) return true;
+    return false;
+  };
+  std::stable_sort(links.begin(), links.end(), [&](const Link& a, const Link& b) { return std::pair(rank(a), old(a)) < std::pair(rank(b), old(b)); });
 }
 
 const std::vector<Language>& languages() {
