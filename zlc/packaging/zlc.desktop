@@ -1,8 +1,0 @@
-[Desktop Entry]
-Name=ZLC
-Comment=Plays videos, music and streams from the SD card, USB drives and the network
-Exec=/usr/share/APPLaunch/bin/zlc
-Terminal=false
-Icon=share/images/zlc.png
-Type=Application
-Categories=AudioVideo;

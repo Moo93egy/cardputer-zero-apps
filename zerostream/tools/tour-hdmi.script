@@ -1,0 +1,13 @@
+# The player page while the video plays on the HDMI monitor.
+wait 500
+idle
+wait 400
+key down
+key enter
+idle
+wait 300
+key enter
+idle
+wait 1500
+shot 19-player-hdmi
+quit
