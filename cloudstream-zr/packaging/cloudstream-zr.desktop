@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=CloudStream ZR
+Comment=Unofficial: films and series from sources you choose
+Exec=/usr/share/APPLaunch/bin/cloudstream-zr
+Terminal=false
+Icon=share/images/cloudstream-zr.png
+Type=Application
+Categories=AudioVideo;
