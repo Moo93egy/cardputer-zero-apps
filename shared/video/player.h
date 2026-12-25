@@ -84,6 +84,7 @@ struct Tuning {
   std::string user_agent;   // empty: mpv's own
   bool local = false;       // a file: no network cache
   bool strongest_shortcuts = true;  // LCD: skip the loop filter for speed
+  std::vector<std::string> audio;  // addresses of sound that comes apart from the picture
   std::string crop;         // "16/9": cut the picture to this shape
   std::vector<std::pair<std::string, std::string>> properties;  // set before the file is opened: speed, subtitles, ...
 };

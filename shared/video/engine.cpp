@@ -15,6 +15,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <climits>
 #include <chrono>
 #include <condition_variable>
 #include <cstdio>
@@ -256,7 +257,8 @@ class Engine {
                              "decoder-frame-drop-count", "current-ao", "audio-device"})
       watch(name);
     char at[64];
-    std::snprintf(at, sizeof at, "start=%.2f", state_.position_s);
+    // Even "start=0" is a seek, and a seek to the start of an HLS film can skip its first part.
+    std::snprintf(at, sizeof at, state_.position_s > 0 ? "start=%.2f" : "start=none", state_.position_s);
     const char* now[] = {"loadfile", url_.c_str(), "replace", "-1", at, nullptr};
     const char* before_038[] = {"loadfile", url_.c_str(), "replace", at, nullptr};
     const bool old = mpv_client_api_version() < MPV_MAKE_VERSION(2, 3);
@@ -460,20 +462,23 @@ class Engine {
         if (const std::string c = j.value("connector", ""); !c.empty()) opt("drm-connector", c.c_str());
       }
     }
-    if (const auto headers = j.value("headers", std::vector<std::string>()); !headers.empty()) {
-      // A node list, not the string form: a header can contain commas.
-      std::vector<mpv_node> items(headers.size());
-      for (size_t i = 0; i < headers.size(); ++i) {
-        items[i].format = MPV_FORMAT_STRING;
-        items[i].u.string = const_cast<char*>(headers[i].c_str());
-      }
-      mpv_node_list list{static_cast<int>(items.size()), items.data(), nullptr};
-      mpv_node node{};
-      node.format = MPV_FORMAT_NODE_ARRAY;
-      node.u.list = &list;
-      if (const int rc = mpv_set_option(mpv_, "http-header-fields", MPV_FORMAT_NODE, &node); rc < 0)
-        log::warn("mpv option http-header-fields rejected: %s", mpv_error_string(rc));
+    // Node lists, not the string form: a header can contain commas, an address colons.
+    list("http-header-fields", j.value("headers", std::vector<std::string>()));
+    list("audio-files", j.value("audio", std::vector<std::string>()));
+  }
+
+  void list(const char* name, const std::vector<std::string>& texts) {
+    if (texts.empty()) return;
+    std::vector<mpv_node> items(texts.size());
+    for (size_t i = 0; i < texts.size(); ++i) {
+      items[i].format = MPV_FORMAT_STRING;
+      items[i].u.string = const_cast<char*>(texts[i].c_str());
     }
+    mpv_node_list all{static_cast<int>(items.size()), items.data(), nullptr};
+    mpv_node node{};
+    node.format = MPV_FORMAT_NODE_ARRAY;
+    node.u.list = &all;
+    if (const int rc = mpv_set_option(mpv_, name, MPV_FORMAT_NODE, &node); rc < 0) log::warn("mpv option %s rejected: %s", name, mpv_error_string(rc));
   }
 
   bool make_render() {
@@ -492,7 +497,8 @@ class Engine {
     int w = 0, h = 0;
     double fps = 0;
     std::string codec, profile;
-    const long most = hdmi_ ? kChannelBitrate : 0;
+    const std::string limit = get_now("hls-bitrate");  // the app may have set its own
+    const long most = limit == "max" || limit == "no" ? LONG_MAX : std::strtol(limit.c_str(), nullptr, 10);
     long rate = -1;
     const json tracks = json::parse(get_now("track-list"), nullptr, false);
     for (const auto& t : tracks.is_array() ? tracks : json::array()) {

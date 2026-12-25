@@ -56,7 +56,7 @@ class RemotePlayer : public Player {
     json message = where(out);
     message.update({{"do", "start"}, {"url", url}, {"at", start_s}, {"video", video}, {"volume", volume}, {"headers", headers},
                     {"live", tuning.live}, {"processor", tuning.processor}, {"buffer", tuning.buffer}, {"agent", tuning.user_agent},
-                    {"local", tuning.local}, {"shortcuts", tuning.strongest_shortcuts}, {"crop", tuning.crop}, {"properties", options}});
+                    {"local", tuning.local}, {"shortcuts", tuning.strongest_shortcuts}, {"crop", tuning.crop}, {"properties", options}, {"audio", tuning.audio}});
     tell(socket_, message);
     hdmi_ = out.hdmi;
     return true;
