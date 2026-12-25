@@ -25,7 +25,7 @@ struct Range {
 struct Body {
   std::vector<BodyVertex> vertices;
   std::vector<uint16_t> indices;
-  Range figure, face, hair[kHairStyles], shadow;  // the shadow is the same body with fewer corners
+  Range figure, face, hair[kHairStyles];
 };
 Body make_body();
 
