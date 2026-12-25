@@ -1,6 +1,6 @@
 # Install layout and Debian package for the Cardputer Zero (the layout the APPLaunch launcher
 # expects for store apps):
-#   /usr/share/APPLaunch/bin/smartzeros
+#   /usr/share/APPLaunch/bin/smartzeros, smartzeros-player
 #   /usr/share/APPLaunch/applications/iptv-smartzeros.desktop
 #   /usr/share/APPLaunch/share/images/smartzeros.png
 #   /usr/share/iptv-smartzeros/fonts/
@@ -9,7 +9,7 @@
 set(SMARTZEROS_MAINTAINER "Moo93egy <218486756+Moo93egy@users.noreply.github.com>"
     CACHE STRING "Maintainer field of the .deb (the store rejects a placeholder)")
 
-install(TARGETS smartzeros RUNTIME DESTINATION share/APPLaunch/bin COMPONENT smartzeros)
+install(TARGETS smartzeros smartzeros-player RUNTIME DESTINATION share/APPLaunch/bin COMPONENT smartzeros)
 install(FILES "${PROJECT_SOURCE_DIR}/packaging/iptv-smartzeros.desktop" DESTINATION share/APPLaunch/applications COMPONENT smartzeros)
 install(FILES "${PROJECT_SOURCE_DIR}/assets/images/smartzeros.png" DESTINATION share/APPLaunch/share/images COMPONENT smartzeros)
 install(DIRECTORY "${PROJECT_SOURCE_DIR}/assets/fonts/" DESTINATION share/iptv-smartzeros/fonts COMPONENT smartzeros)

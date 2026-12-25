@@ -15,7 +15,7 @@ void error(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
 // File descriptor of the log file, or -1. Used by the crash handler (async-signal-safe write).
 int fd();
 
-// Removes the access token and api_key values from text before it is logged.
+// Removes passwords, tokens and all of an address but its host from text before it is logged.
 std::string redact(const std::string& text);
 
 }  // namespace smartzeros::log

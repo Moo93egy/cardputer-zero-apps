@@ -47,6 +47,9 @@ endif()
 
 pkg_check_modules(MPV IMPORTED_TARGET mpv)
 
+# Playback, shared with the other video apps.
+set(SMARTZEROS_VIDEO "${CMAKE_CURRENT_SOURCE_DIR}/../shared/video")
+
 # Core library: no LVGL, so the unit tests build fast and run anywhere.
 add_library(smartzeros_core STATIC
   src/core/log.cpp
@@ -58,22 +61,31 @@ add_library(smartzeros_core STATIC
   src/iptv/models.cpp
   src/iptv/source.cpp
   src/store/config.cpp
-  src/player/player.cpp
+  src/player/fake.cpp
+  ${SMARTZEROS_VIDEO}/hls.cpp
+  ${SMARTZEROS_VIDEO}/player.cpp
+  ${SMARTZEROS_VIDEO}/remote.cpp
   src/platform/keys.cpp)
-target_include_directories(smartzeros_core PUBLIC src)
+target_include_directories(smartzeros_core PUBLIC src "${SMARTZEROS_VIDEO}/..")
 target_include_directories(smartzeros_core SYSTEM PRIVATE third_party)
-target_compile_definitions(smartzeros_core PUBLIC SMARTZEROS_VERSION="${PROJECT_VERSION}")
+target_compile_definitions(smartzeros_core PUBLIC SMARTZEROS_VERSION="${PROJECT_VERSION}" APP_NAMESPACE=smartzeros APP_NAME="SmartZeros" APP_ENV="SMARTZEROS_")
 target_link_libraries(smartzeros_core PUBLIC nlohmann_json::nlohmann_json CURL::libcurl ZLIB::ZLIB Threads::Threads)
 target_compile_options(smartzeros_core PRIVATE -Wall -Wextra)
 if(MPV_FOUND)
-  target_sources(smartzeros_core PRIVATE src/player/alsa_monitor.cpp src/player/desktop_video.cpp src/tv/frames.cpp src/tv/gl.cpp src/tv/wayland.cpp)
-  target_link_libraries(smartzeros_core PUBLIC PkgConfig::MPV ${CMAKE_DL_LIBS})
-  target_compile_definitions(smartzeros_core PRIVATE SMARTZEROS_WITH_MPV=1)
+  target_sources(smartzeros_core PRIVATE ${SMARTZEROS_VIDEO}/curtain.cpp ${SMARTZEROS_VIDEO}/wayland.cpp)
+  target_compile_definitions(smartzeros_core PRIVATE APP_WITH_MPV=1)
+  # All that needs libmpv. The Zero takes seconds to load that, so the app itself does without.
+  add_executable(smartzeros-player src/player_main.cpp ${SMARTZEROS_VIDEO}/alsa_monitor.cpp ${SMARTZEROS_VIDEO}/decoder_memory.cpp
+                 ${SMARTZEROS_VIDEO}/engine.cpp ${SMARTZEROS_VIDEO}/subtitles.cpp)
+  target_link_libraries(smartzeros-player PRIVATE smartzeros_core PkgConfig::MPV ${CMAKE_DL_LIBS})
+  set_target_properties(smartzeros-player PROPERTIES ENABLE_EXPORTS ON)  # for subtitles.cpp and decoder_memory.cpp
+  target_compile_options(smartzeros-player PRIVATE -Wall -Wextra)
+  target_compile_definitions(smartzeros-player PRIVATE APP_WITH_MPV=1)
   message(STATUS "SmartZeros: playback with libmpv")
 elseif(SMARTZEROS_REQUIRE_MPV)
   message(FATAL_ERROR "SmartZeros: libmpv (mpv.pc) not found. Install libmpv-dev in the sysroot (tools/make-sysroot.sh).")
 else()
-  target_compile_definitions(smartzeros_core PRIVATE SMARTZEROS_WITH_MPV=0)
+  target_compile_definitions(smartzeros_core PRIVATE APP_WITH_MPV=0)
   message(WARNING "SmartZeros: libmpv not found, only the demo player is built")
 endif()
 

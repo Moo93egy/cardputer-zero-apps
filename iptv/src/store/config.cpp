@@ -186,7 +186,7 @@ Config load(const std::string& dir, bool* damaged) {
   c.live_format = num(j, "live_format", 0) == 1 ? LiveFormat::Hls : LiveFormat::Ts;
   const int b = num(j, "buffer", 1);
   c.buffer = (b >= 0 && b <= 2) ? static_cast<Buffer>(b) : Buffer::Normal;
-  c.hwdec = num(j, "hwdec", 0) != 0;
+  c.processor_only = num(j, "processor_only", 0) != 0;
   c.hide_adult = num(j, "hide_adult", 1) != 0;
   c.clock_24h = num(j, "clock_24h", 1) != 0;
   c.epg_offset_min = std::clamp(num(j, "epg_offset_min", 0), -720, 720);
@@ -214,7 +214,7 @@ bool save(const std::string& dir, const Config& c) {
             {"hdmi_sound", c.hdmi_sound_on_monitor ? 1 : 0},
             {"live_format", static_cast<int>(c.live_format)},
             {"buffer", static_cast<int>(c.buffer)},
-            {"hwdec", c.hwdec ? 1 : 0},
+            {"processor_only", c.processor_only ? 1 : 0},
             {"hide_adult", c.hide_adult ? 1 : 0},
             {"clock_24h", c.clock_24h ? 1 : 0},
             {"epg_offset_min", c.epg_offset_min},

@@ -22,7 +22,9 @@
 #include "iptv/source.h"
 #include "net/url.h"
 #include "platform/keys.h"
-#include "player/player.h"
+#include "core/log.h"
+#include "video/hls.h"
+#include "video/player.h"
 #include "store/config.h"
 
 namespace {
@@ -338,6 +340,23 @@ void test_refresh() {
   CHECK(pl.all(Kind::Live).value.size() == 2);
 }
 
+void test_redact() {
+  const std::string t = log::redact("opening http://tv.example.com:8080/live/user/secret/12.ts now, https://u:p@h.tv/x?password=y");
+  CHECK(t.find("secret") == std::string::npos && t.find("user") == std::string::npos && t.find("u:p") == std::string::npos);
+  CHECK(t.find("tv.example.com:8080") != std::string::npos && t.find(" now") != std::string::npos);
+}
+
+// The playlist of a channel, as Xtream servers and playlists give it: one variant stays.
+void test_variant() {
+  const std::string master =
+      "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360\nlow.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=2300000,RESOLUTION=1280x720\n"
+      "mid.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=6000000,RESOLUTION=1920x1080\nhigh.m3u8\n";
+  const std::string one = player::one_variant(master, "http://h/live/u/p/5.m3u8", 2500000);
+  CHECK(one.find("http://h/live/u/p/mid.m3u8") != std::string::npos);
+  CHECK(one.find("low") == std::string::npos && one.find("high") == std::string::npos);
+  CHECK(player::one_variant("#EXTM3U\n#EXTINF:6,\na.ts\n", "http://h/x.m3u8", 2500000).empty());
+}
+
 void test_fuzz() {
   // Random bytes and cut-off answers must never crash a parser.
   std::mt19937 rng(7);
@@ -587,6 +606,8 @@ int main() {
   test_xmltv_and_source_m3u();
   test_source_xtream();
   test_refresh();
+  test_redact();
+  test_variant();
   test_fuzz();
   test_store();
   test_format();
