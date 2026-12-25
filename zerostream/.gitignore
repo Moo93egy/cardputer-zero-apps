@@ -1,0 +1,7 @@
+build*/
+runtime/**/build/
+runtime/.gradle/
+runtime/.kotlin/
+.gradle/
+.kotlin/
+dist/*.deb
