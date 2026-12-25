@@ -59,7 +59,7 @@ class SettingsScreen : public TabScreen {
       case Row::HdmiSound: c.hdmi_sound_on_monitor = !c.hdmi_sound_on_monitor; break;
       case Row::Autoplay: c.autoplay_next = !c.autoplay_next; break;
       case Row::Buffer: c.buffer = static_cast<store::Buffer>((static_cast<int>(c.buffer) + 3 + dir) % 3); break;
-      case Row::Hwdec: c.hwdec = !c.hwdec; break;
+      case Row::Hwdec: c.processor_only = !c.processor_only; break;
       case Row::Clock: c.clock_24h = !c.clock_24h; break;
       case Row::ClearHistory:
         if (cycle) return true;
@@ -114,7 +114,7 @@ class SettingsScreen : public TabScreen {
                     {"HDMI monitor", monitor, true},
                     {"Play next episode", c.autoplay_next ? "On" : "Off", false},
                     {"Buffer for live channels", pick(buffer[static_cast<int>(c.buffer)]), false},
-                    {"Hardware decoding", c.hwdec ? "On (try it if video stutters)" : "Off (safe)", false},
+                    {"Hardware decoding", c.processor_only ? "Off" : "Auto", false},
                     {"Clock", c.clock_24h ? "24 hours" : "12 hours", false},
                     {"Extensions can run", missing.empty() ? "Yes" : "No, see the Extensions page", true},
                     {"Clear watch history", "", false},

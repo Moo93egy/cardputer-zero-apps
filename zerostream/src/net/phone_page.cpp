@@ -100,7 +100,8 @@ struct PhonePage::Connection {
 
 bool PhonePage::start(std::string& error) {
   stop();
-  code_ = random_code();
+  const char* fixed = std::getenv("ZEROSTREAM_PHONE_CODE");  // tests
+  code_ = fixed && *fixed ? fixed : random_code();
   listen_ = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
   if (code_.empty() || listen_ < 0) {
     error = "Cannot open the page for the phone";

@@ -46,6 +46,9 @@ endif()
 
 pkg_check_modules(MPV IMPORTED_TARGET mpv)
 
+# Playback, shared with the other video apps.
+set(ZEROSTREAM_VIDEO "${CMAKE_CURRENT_SOURCE_DIR}/../shared/video")
+
 # Core library: no LVGL, so the unit tests build fast and run anywhere.
 add_library(zerostream_core STATIC
   src/core/log.cpp
@@ -64,22 +67,28 @@ add_library(zerostream_core STATIC
   src/source/extension.cpp
   src/source/catalog.cpp
   src/store/config.cpp
-  src/player/player.cpp
+  src/player/fake.cpp
+  ${ZEROSTREAM_VIDEO}/player.cpp
+  ${ZEROSTREAM_VIDEO}/remote.cpp
   src/platform/keys.cpp)
-target_include_directories(zerostream_core PUBLIC src)
+target_include_directories(zerostream_core PUBLIC src "${ZEROSTREAM_VIDEO}/..")
 target_include_directories(zerostream_core SYSTEM PRIVATE third_party)
-target_compile_definitions(zerostream_core PUBLIC ZEROSTREAM_VERSION="${PROJECT_VERSION}")
+target_compile_definitions(zerostream_core PUBLIC ZEROSTREAM_VERSION="${PROJECT_VERSION}" APP_NAMESPACE=zerostream APP_NAME="ZeroStream" APP_ENV="ZEROSTREAM_")
 target_link_libraries(zerostream_core PUBLIC nlohmann_json::nlohmann_json CURL::libcurl Threads::Threads)
 target_compile_options(zerostream_core PRIVATE -Wall -Wextra)
 if(MPV_FOUND)
-  target_sources(zerostream_core PRIVATE src/player/alsa_monitor.cpp src/player/desktop_video.cpp src/tv/frames.cpp src/tv/gl.cpp src/tv/wayland.cpp)
-  target_link_libraries(zerostream_core PUBLIC PkgConfig::MPV ${CMAKE_DL_LIBS})
-  target_compile_definitions(zerostream_core PRIVATE ZEROSTREAM_WITH_MPV=1)
+  target_sources(zerostream_core PRIVATE ${ZEROSTREAM_VIDEO}/curtain.cpp ${ZEROSTREAM_VIDEO}/wayland.cpp)
+  # All that needs libmpv. The Zero takes seconds to load that, so the app itself does without.
+  add_executable(zerostream-player src/player_main.cpp ${ZEROSTREAM_VIDEO}/alsa_monitor.cpp ${ZEROSTREAM_VIDEO}/engine.cpp)
+  target_link_libraries(zerostream-player PRIVATE zerostream_core PkgConfig::MPV ${CMAKE_DL_LIBS})
+  target_compile_options(zerostream-player PRIVATE -Wall -Wextra)
+  target_compile_definitions(zerostream-player PRIVATE APP_WITH_MPV=1)
+  target_compile_definitions(zerostream_core PRIVATE APP_WITH_MPV=1)
   message(STATUS "ZeroStream: playback with libmpv")
 elseif(ZEROSTREAM_REQUIRE_MPV)
   message(FATAL_ERROR "ZeroStream: libmpv (mpv.pc) not found. Install libmpv-dev in the sysroot (tools/make-sysroot.sh).")
 else()
-  target_compile_definitions(zerostream_core PRIVATE ZEROSTREAM_WITH_MPV=0)
+  target_compile_definitions(zerostream_core PRIVATE APP_WITH_MPV=0)
   message(WARNING "ZeroStream: libmpv not found, only the demo player is built")
 endif()
 

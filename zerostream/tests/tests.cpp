@@ -24,7 +24,7 @@
 #include "net/phone_page.h"
 #include "net/url.h"
 #include "platform/keys.h"
-#include "player/player.h"
+#include "video/player.h"
 #include "source/archive.h"
 #include "source/catalog.h"
 #include "source/extension.h"
@@ -417,6 +417,11 @@ void test_audio_choice() {
   CHECK(player::audio_outputs_for("pulse/x") == "pulse,pipewire,alsa,");
 }
 
+void test_picture_sizes() {
+  CHECK(player::decoder_pictures(1280, 720) == 5);
+  CHECK(player::decoder_pictures(1920, 1080) == 0);  // does not fit next to the desktop
+}
+
 void test_phone_page() {
   net::PhonePage page;
   std::string error, text;
@@ -469,6 +474,7 @@ int main() {
   test_hdmi_detect();
   test_desktop_detect();
   test_audio_choice();
+  test_picture_sizes();
   test_phone_page();
   std::printf("%d checks, %d failed\n", g_checks, g_failed);
   return g_failed == 0 ? 0 : 1;

@@ -19,7 +19,7 @@ Only use sources that are allowed to share what they show.
   network. The page exists only while the code is on the screen, and its address changes every time.
 - **Home** of the source you pick, **search** in all sources together, **library** with favorites and history.
 - Resume, next episode by itself, several links per title with the next one tried when one fails, subtitles.
-- HDMI: full screen on the monitor, with the Zero as the remote control.
+- HDMI: full screen on the monitor, with the Zero as the remote control. The monitor stays black as long as the app is open.
 
 ## Which extensions run
 
@@ -70,7 +70,8 @@ scripts/build-deb.sh                                  # arm64 .deb for the Zero
 | `src/source` | the sources: the Internet Archive, extensions, and the list of both |
 | `src/ext` | repositories, downloads, the sandboxed host process |
 | `src/ui` | the pages |
-| `src/player`, `src/tv` | playback with libmpv, HDMI |
+| `../shared/video`, `src/player_main.cpp` | playback with libmpv in a process of its own, HDMI (shared with our other video apps) |
+| `tools/zero-check.sh` | tries a package on a real Zero over ssh |
 | `runtime/host` | the Java side ([protocol](runtime/PROTOCOL.md)) |
 | `runtime/library` | the part of CloudStream's library that extensions are built against |
 

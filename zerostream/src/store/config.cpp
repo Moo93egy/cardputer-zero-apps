@@ -112,7 +112,7 @@ Config load(const std::string& dir, bool* damaged) {
   c.hdmi_sound_on_monitor = num(j, "hdmi_sound", 1) != 0;
   const int b = num(j, "buffer", 1);
   c.buffer = (b >= 0 && b <= 2) ? static_cast<Buffer>(b) : Buffer::Normal;
-  c.hwdec = num(j, "hwdec", 0) != 0;
+  c.processor_only = num(j, "processor_only", 0) != 0;
   c.clock_24h = num(j, "clock_24h", 1) != 0;
   c.autoplay_next = num(j, "autoplay_next", 1) != 0;
   return c;
@@ -130,7 +130,7 @@ bool save(const std::string& dir, const Config& c) {
             {"output", static_cast<int>(c.output)},
             {"hdmi_sound", c.hdmi_sound_on_monitor ? 1 : 0},
             {"buffer", static_cast<int>(c.buffer)},
-            {"hwdec", c.hwdec ? 1 : 0},
+            {"processor_only", c.processor_only ? 1 : 0},
             {"clock_24h", c.clock_24h ? 1 : 0},
             {"autoplay_next", c.autoplay_next ? 1 : 0}};
   return write_atomic(dir + "/config.json", j.dump(2, ' ', false, json::error_handler_t::replace));

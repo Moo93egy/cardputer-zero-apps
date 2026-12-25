@@ -29,7 +29,7 @@ struct Config {
   Output output = Output::Auto;
   bool hdmi_sound_on_monitor = true;
   Buffer buffer = Buffer::Normal;
-  bool hwdec = false;          // try the Pi's hardware H.264 decoder (off: software, the safe choice)
+  bool processor_only = false;  // never use the hardware decoder
   bool clock_24h = true;
   bool autoplay_next = true;   // series: play the next episode
 };

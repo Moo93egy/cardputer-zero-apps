@@ -10,7 +10,7 @@
 #include "lvgl.h"
 #include "media/models.h"
 #include "platform/keys.h"
-#include "player/player.h"
+#include "video/player.h"
 #include "source/catalog.h"
 #include "store/config.h"
 #include "ui/images.h"
@@ -113,6 +113,10 @@ class Playback {
   void give_up(const std::string& why);
   void save_progress();
   void show_subtitle();
+  // The same link again from this spot: another screen, or another way to decode.
+  void restart_at(double at);
+  // Where the video is, or will start.
+  double position() const { return state_.started ? state_.position_s : start_s_; }
   // Keeps the monitor covered as long as the output setting includes it, and follows it being plugged in and out.
   void watch_monitor();
 
@@ -128,7 +132,9 @@ class Playback {
   bool loading_ = false;
   int ticket_ = 0;          // links for a title that was left are dropped
   player::VideoOut out_;
-  bool force_lcd_ = false;  // the monitor failed or was unplugged: stay on the LCD for this queue
+  bool processor_ = false;  // the hardware decoder failed on this title
+  bool heavy_told_ = false;
+  int monitor_retries_ = 0;  // no picture on the monitor: once more before giving up
   player::State state_;
   double start_s_ = 0;      // where the current link was asked to start
   uint32_t started_ms_ = 0;
@@ -190,7 +196,7 @@ class App {
   std::shared_ptr<std::atomic<int>> search_ticket = std::make_shared<std::atomic<int>>(0);
 
   // Where the next video goes, from the Output setting and the HDMI port ($ZEROSTREAM_OUTPUT=lcd|hdmi overrides).
-  player::VideoOut video_out() const;
+  player::VideoOut video_out(bool any = false) const;
   bool monitor_connected() const;
   std::string clock(time_t t) const { return media::clock_text(t, config.clock_24h); }
   bool toggle_favorite(const media::Entry& e);

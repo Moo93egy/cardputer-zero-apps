@@ -1,6 +1,6 @@
 # Install layout and Debian package for the Cardputer Zero (the layout the APPLaunch launcher
 # expects for store apps):
-#   /usr/share/APPLaunch/bin/zerostream
+#   /usr/share/APPLaunch/bin/zerostream, zerostream-player
 #   /usr/share/APPLaunch/applications/zerostream.desktop
 #   /usr/share/APPLaunch/share/images/zerostream.png
 #   /usr/share/zerostream/fonts/
@@ -10,7 +10,7 @@
 set(ZEROSTREAM_MAINTAINER "Moo93egy <218486756+Moo93egy@users.noreply.github.com>"
     CACHE STRING "Maintainer field of the .deb (the store rejects a placeholder)")
 
-install(TARGETS zerostream RUNTIME DESTINATION share/APPLaunch/bin COMPONENT zerostream)
+install(TARGETS zerostream zerostream-player RUNTIME DESTINATION share/APPLaunch/bin COMPONENT zerostream)
 install(FILES "${PROJECT_SOURCE_DIR}/packaging/zerostream.desktop" DESTINATION share/APPLaunch/applications COMPONENT zerostream)
 install(FILES "${PROJECT_SOURCE_DIR}/assets/images/zerostream.png" DESTINATION share/APPLaunch/share/images COMPONENT zerostream)
 install(DIRECTORY "${PROJECT_SOURCE_DIR}/assets/fonts/" DESTINATION share/zerostream/fonts COMPONENT zerostream)

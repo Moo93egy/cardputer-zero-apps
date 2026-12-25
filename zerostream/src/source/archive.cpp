@@ -30,7 +30,8 @@ const Section kSections[] = {
     {"Film noir", "Film_Noir"},         {"Classic TV", "classic_tv"},        {"Silent films", "silent_films"},
     {"Cartoons", "animationandcartoons"},
 };
-const char* const kPublicDomain = "mediatype:movies AND licenseurl:*publicdomain*";
+// With a file that plays: of some titles only the description is left.
+const char* const kPublicDomain = "mediatype:movies AND licenseurl:*publicdomain* AND format:(h.264 OR \"512Kb MPEG4\" OR MPEG4 OR \"h.264 IA\")";
 
 // Some fields are a text in one item and a list in the next.
 std::string text(const json& j, const char* key) {

@@ -12,6 +12,7 @@
 #include "core/log.h"
 #include "net/http.h"
 #include "platform/platform.h"
+#include "player/fake.h"
 #include "ui/demo_server.h"
 #include "ui/images.h"
 #include "ui/script.h"
@@ -165,14 +166,14 @@ bool App::monitor_connected() const {
   return player::find_connected_hdmi(c);
 }
 
-player::VideoOut App::video_out() const {
+player::VideoOut App::video_out(bool any) const {
   player::VideoOut out;
   const char* forced = std::getenv("ZEROSTREAM_OUTPUT");
   const std::string f = forced ? forced : "";
   if (f == "lcd") return out;
   player::HdmiConnector c;
   const bool found = player::find_connected_hdmi(c);
-  const bool want = f == "hdmi" || config.output == store::Output::Hdmi || (config.output == store::Output::Auto && found);
+  const bool want = any || f == "hdmi" || config.output == store::Output::Hdmi || (config.output == store::Output::Auto && found);
   if (!want) return out;
   if (!found && f != "hdmi") return out;  // asked for HDMI but no monitor: the caller says so
   out.hdmi = true;
@@ -182,7 +183,6 @@ player::VideoOut App::video_out() const {
   out.drm_device = found ? c.device : "/dev/dri/card0";
   out.drm_connector = found ? c.connector : "HDMI-A-1";
   out.monitor_sound = config.hdmi_sound_on_monitor;
-  out.save_memory = config.hwdec;
   return out;
 }
 
@@ -216,8 +216,7 @@ void Playback::play(std::vector<media::Entry> queue, int index, double start_s) 
   stop();
   queue_ = std::move(queue);
   index_ = index;
-  force_lcd_ = false;
-  resolve(start_s);
+    resolve(start_s);
 }
 
 void Playback::resolve(double start_s) {
@@ -227,10 +226,11 @@ void Playback::resolve(double start_s) {
   links_ = {};
   link_ = 0;
   subtitle_ = -1;
-  retries_ = 0;
+  retries_ = monitor_retries_ = 0;
+  processor_ = false;
   start_s_ = start_s;
   // Known before the links are, so the right page opens at once.
-  out_ = force_lcd_ ? player::VideoOut{} : app_.video_out();
+  out_ = app_.video_out();
   const media::Entry item = current();
   if (!app_.catalog->has(item.source)) {
     give_up("The extension of this title is not installed");
@@ -275,30 +275,26 @@ void Playback::start_link(double start_s) {
   subtitle_shown_ = false;
   const media::Entry& item = current();
   const media::Link& link = links_.links[static_cast<size_t>(link_)];
-  out_ = player::VideoOut{};
-  if (!force_lcd_) {
-    out_ = app_.video_out();
-    if (!out_.hdmi && app_.config.output == store::Output::Hdmi && !app_.monitor_connected()) {
-      app_.toast->show("No monitor on the HDMI port. Playing here.", Toast::Kind::Warning, 3000);
-    }
+  heavy_told_ = false;
+  out_ = app_.video_out();
+  if (!out_.hdmi && app_.config.output == store::Output::Hdmi && !app_.monitor_connected()) {
+    app_.toast->show("No monitor on the HDMI port. Playing here.", Toast::Kind::Warning, 3000);
   }
+  const store::Config& c = app_.config;
   player::Tuning tune;
   tune.live = item.kind == media::Kind::Live;
-  tune.hwdec = app_.config.hwdec;
-  tune.buffer = static_cast<int>(app_.config.buffer);
-  tune.max_height = app_.config.quality > 0 ? app_.config.quality : out_.hdmi ? 720 : 360;
+  tune.processor = processor_ || c.processor_only;
+  tune.buffer = static_cast<int>(c.buffer);
   tune.audio = link.audio;
-  tune.sub_lang = app_.config.subtitles;
+  // Of the variants of a stream, the one of about this many lines.
+  const int lines = c.quality > 0 ? c.quality : out_.hdmi ? 720 : 360;
+  tune.properties.emplace_back("hls-bitrate", lines <= 360 ? "900000" : lines <= 480 ? "1600000" : lines <= 720 ? "2500000" : "7000000");
+  if (c.subtitles.empty()) tune.properties.emplace_back("sid", "no");
+  else tune.properties.emplace_back("slang", c.subtitles);
+  // The small screen needs bigger letters than a television.
+  if (!out_.hdmi) tune.properties.emplace_back("sub-scale", "1.7");
   log::info("playing link %d of %zu: %s, %d lines", link_ + 1, links_.links.size(), link.name.c_str(), link.height);
-  bool ok = engine_->start(link.url, start_s, true, app_.config.volume, link.headers, out_, tune);
-  if (!ok && out_.hdmi) {
-    log::warn("HDMI output failed (%s), falling back to the LCD", engine_->poll(now_).error.c_str());
-    app_.toast->show("Could not use the HDMI monitor. Playing here.", Toast::Kind::Warning, 3000);
-    out_ = player::VideoOut{};
-    force_lcd_ = true;
-    ok = engine_->start(link.url, start_s, true, app_.config.volume, link.headers, out_, tune);
-  }
-  if (!ok) {
+  if (!engine_->start(link.url, start_s, true, c.volume, link.headers, out_, tune)) {
     give_up(engine_->poll(now_).error);
     return;
   }
@@ -315,7 +311,7 @@ void Playback::give_up(const std::string& why) {
 
 void Playback::link_failed(const std::string& why) {
   log::warn("link %d failed: %s", link_ + 1, why.c_str());
-  const double at = std::max(start_s_, state_.position_s);
+  const double at = position();
   save_progress();
   engine_->stop();
   if (link_ + 1 >= static_cast<int>(links_.links.size())) {
@@ -353,7 +349,8 @@ std::string Playback::link_text() const {
 }
 
 void Playback::show_subtitle() {
-  engine_->set_subtitle(subtitle_ < 0 ? "" : links_.subtitles[static_cast<size_t>(subtitle_)].url);
+  if (subtitle_ < 0) engine_->set("sid", "no");
+  else engine_->command({"sub-add", links_.subtitles[static_cast<size_t>(subtitle_)].url, "select"});
 }
 
 void Playback::cycle_subtitles() {
@@ -381,6 +378,12 @@ void Playback::stop() {
   engine_->stop();
   active_ = false;
   loading_ = false;
+}
+
+void Playback::restart_at(double at) {
+  save_progress();
+  engine_->stop();
+  start_link(is_live() ? 0 : at);
 }
 
 void Playback::next() {
@@ -415,7 +418,7 @@ void Playback::toggle_pause() {
 
 void Playback::seek(double seconds) {
   if (!active_ || loading_ || is_live()) return;
-  engine_->seek_relative(seconds);
+  engine_->command({"seek", std::to_string(seconds), "relative"});
 }
 
 void Playback::change_volume(int delta) {
@@ -433,12 +436,8 @@ void Playback::switch_output() {
   }
   app_.config.output = to_hdmi ? store::Output::Hdmi : store::Output::Lcd;
   app_.save();
-  force_lcd_ = false;
-  const double at = is_live() ? 0 : state_.position_s;
-  save_progress();
-  engine_->stop();
   app_.toast->show(to_hdmi ? "Playing on the HDMI monitor" : "Playing on the Cardputer screen", Toast::Kind::Info, 2000);
-  start_link(at);
+  restart_at(position());
 }
 
 bool Playback::render(uint8_t* buf, int w, int h, size_t stride) {
@@ -451,31 +450,27 @@ void Playback::watch_monitor() {
   monitor_gone_ = there ? 0 : monitor_gone_ + 1;
   if (there && monitor_seen_ && !monitor_there_) {
     log::info("HDMI monitor plugged in");
-    force_lcd_ = false;
-    move_to_monitor_ = active_ && !out_.hdmi;
+      move_to_monitor_ = active_ && !out_.hdmi;
   }
   if (there || monitor_gone_ >= 2) {
     monitor_there_ = there;
     monitor_seen_ = true;
   }
-  const double at = is_live() ? 0 : state_.position_s;
   if (monitor_gone_ >= 2 && active_ && !loading_ && out_.hdmi) {
     log::info("HDMI monitor unplugged, playing on the LCD");
     app_.toast->show("Monitor unplugged. Playing here.", Toast::Kind::Info, 2500);
-    save_progress();
-    engine_->stop();
-    start_link(at);
+    restart_at(position());
   }
   if (monitor_gone_ == 1) return;  // decide next time
-  const player::VideoOut out = app_.video_out();
-  engine_->hold_monitor(out.hdmi && !(active_ && force_lcd_) ? &out : nullptr, now_);
+  // The desktop stays covered as long as the app is open, also while a video plays on the small screen.
+  const player::VideoOut held = app_.video_out(true), out = app_.video_out();
+  engine_->hold_monitor(held.hdmi ? &held : nullptr, now_);
+  if (!active_ || loading_) engine_->prepare(out);
   if (!active_ || out_.hdmi || !out.hdmi) move_to_monitor_ = false;
   // Plugging it in starts the desktop, which takes a while: move once our window is there.
   if (move_to_monitor_ && !loading_ && engine_->holds_monitor()) {
     move_to_monitor_ = false;
-    save_progress();
-    engine_->stop();
-    start_link(at);
+    restart_at(position());
   }
 }
 
@@ -488,27 +483,30 @@ void Playback::tick(uint32_t now) {
   if (!active_ || loading_) return;
   const bool ran = state_.started;
   state_ = engine_->poll(now);
-  if (out_.hdmi && engine_->video_output_failed()) {
-    log::warn("HDMI playback failed (%s), moving to the LCD", state_.error.c_str());
-    app_.toast->show("The HDMI monitor did not work. Playing here.", Toast::Kind::Warning, 3000);
-    const double at = is_live() ? 0 : std::max(start_s_, state_.position_s);
-    engine_->stop();
-    force_lcd_ = true;
-    start_link(at);
-    return;
-  }
   if (state_.started && !ran) {
     save_progress();
     if (subtitle_ >= 0 && !subtitle_shown_) show_subtitle();
     subtitle_shown_ = true;
   }
-  if (engine_->decoder_stuck()) {
-    app_.toast->show("The hardware decoder hangs. Going on without it.", Toast::Kind::Warning, 4000);
-    const double at = is_live() ? 0 : std::max(start_s_, state_.position_s);
-    save_progress();
-    engine_->stop();
-    start_link(at);
+  if (state_.decoder_failed && !processor_) {
+    log::warn("the hardware decoder failed, going on with the processor");
+    processor_ = true;
+    restart_at(position());
     return;
+  }
+  if (state_.picture_failed) {
+    if (monitor_retries_++ == 0) {
+      log::warn("no picture on the monitor, trying once more");
+      restart_at(position());
+      return;
+    }
+    save_progress();
+    give_up("The monitor shows no picture. Choose the Cardputer in Settings");
+    return;
+  }
+  if (!state_.heavy.empty() && !state_.failed && !heavy_told_) {
+    heavy_told_ = true;
+    app_.toast->show("Much for the Zero (" + state_.heavy + "). It may not be smooth.", Toast::Kind::Warning, 4000);
   }
   if ((state_.failed || state_.ended) && is_live() && state_.started && retries_ < 3) {
     // Live streams drop now and then: tune in again.
@@ -519,8 +517,8 @@ void Playback::tick(uint32_t now) {
     start_link(0);
     return;
   }
-  if (state_.failed || (!state_.started && (state_.ended || now - started_ms_ > 45000))) {
-    link_failed(state_.error.empty() ? "The video does not start" : state_.error);
+  if (state_.failed || (!state_.started && (state_.ended || now - started_ms_ > (state_.loaded ? 40000u : 25000u)))) {
+    link_failed(!state_.heavy.empty() && state_.failed ? "Too much for the Zero: " + state_.heavy : state_.error.empty() ? "The video does not start" : state_.error);
     return;
   }
   if (state_.ended) {
@@ -578,7 +576,7 @@ std::unique_ptr<Screen> make_tab_screen(App& app, Tab tab) {
 
 namespace {
 std::atomic<bool> g_quit{false};
-constexpr unsigned kQuitSeconds = 2;  // the launcher kills us a second later
+constexpr unsigned kQuitSeconds = 1;  // the launcher kills us two seconds later
 
 // A hanging player or download must not keep the program from ending.
 void on_quit_signal(int) {
@@ -604,6 +602,10 @@ int run() {
   std::signal(SIGINT, on_quit_signal);
   std::signal(SIGTERM, on_quit_signal);
   std::signal(SIGALRM, on_quit_late);
+  app.demo = env_on("ZEROSTREAM_DEMO");
+  // First of all, the desktop on the monitor goes.
+  auto engine = app.demo || env_on("ZEROSTREAM_FAKE_PLAYER") ? player::make_fake_player() : player::make_player();
+  if (const player::VideoOut out = app.video_out(true); out.hdmi) engine->hold_monitor(&out, platform::tick_ms());
   net::global_init();
 
   lv_init();
@@ -620,7 +622,6 @@ int run() {
   app.fonts = load_fonts();
   bool damaged = false;
   app.config = store::load(app.dir, &damaged);
-  app.demo = env_on("ZEROSTREAM_DEMO");
   std::unique_ptr<net::Http> http;
   if (app.demo) http = make_demo_server();
   else http = std::make_unique<net::CurlHttp>();
@@ -636,7 +637,7 @@ int run() {
     Navigator nav(screen);
     Toast toast(lv_layer_top(), app.fonts);
     if (!player::has_media_engine()) log::error("this build has no media engine (libmpv): playback will fail");
-    Playback playback(app, player::make_player(app.demo || env_on("ZEROSTREAM_FAKE_PLAYER")));
+    Playback playback(app, std::move(engine));
     app.api = &api;
     app.bulk = &bulk;
     app.nav = &nav;
@@ -730,7 +731,6 @@ int run() {
   app.catalog.reset();
   net::global_cleanup();
   log::info("bye");
-  if (player::left_behind()) _exit(0);
   return 0;
 }
 

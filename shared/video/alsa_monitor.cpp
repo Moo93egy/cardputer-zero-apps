@@ -1,12 +1,11 @@
-#include "player/alsa_monitor.h"
+#include "video/alsa_monitor.h"
 
 #include <dlfcn.h>
 
 #include <fstream>
 
-#include "core/log.h"
 
-namespace zerostream::player {
+namespace APP_NAMESPACE::player {
 
 std::string find_alsa_monitor(const std::string& cards_file) {
   std::string card, line;
@@ -46,4 +45,4 @@ std::string find_alsa_monitor(const std::string& cards_file) {
   return "";
 }
 
-}  // namespace zerostream::player
+}  // namespace APP_NAMESPACE::player

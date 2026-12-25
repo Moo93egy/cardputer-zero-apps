@@ -11,8 +11,8 @@ cmake -S . -B build-arm64 -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/aarch64-cross.cm
   -DUSE_DESKTOP=OFF -DZEROSTREAM_BUILD_TESTS=OFF -DZEROSTREAM_REQUIRE_MPV=ON -DCMAKE_BUILD_TYPE=Release
 cmake --build build-arm64
 # Never package a binary that can only show the demo picture.
-if ! readelf -d build-arm64/zerostream | grep -q 'NEEDED.*libmpv\.so'; then
-  echo "error: build-arm64/zerostream is not linked against libmpv" >&2
+if ! readelf -d build-arm64/zerostream-player | grep -q 'NEEDED.*libmpv\.so'; then
+  echo "error: build-arm64/zerostream-player is not linked against libmpv" >&2
   exit 1
 fi
 mkdir -p dist
