@@ -363,8 +363,6 @@ func (ss *session) call(r request) (any, error) {
 		return s.install(ctx, p.Pkg, p.Sudo)
 	case "apps.fetch":
 		return s.fetch(ctx, p)
-	case "apps.remove":
-		return s.remove(ctx, p.Pkg, p.Sudo)
 	case "jobs":
 		return map[string]any{"jobs": s.listJobs()}, nil
 	case "upload.begin":
@@ -542,11 +540,10 @@ func (s *server) apps(ctx context.Context) ([]sysx.App, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Offline the catalogue may be missing: then only apps installed from a file can be removed.
+	// Offline the catalogue may be missing, and with it some titles.
 	reg, _ := s.reg.get(ctx, false)
 	for i := range apps {
 		_, known := reg[apps[i].Pkg]
-		apps[i].Removable = apps[i].Pkg != "zerolink" && (known || s.st.isLocal(apps[i].Pkg))
 		if known && apps[i].Title == apps[i].Pkg {
 			apps[i].Title = reg[apps[i].Pkg].Title
 		}
@@ -652,33 +649,8 @@ func (s *server) fetch(ctx context.Context, p params) (any, error) {
 			return err
 		}
 		s.installed(pkg, version)
-		return s.st.addLocal(pkg)
+		return nil
 	}})
-}
-
-func (s *server) remove(ctx context.Context, pkg, sudo string) (any, error) {
-	apps, err := s.apps(ctx)
-	if err != nil {
-		return nil, err
-	}
-	for _, a := range apps {
-		if a.Pkg != pkg {
-			continue
-		}
-		if !a.Removable {
-			return nil, sysx.Errf("unsupported", "%s is part of the system and cannot be removed here.", a.Title)
-		}
-		if err := s.sys.CheckRoot(ctx, sudo); err != nil {
-			return nil, err
-		}
-		return s.add(&job{Kind: "remove", Pkg: pkg, Title: a.Title, run: func(j *job) error {
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
-			defer cancel()
-			s.publish(j, func() { j.State = "removing" })
-			return s.sys.RemovePkg(ctx, pkg)
-		}})
-	}
-	return nil, sysx.Errf("not_found", "This app is not installed.")
 }
 
 // ---- uploads ----
@@ -786,7 +758,7 @@ func (ss *session) endUpload(ctx context.Context, p params) (any, error) {
 				return err
 			}
 			s.installed(pkg, version)
-			return s.st.addLocal(pkg)
+			return nil
 		}})
 	}
 	return nil, sysx.Errf("bad_request", "Unknown kind of upload.")

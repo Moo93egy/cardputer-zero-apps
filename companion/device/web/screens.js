@@ -3,7 +3,7 @@ import { newer } from './version.js'
 import { picks } from './store.js'
 import * as github from './github.js'
 import { $, el, s, icon, pill, tile, panel, section, strip, empty, wait, bar, fact, line, meter, usage, secret, dialog, toast, picture, size, unit, duration, day, lang } from './ui.js'
-import { S, screens, call, draw, open, back, home, keep, setLook, run, withPassword, problem, retryNow, unpair, install, updates, updateAll, remove, fetchFile, send, over, taskText, refreshStore, loadPhones, start } from './app.js'
+import { S, screens, call, draw, open, back, home, keep, setLook, run, withPassword, problem, retryNow, unpair, install, updates, updateAll, fetchFile, send, over, taskText, refreshStore, loadPhones, start } from './app.js'
 
 const outside = (href, ...c) => el('a', { href, target: '_blank', rel: 'noopener noreferrer', class: 'pill grey big wide' }, ...c)
 const title = (text, badge, end) => el('header.title', {}, el('h1', { dir: 'auto' }, text), badge && el('span.badge', {}, badge), el('span.grow'), end)
@@ -258,7 +258,6 @@ screens.detail = (pkg) => {
       a.maker && el('button.link.maker', { type: 'button', onclick: () => open('maker', a.github) }, initial(a.maker), a.maker), el('div', {}, ...a.categories.slice(0, 2).map((c) => el('span.tag', {}, categoryName(c)))))),
     appState(a, true),
     t?.state === 'failed' && taskLine(t),
-    h?.removable && pill(s('remove'), 'grey big wide', () => remove(pkg, a.title), { ic: 'trash_2', disabled: S.busy.has(pkg) || (t && !over(t)) }),
     a.shots.length > 0 && el('div.scroll', {}, ...a.shots.map((u) => picture2(u, 'full')).filter(Boolean)),
     panel(el('b', { dir: 'auto' }, a.summary), a.description && a.description !== a.summary && el('p.text', { dir: 'auto' }, a.description)),
     panel(fact(s('version'), a.version + (h && h.version !== a.version ? ` (${s('on_device', h.version)})` : '')),
@@ -281,8 +280,7 @@ screens.shelf = (kind) => {
   loading ? wait() : !list.length && !others.length && empty('package', s('empty'), s(!S.installed && kind !== 'saved' && kind !== 'history' ? 'empty_offline' : 'empty_' + kind)),
   kind === 'updates' && list.length > 1 && pill(s('update_all'), 'solid big wide', updateAll, { ic: 'refresh_cw', disabled: !open_.length, busy: S.busy.has('all') }),
   ...list.map(card),
-  ...(others.length ? [section(s('not_from_store')), lines(...others.map((o) => line('package', 'blue', o.title || o.pkg, { key: o.pkg, sub: `${o.pkg} ${o.version}`,
-    end: o.removable && pill(s('remove'), 'grey', () => remove(o.pkg, o.title || o.pkg), { busy: S.busy.has(o.pkg) || S.tasks.some((t) => t.pkg === o.pkg && !over(t)) }) })))] : []),
+  ...(others.length ? [section(s('not_from_store')), lines(...others.map((o) => line('package', 'blue', o.title || o.pkg, { key: o.pkg, sub: `${o.pkg} ${o.version}` })))] : []),
   ].filter(Boolean)
 }
 

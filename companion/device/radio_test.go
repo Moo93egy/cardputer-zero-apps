@@ -10,7 +10,7 @@ import (
 )
 
 // TestRadio is the phone in test-radio/run.sh: it pairs over Bluetooth, brings the device
-// onto Wi-Fi, and installs and removes a package over Wi-Fi.
+// onto Wi-Fi, and installs packages over Wi-Fi.
 func TestRadio(t *testing.T) {
 	link := os.Getenv("ZEROLINK_RADIO")
 	if link == "" {
@@ -127,13 +127,31 @@ func TestRadio(t *testing.T) {
 	installed := false
 	for _, a := range p.ok("apps.list", nil)["apps"].([]any) {
 		m := a.(map[string]any)
-		installed = installed || m["pkg"] == "zl-hello" && m["removable"] == true
+		installed = installed || m["pkg"] == "zl-hello"
 	}
 	if !installed {
 		t.Fatal("zl-hello is not listed")
 	}
-	p.ok("apps.remove", map[string]any{"pkg": "zl-hello"}) // the password is still remembered
-	finish()
+	// Neither a request nor an install may remove another app. run.sh checks that zl-hello is still there.
+	p.want("unsupported", "apps.remove", map[string]any{"pkg": "zl-hello", "sudo": sudo})
+	rival, err := os.ReadFile("/tmp/zl-rival.deb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, code = p.upload("deb", "zl-rival.deb", rival, ""); code != "" { // the password is still remembered
+		t.Fatal("upload:", code)
+	}
+	for end := time.Now().Add(90 * time.Second); ; time.Sleep(time.Second) {
+		jobs = p.ok("jobs", nil)["jobs"].([]any)
+		j := jobs[len(jobs)-1].(map[string]any)
+		if j["pkg"] == "zl-rival" && j["state"] == "failed" {
+			t.Log("the app in conflict:", j["error"])
+			break
+		}
+		if j["state"] == "done" || time.Now().After(end) {
+			t.Fatal("an app in conflict was not refused:", j)
+		}
+	}
 	time.Sleep(time.Until(joined.Add(65 * time.Second))) // a list older than a minute is refreshed
 	found = false
 	for _, n := range p.ok("wifi.scan", nil)["networks"].([]any) {

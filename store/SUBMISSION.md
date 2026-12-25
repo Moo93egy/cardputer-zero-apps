@@ -14,7 +14,7 @@
 | ZeroKick | `soccer/` | zerokick | KICK | in review |
 | ZLC | `zlc/` | zlc | ZLCP | not submitted |
 | LabDash | `homelab-dashboard/` | labdash | LDSH | not submitted |
-| ZeroLink | `companion/` | zerolink | ZLNK | no: it can remove other apps, which the store does not allow |
+| ZeroLink | `companion/` | zerolink | ZLNK | not yet: 0.6.0, which cannot remove other apps, is the version to submit |
 
 The version of each app is in its `app-builder.json`. Every listing has English, Simplified Chinese (zh-CN) and
 Arabic (ar) titles and summaries.
