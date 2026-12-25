@@ -12,6 +12,7 @@
 | Beyond Earth | `beyond-earth/` | beyond-earth | BYND | yes |
 | Dirt Duel | `dirt-duel/` | dirt-duel | DIRT | in review |
 | ZeroKick | `soccer/` | zerokick | KICK | in review |
+| ZLC | `zlc/` | zlc | ZLCP | not submitted |
 | ZeroStream | `zerostream/` | zerostream | ZSTR | not submitted |
 | LabDash | `homelab-dashboard/` | labdash | LDSH | not submitted |
 | ZeroLink | `companion/` | zerolink | ZLNK | not yet: 0.6.0, which cannot remove other apps, is the version to submit |
