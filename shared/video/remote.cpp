@@ -80,7 +80,9 @@ class RemotePlayer : public Player {
   void stop() override {
     if (playing_) {
       later_.clear();
-      if (!stopping_) {
+      if (!stopping_ && state_.direct && state_.decoder_failed && state_.started) {
+        end();  // it hangs in the decoder and would not answer
+      } else if (!stopping_) {
         tell(socket_, {{"do", "stop"}});
         stopping_ = true;
         stopping_at_ = Clock::now();

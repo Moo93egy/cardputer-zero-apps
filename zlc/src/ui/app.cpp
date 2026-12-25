@@ -1012,7 +1012,7 @@ bool global_key(App& app, const KeyEvent& k) {
       default: break;
     }
   }
-  if (pb.can_skip() && k.key == Key::Char && k.ch == 'n' && !k.ctrl && app.nav->top() && !app.nav->top()->wants_text()) {
+  if (pb.can_skip() && (k.key == Key::Next || (k.key == Key::Char && k.ch == 'n' && !k.ctrl)) && app.nav->top() && !app.nav->top()->wants_text()) {
     pb.jump_to(pb.place() + 1);
     if (pb.active()) app.nav->push(make_player_screen(app));
     return true;

@@ -61,6 +61,7 @@ add_library(zlc_core STATIC
   src/media/drives.cpp
   src/media/probe.cpp
   src/store/config.cpp
+  ${ZLC_VIDEO}/hls.cpp
   ${ZLC_VIDEO}/player.cpp
   ${ZLC_VIDEO}/remote.cpp
   src/platform/keys.cpp)
@@ -72,9 +73,9 @@ target_compile_options(zlc_core PRIVATE -Wall -Wextra)
 if(MPV_FOUND)
   target_sources(zlc_core PRIVATE ${ZLC_VIDEO}/curtain.cpp ${ZLC_VIDEO}/wayland.cpp)
   # All that needs libmpv. The Zero takes seconds to load that, so the app itself does without.
-  add_executable(zlc-player src/player_main.cpp ${ZLC_VIDEO}/alsa_monitor.cpp ${ZLC_VIDEO}/engine.cpp ${ZLC_VIDEO}/subtitles.cpp)
+  add_executable(zlc-player src/player_main.cpp ${ZLC_VIDEO}/alsa_monitor.cpp ${ZLC_VIDEO}/decoder_memory.cpp ${ZLC_VIDEO}/engine.cpp ${ZLC_VIDEO}/subtitles.cpp)
   target_link_libraries(zlc-player PRIVATE zlc_core PkgConfig::MPV ${CMAKE_DL_LIBS})
-  set_target_properties(zlc-player PROPERTIES ENABLE_EXPORTS ON)  # for subtitles.cpp
+  set_target_properties(zlc-player PROPERTIES ENABLE_EXPORTS ON)  # for subtitles.cpp and decoder_memory.cpp
   target_compile_options(zlc-player PRIVATE -Wall -Wextra)
   target_compile_definitions(zlc-player PRIVATE APP_WITH_MPV=1)
   target_compile_definitions(zlc_core PRIVATE APP_WITH_MPV=1)

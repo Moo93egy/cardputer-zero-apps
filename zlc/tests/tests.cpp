@@ -19,6 +19,7 @@
 #include "media/files.h"
 #include "media/playlist.h"
 #include "platform/keys.h"
+#include "video/hls.h"
 #include "video/player.h"
 #include "video/subtitles.h"
 #include "store/config.h"
@@ -403,6 +404,27 @@ void test_picture_sizes() {
   CHECK(player::crop_size("", 1280, 720, 1).empty());
 }
 
+void test_one_variant() {
+  const std::string url = "https://a.example/live/tv/master.m3u8?t=1/2";
+  CHECK(player::complete_address("x/y.m3u8", url) == "https://a.example/live/tv/x/y.m3u8");
+  CHECK(player::complete_address("/y.m3u8?a=b:c", url) == "https://a.example/y.m3u8?a=b:c");
+  CHECK(player::complete_address("//b.example/y", url) == "https://b.example/y");
+  CHECK(player::complete_address("http://b.example/y", url) == "http://b.example/y");
+  const std::string head = "#EXTM3U\r\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"s\",NAME=\"a, b=c\",URI=\"s.m3u8\"\r\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"t\",URI=\"t.m3u8\"\n"
+                           "#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"u\",URI=\"u.m3u8\"\n";
+  const auto variant = [](const char* rate, const char* size, const char* more, const char* name) {
+    return std::string("#EXT-X-STREAM-INF:BANDWIDTH=") + rate + ",RESOLUTION=" + size + more + "\n" + name + "\n";
+  };
+  const std::string text = head + variant("900000", "640x360", ",CODECS=\"avc1.4d,mp4a\",AUDIO=\"s\"", "lo") + variant("2000000", "1280x720", ",CODECS=\"avc1.4d,mp4a\",AUDIO=\"s\"", "mid") +
+                           variant("2100000", "1280x720", ",CODECS=\"hvc1.1\"", "hevc") + variant("2200000", "1280x720", ",FRAME-RATE=50.000", "fast") + variant("2300000", "1920x1080", "", "big");
+  const std::string one = player::one_variant(text, url, 2500000);
+  CHECK(one.find("/tv/mid\n") != std::string::npos && one.find("lo\n") == std::string::npos && one.find("hevc") == std::string::npos);
+  CHECK(one.find("NAME=\"a, b=c\",URI=\"https://a.example/live/tv/s.m3u8\"") != std::string::npos);
+  CHECK(one.find("t.m3u8") == std::string::npos && one.find("u.m3u8") == std::string::npos);
+  CHECK(player::one_variant(text, url, 0).find("/tv/lo\n") != std::string::npos);
+  CHECK(player::one_variant("#EXTM3U\n#EXTINF:4,\na.ts\n", url, 0).empty());
+}
+
 void test_subtitles() {
   // Clear, half see-through white, solid red; the last pixel of each row is not touched.
   player::Overlay o;
@@ -433,6 +455,7 @@ int main() {
   test_desktop_detect();
   test_audio_choice();
   test_picture_sizes();
+  test_one_variant();
   test_subtitles();
   std::printf("%d checks, %d failed\n", g_checks, g_failed);
   return g_failed == 0 ? 0 : 1;

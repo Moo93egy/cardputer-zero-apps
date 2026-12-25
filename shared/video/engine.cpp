@@ -4,6 +4,7 @@
 //  - "direct", for H.264 up to about 720p: the hardware decoder writes 32-bit pictures into graphics memory, and the
 //    desktop puts them on the screen as they are (mpv's dmabuf-wayland). A fifth of one core in all, nothing late.
 //  - The processor decodes, draws into our own window (window.h), and the desktop enlarges that. About 20 pictures a second.
+#include <fcntl.h>
 #include <malloc.h>
 #include <mpv/client.h>
 #include <mpv/render.h>
@@ -19,13 +20,17 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <functional>
 #include <map>
 #include <mutex>
 #include <thread>
+#include <tuple>
 
+#include "net/http.h"
 #include "video/alsa_monitor.h"
+#include "video/hls.h"
 #include "video/player.h"
 #include "video/subtitles.h"
 #include "video/window.h"
@@ -153,6 +158,36 @@ class WindowVideo {
   std::atomic<bool> too_slow_{false}, lost_{false};
 };
 
+// Fetches a channel's playlist on a thread that nobody waits for.
+struct Lookup {
+  std::mutex mutex;
+  bool done = false;
+  std::string playlist, error;  // both empty: mpv is to open the address itself
+};
+std::shared_ptr<Lookup> look_up(const std::string& url, const json& j, long most, int wake) {
+  auto found = std::make_shared<Lookup>();
+  net::HttpRequest r;
+  r.url = url;
+  r.user_agent = j.value("agent", "");
+  if (r.user_agent.empty()) r.user_agent = "libmpv";  // as mpv says when it asks
+  r.connect_timeout_ms = 8000;
+  r.max_body = 1 << 20;
+  for (const auto& h : j.value("headers", std::vector<std::string>()))
+    if (const size_t colon = h.find(": "); colon != std::string::npos) r.headers.emplace_back(h.substr(0, colon), h.substr(colon + 2));
+  std::thread([found, r, most, wake] {
+    const net::HttpResponse a = net::CurlHttp().send(r);
+    {
+      std::lock_guard<std::mutex> lock(found->mutex);
+      if (a.status == 200) found->playlist = one_variant(a.body, a.effective_url, most);
+      else if (a.status == 0) found->error = "no answer: " + a.error;
+      found->done = true;
+    }
+    const uint64_t one = 1;
+    (void)!write(wake, &one, sizeof one);
+  }).detach();
+  return found;
+}
+
 struct Sound {
   std::string device;  // empty: mpv's default
   bool stereo = false;
@@ -227,6 +262,7 @@ class Engine {
       log::info("player: stopped at %.0f s, %s late (%ld at the start), %s skipped", state_.position_s, value("frame-drop-count").c_str(), std::max(0L, late_at_start_), value("decoder-frame-drop-count").c_str());
     const auto began = Clock::now();
     subtitles_ = nullptr;
+    forget_playlist();
     const char* halt[] = {"stop", nullptr};  // breaks off whatever waits for a server
     mpv_command_async(mpv_, 0, halt);
     window_.stop();
@@ -271,11 +307,16 @@ class Engine {
     for (const char* name : {"time-pos", "duration", "pause", "paused-for-cache", "vid", "aid", "seekable", "vo-configured", "frame-drop-count",
                              "decoder-frame-drop-count", "current-ao", "audio-device"})
       watch(name);
+    if (url_.rfind("http", 0) == 0 && url_.find(".m3u8") != std::string::npos) lookup_ = look_up(url_, j, bitrate_limit(), wake_);
+    else load(url_);
+  }
+
+  void load(const std::string& address) {
     char at[64];
     // Even "start=0" is a seek, and a seek to the start of an HLS film can skip its first part.
     std::snprintf(at, sizeof at, state_.position_s > 0 ? "start=%.2f" : "start=none", state_.position_s);
-    const char* now[] = {"loadfile", url_.c_str(), "replace", "-1", at, nullptr};
-    const char* before_038[] = {"loadfile", url_.c_str(), "replace", at, nullptr};
+    const char* now[] = {"loadfile", address.c_str(), "replace", "-1", at, nullptr};
+    const char* before_038[] = {"loadfile", address.c_str(), "replace", at, nullptr};
     const bool old = mpv_client_api_version() < MPV_MAKE_VERSION(2, 3);
     if (const int rc = mpv_command_async(mpv_, 0, old ? before_038 : now); rc < 0) fail(std::string("cannot open the stream: ") + mpv_error_string(rc));
   }
@@ -287,6 +328,8 @@ class Engine {
       if (!e || e->event_id == MPV_EVENT_NONE) break;
       handle(e);
     }
+    if (lookup_) looked_up();
+    if (decoder_is_short() && state_.direct) state_.decoder_failed = true;
     const auto now = Clock::now();
     if (!mpv_ || std::chrono::duration<double>(now - looked_at_).count() < 0.25) return state_;
     looked_at_ = now;
@@ -303,6 +346,10 @@ class Engine {
       logged_ = true;
       const std::string ao = value("current-ao");
       log::info("player: playing after %.1f s, audio output %s, device %s", first_picture_, ao.empty() ? "none" : ao.c_str(), value("audio-device").c_str());
+    }
+    for (const auto& [what, is, was] : {std::tuple{"paused", state_.paused, &was_paused_}, {"waiting for data", state_.buffering, &was_buffering_}}) {
+      if (playing_ && is != *was) log::info("player: %s%s at %.0f s", is ? "" : "no longer ", what, state_.position_s);
+      *was = is;
     }
     if (playing > 5 && late_at_start_ < 0) late_at_start_ = static_cast<long>(number("frame-drop-count"));
     // Playing, but the time stands still: the hardware decoder hangs.
@@ -520,8 +567,7 @@ class Engine {
     int w = 0, h = 0;
     double fps = 0;
     std::string codec, profile;
-    const std::string limit = get_now("hls-bitrate");  // the app may have set its own
-    const long most = limit == "max" || limit == "no" ? LONG_MAX : std::strtol(limit.c_str(), nullptr, 10);
+    const long most = bitrate_limit();
     long rate = -1;
     const json tracks = json::parse(get_now("track-list"), nullptr, false);
     for (const auto& t : tracks.is_array() ? tracks : json::array()) {
@@ -576,6 +622,42 @@ class Engine {
         state_.picture_failed = true;
       }
     }
+  }
+
+  long bitrate_limit() {  // the app may have set its own
+    const std::string limit = get_now("hls-bitrate");
+    return limit == "max" || limit == "no" ? LONG_MAX : std::strtol(limit.c_str(), nullptr, 10);
+  }
+
+  void looked_up() {
+    std::string playlist, error;
+    {
+      std::lock_guard<std::mutex> lock(lookup_->mutex);
+      if (!lookup_->done) return;
+      playlist = lookup_->playlist, error = lookup_->error;
+    }
+    lookup_ = nullptr;
+    log::info("player: playlist after %.1f s%s", seconds(began_), playlist.empty() ? "" : ", took one variant");
+    if (!error.empty()) return fail(error);
+    if (!playlist.empty()) {
+      // In a file: FFmpeg takes only what is called .m3u8 for a channel's playlist, and nothing from memory.
+      char name[] = "/tmp/" APP_NAME "-XXXXXX.m3u8";
+      const int fd = mkostemps(name, 5, O_CLOEXEC);
+      if (fd >= 0) {
+        own_playlist_ = name;
+        const bool ok = write(fd, playlist.data(), playlist.size()) == static_cast<ssize_t>(playlist.size());
+        close(fd);
+        if (!ok) forget_playlist();
+      }
+    }
+    if (own_playlist_.empty()) return load(url_);
+    set_now("demuxer-lavf-o", "protocol_whitelist=[file,http,https,tcp,tls,crypto,data,httpproxy]");  // from a file, FFmpeg allows no network
+    set_now("force-media-title", url_);
+    load(own_playlist_);
+  }
+  void forget_playlist() {
+    if (!own_playlist_.empty()) unlink(own_playlist_.c_str());
+    own_playlist_.clear();
   }
 
   void write_subtitles() {
@@ -672,7 +754,7 @@ class Engine {
         choose();
         mpv_hook_continue(mpv_, static_cast<mpv_event_hook*>(e->data)->id);
         break;
-      case MPV_EVENT_FILE_LOADED: state_.loaded = true; break;
+      case MPV_EVENT_FILE_LOADED: state_.loaded = true, forget_playlist(); break;
       case MPV_EVENT_PLAYBACK_RESTART:
         if (!video_ || hdmi_ || !had_picture_) state_.started = true;
         if (!playing_) first_picture_ = seconds(began_);
@@ -681,7 +763,12 @@ class Engine {
       case MPV_EVENT_END_FILE: {
         auto* end = static_cast<mpv_event_end_file*>(e->data);
         if (end->reason == MPV_END_FILE_REASON_EOF) state_.ended = true;
-        else if (end->reason == MPV_END_FILE_REASON_ERROR) {
+        else if (end->reason == MPV_END_FILE_REASON_ERROR && !own_playlist_.empty() && !state_.loaded && !state_.direct && !state_.failed) {
+          log::warn("player: %s, once more with the whole playlist", mpv_error_string(end->error));
+          forget_playlist();
+          set_now("demuxer-lavf-o", "");
+          load(url_);
+        } else if (end->reason == MPV_END_FILE_REASON_ERROR) {
           state_.error = std::string("playback error: ") + mpv_error_string(end->error);
           log::error("%s", state_.error.c_str());
           // The window or the decoder did not open: mpv has several errors for that. The other way is worth a try.
@@ -701,6 +788,9 @@ class Engine {
   mpv_handle* mpv_ = nullptr;
   mpv_render_context* render_ = nullptr;
   WindowVideo window_;
+  std::shared_ptr<Lookup> lookup_;
+  std::string own_playlist_;  // the file
+  bool was_paused_ = false, was_buffering_ = false;
   std::unique_ptr<Subtitles> subtitles_;  // with the hardware decoder
   bool show_subtitles_ = true;
   std::string font_, fonts_dir_;
