@@ -10,24 +10,26 @@
 
 namespace fieldrack::ui {
 
-// The look of a control panel: graphite, teal for what can be operated, amber and red for trouble.
+// The look of a control panel: dark graphite, teal for what can be operated, amber and red for trouble.
 namespace color {
-constexpr uint32_t kBg = 0x14191E;
-constexpr uint32_t kPanel = 0x232B33;   // header, buttons
-constexpr uint32_t kCard = 0x1C2329;
-constexpr uint32_t kBorder = 0x3A4652;
-constexpr uint32_t kText = 0xE8EEF2;
-constexpr uint32_t kDim = 0x93A3B0;
-constexpr uint32_t kAccent = 0x2FC4B2;
-constexpr uint32_t kAccent2 = 0x15756B;
-constexpr uint32_t kSelect = 0x1B6A72;  // selected row (white text on it)
-constexpr uint32_t kSelectIdle = 0x2A3640;
+constexpr uint32_t kBg = 0x101018;      // on the grid of the 16-bit screen, else it looks green
+constexpr uint32_t kPanel = 0x1B1F27;   // header, key bar
+constexpr uint32_t kCard = 0x191C23;
+constexpr uint32_t kInput = 0x0A0C11;   // where a value can be typed
+constexpr uint32_t kBorder = 0x343A46;
+constexpr uint32_t kText = 0xF3F5F8;
+constexpr uint32_t kDim = 0xA3ABB9;
+constexpr uint32_t kAccent = 0x2FD1BE;
+constexpr uint32_t kAccent2 = 0x0F7F76;
+constexpr uint32_t kSelect = 0x123F42;  // selected row (white text on it, teal mark beside it)
+constexpr uint32_t kSelectIdle = 0x272C36;
 constexpr uint32_t kSelectText = 0xFFFFFF;
-constexpr uint32_t kGood = 0x4CD07D;
-constexpr uint32_t kWarn = 0xFFB52E;
-constexpr uint32_t kBad = 0xFF6B5E;
-constexpr uint32_t kInfo = 0x5AB4FF;
-constexpr uint32_t kStopped = 0x6C7A86;
+constexpr uint32_t kGood = 0x4FD18B;
+constexpr uint32_t kWarn = 0xFFC247;
+constexpr uint32_t kBad = 0xFF6B6B;
+constexpr uint32_t kInfo = 0x62AEFF;
+constexpr uint32_t kData = 0xB892FF;
+constexpr uint32_t kStopped = 0x717A8A;
 }  // namespace color
 
 struct Fonts {
@@ -37,22 +39,55 @@ struct Fonts {
   const lv_font_t* title = nullptr;   // 18 px bold
   const lv_font_t* huge = nullptr;    // 32 px bold
   const lv_font_t* mono = nullptr;    // 12 px DejaVu Sans Mono (logs, config)
+  const lv_font_t* icon = nullptr;    // 14 px, LVGL's symbols
+  const lv_font_t* icon_big = nullptr;   // 18 px
+  const lv_font_t* icon_huge = nullptr;  // 32 px
 };
 
 // Loads DejaVu Sans Condensed with FreeType. Any font that fails falls back to built-in Montserrat,
 // so a missing file never stops the app.
 Fonts load_fonts();
 
-// Header bar: title on the left, small hint on the right. 18 px tall.
+constexpr int kHeaderH = 20;
+constexpr int kKeyBarH = 17;
+
+// The bar at the bottom with the keys that work here, each drawn as a key cap, or one line of text.
+class KeyBar {
+ public:
+  struct Item {
+    const char* key;
+    const char* what;
+  };
+  KeyBar(lv_obj_t* parent, const Fonts& f);
+  void set(const std::vector<Item>& keys);
+  void set_text(const std::string& text, uint32_t color = color::kDim);
+
+ private:
+  const Fonts& f_;
+  lv_obj_t* root_;
+  std::string shown_;
+};
+
+// A rounded panel without scrolling.
+lv_obj_t* make_box(lv_obj_t* parent, int x, int y, int w, int h, uint32_t bg, int radius = 5);
+// A small coloured plate with a short word, like "TCP".
+void set_badge(lv_obj_t* label, const std::string& text, uint32_t color);
+
+// Header bar: title on the left, small hint on the right. kHeaderH tall.
 class Header {
  public:
   Header(lv_obj_t* parent, const Fonts& f, const std::string& title);
   void set_title(const std::string& t);
   void set_hint(const std::string& h);
+  // Names of pages on the right, the shown one lit. Tab goes through them.
+  void set_tabs(const std::vector<std::string>& names, int shown);
 
  private:
+  const Fonts& f_;
+  lv_obj_t* bar_;
   lv_obj_t* title_;
   lv_obj_t* hint_;
+  std::vector<lv_obj_t*> tabs_;
 };
 
 // A fast, fixed-height list: a few row objects are reused while the data scrolls, so a library with
@@ -68,6 +103,11 @@ class ListView {
     uint32_t bg = 0;           // row background (packet colouring rules); 0: none
     uint32_t fg = 0;           // text colour on that background; 0: the default
     int indent = 0;            // pixels (tree views)
+    const char* icon = nullptr;  // LV_SYMBOL_..., before the text
+    uint32_t icon_color = 0;     // 0: the default dim colour
+    std::string sub{};           // a second, small line (rows of 32 px and more)
+    std::string badge{};         // a coloured plate instead of the icon (rows of 32 px and more)
+    uint32_t badge_color = 0;
   };
 
   ListView(lv_obj_t* parent, const Fonts& f, int x, int y, int w, int h, int row_h = 19, bool mono = false);
@@ -95,6 +135,10 @@ class ListView {
 
   struct Slot {
     lv_obj_t* box;
+    lv_obj_t* mark;
+    lv_obj_t* icon;
+    lv_obj_t* sub;
+    lv_obj_t* badge;
     lv_obj_t* dot;
     lv_obj_t* left;
     lv_obj_t* right;
@@ -108,6 +152,7 @@ class ListView {
   int top_ = 0;
   int row_h_ = 19;
   int h_;
+  int left_h_ = 0;
   bool focused_ = true;
 };
 
@@ -155,25 +200,6 @@ class Toast {
   bool pending_start_ = false;
   uint32_t duration_ = 0;
 };
-
-// A labelled usage bar: "CPU [=====     ] 42%". The bar turns amber above 80% and red above 90%.
-class Meter {
- public:
-  Meter(lv_obj_t* parent, const Fonts& f, int x, int y, int w, const std::string& label);
-  // ratio 0..1 (NaN hides the bar); text on the right.
-  void set(double ratio, const std::string& text);
-  void set_visible(bool v);
-
- private:
-  lv_obj_t* label_;
-  lv_obj_t* bar_;
-  lv_obj_t* value_;
-};
-
-// Fills an object with the accent gradient.
-void style_gradient(lv_obj_t* o, bool horizontal = false);
-// The small app badge (gradient square) used in headers.
-lv_obj_t* make_badge(lv_obj_t* parent, const Fonts& f, int size);
 
 // Creates the full-screen root of a screen (320x170, background color, no scrolling).
 lv_obj_t* make_screen_root(lv_obj_t* parent);

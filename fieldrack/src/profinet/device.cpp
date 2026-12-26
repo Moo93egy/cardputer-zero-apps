@@ -94,12 +94,25 @@ class Device : public Engine, private Runtime {
     }
     return v;
   }
-  bool can_set(size_t i) const override { return i < p_.signals.size() && p_.signals[i].area == Area::PnInput && p_.signals[i].wave == Wave::Manual; }
+  bool can_set(size_t i) const override { return i < p_.signals.size() && p_.signals[i].area == Area::PnInput; }
   std::string set_value(size_t i, double v) override {
-    if (!can_set(i)) return p_.signals[i].area == Area::PnOutput ? "The PLC sets the outputs" : "This signal changes by itself";
+    if (!can_set(i)) return "The PLC sets the outputs";
     std::lock_guard<PiMutex> l(m_);
+    p_.signals[i].wave = Wave::Manual;
     encode(p_.signals[i], v, in_[p_.signals[i].slot] + p_.signals[i].address);
     return "";
+  }
+
+  void set_signals(const std::vector<Signal>& signals, const std::vector<int>& from) override {
+    std::vector<Signal> next = signals;  // allocated before the lock: the cyclic thread waits for it
+    std::lock_guard<PiMutex> l(m_);
+    p_.signals.swap(next);
+    memset(old_in_, 0, sizeof old_in_);
+    std::swap(in_, old_in_);  // bytes that no signal uses any more go back to 0
+    for (size_t i = 0; i < signals.size(); ++i) {
+      const Signal& s = signals[i];
+      if (s.area == Area::PnInput) encode(s, from[i] < 0 ? s.value : decode(s, old_in_[s.slot] + s.address), in_[s.slot] + s.address);
+    }
   }
 
   std::vector<std::string> faults() const override { return {"None", "Mark inputs as bad", "Report a station problem", "Stop sending (drop out)"}; }
@@ -796,7 +809,7 @@ class Device : public Engine, private Runtime {
   net::TemporaryAddress address_;
   uint32_t ip_ = 0, mask_ = 0, gateway_ = 0;
   Ar ar_;
-  alignas(8) uint8_t in_[kSlots][kSlotBytes]{}, out_[kSlots][kSlotBytes]{};
+  alignas(8) uint8_t in_[kSlots][kSlotBytes]{}, old_in_[kSlots][kSlotBytes]{}, out_[kSlots][kSlotBytes]{};
   int in_size_[kSlots]{}, out_size_[kSlots]{};
   bool out_good_[kSlots]{};
   bool out_run_ = false, out_valid_ = false, changed_ = false;

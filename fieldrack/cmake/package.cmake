@@ -36,6 +36,7 @@ set(CPACK_DEBIAN_PACKAGE_HOMEPAGE "https://github.com/Moo93egy/cardputer-zero-ap
 # Cross builds cannot run dpkg-shlibdeps; these are the Debian 13 package names.
 set(CPACK_DEBIAN_FIELDRACK_PACKAGE_DEPENDS
     "libc6 (>= 2.38), libstdc++6 (>= 13), libgcc-s1, libfreetype6, libcap2-bin")
+set(CPACK_DEBIAN_FIELDRACK_PACKAGE_RECOMMENDS "udisks2")
 # postinst gives the binary the network capabilities it needs, so it runs without root.
 set(CPACK_DEBIAN_FIELDRACK_PACKAGE_CONTROL_EXTRA "${PROJECT_SOURCE_DIR}/packaging/postinst")
 set(CPACK_DEBIAN_PACKAGE_CONTROL_STRICT_PERMISSION TRUE)

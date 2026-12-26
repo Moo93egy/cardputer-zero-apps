@@ -57,6 +57,11 @@ int wire_bytes(const Signal& s);    // bytes encode() writes
 // repeatable per signal.
 double wave_value(const Signal& s, double t, unsigned seed);
 
+// The smallest and largest engineering value the type can hold. False: FLOAT, no limit worth a word.
+bool value_range(const Signal& s, double& lo, double& hi);
+// "" or why the value doesn't fit ("UINT16 holds 0 to 65535").
+std::string check_value(const Signal& s, double v);
+
 // "23.5 °C", "ON". `digits` limits the length.
 std::string value_text(const Signal& s, double v, bool with_unit = true);
 // Parses what a person types ("on", "0x1F", "23.5").

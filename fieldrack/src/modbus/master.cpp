@@ -236,9 +236,31 @@ class Master : public Engine {
     if (!writes_) return "Writing is off";
     if (!connected_) return "Not connected";
     if (queue_.size() >= 50) return "Still sending earlier writes";
+    p_.signals[i].wave = Wave::Manual;
     queue_.push_back({i, v});
     cv_.notify_all();
     return "";
+  }
+  void set_signals(const std::vector<Signal>& signals, const std::vector<int>& from) override {
+    // The thread reads the list without a lock, so it pauses. The connection stays open.
+    set_writes(false);
+    const bool was = running_.exchange(false);
+    cv_.notify_all();
+    if (was) thread_.join();
+    {
+      std::lock_guard<std::mutex> l(m_);
+      std::vector<Value> v(signals.size());
+      for (size_t i = 0; i < v.size(); ++i)
+        if (from[i] >= 0) v[i] = values_[static_cast<size_t>(from[i])];
+        else v[i].error = "Not read yet";
+      values_ = std::move(v);
+      p_.signals = signals;
+      blocks_ = plan(signals);
+      bad_blocks_ = 0;
+    }
+    if (!was) return;
+    running_ = true;
+    thread_ = std::thread([this] { loop(); });
   }
 
  private:
@@ -286,6 +308,11 @@ class Master : public Engine {
     if (by_hand || !e.empty()) log.add((e.empty() ? "Wrote " : "Could not write ") + s.name + " = " + value_text(s, w.value) + (e.empty() ? "" : ": " + e));
   }
 
+  bool moves(size_t i) const {
+    std::lock_guard<std::mutex> l(m_);
+    return p_.signals[i].wave != Wave::Manual;
+  }
+
   void run_writes() {
     for (;;) {
       Write w{};
@@ -328,7 +355,7 @@ class Master : public Engine {
       if (writes_) {
         const double t = static_cast<double>(now_ms() - t0_) / 1000.0;
         for (size_t i = 0; i < p_.signals.size() && link_->is_open() && writes_ && running_; ++i)
-          if (p_.signals[i].wave != Wave::Manual && can_set(i)) write_one({i, wave_value(p_.signals[i], t, static_cast<unsigned>(i) + 1)}, false);
+          if (moves(i) && can_set(i)) write_one({i, wave_value(p_.signals[i], t, static_cast<unsigned>(i) + 1)}, false);
       }
       size_t bad = 0;
       std::string error;

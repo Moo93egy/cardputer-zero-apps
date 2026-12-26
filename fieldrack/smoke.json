@@ -1,1 +1,1 @@
-{"wait": 10, "keys": ["enter", "down", "down", "down", "down", "enter", "enter", "sleep:3", "tab", "tab", "s", "enter", "sleep:1", "esc", "esc", "n", "enter", "enter", "sleep:3", "tab", "tab", "tab"], "user": "root"}
+{"wait": 10, "keys": ["enter", "down", "down", "down", "down", "enter", "down", "enter", "enter", "sleep:3", "tab", "tab", "s", "enter", "sleep:1", "esc", "esc", "n", "enter", "down", "enter", "enter", "sleep:3", "tab", "tab", "tab"], "user": "root"}

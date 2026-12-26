@@ -1,4 +1,4 @@
-// One configuration: its settings, its signals, and the button that starts it.
+// One configuration: its settings, and the tiles for all that can be done with it.
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -14,234 +14,6 @@ namespace fieldrack::ui {
 using namespace sim;
 
 namespace {
-
-std::string number(double v) {
-  char b[32];
-  snprintf(b, sizeof b, "%.10g", v);
-  return b;
-}
-
-lv_obj_t* status_line(lv_obj_t* root, App& app) {
-  lv_obj_t* l = make_label(root, app.fonts.small, color::kDim, "");
-  lv_obj_set_width(l, platform::kScreenW - 10);
-  lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_DOTS);
-  lv_obj_set_height(l, lv_font_get_line_height(app.fonts.small));
-  lv_obj_set_pos(l, 5, platform::kScreenH - 16);
-  return l;
-}
-
-char lower(const KeyEvent& k) { return k.key == Key::Char ? static_cast<char>(std::tolower(static_cast<unsigned char>(k.ch))) : 0; }
-
-// ---------- one signal ----------
-
-const Area kModbusAreas[] = {Area::Coil, Area::Discrete, Area::Holding, Area::InputReg};
-const Area kPnAreas[] = {Area::PnInput, Area::PnOutput};
-
-using SignalDone = std::function<void(const Signal&)>;
-
-std::unique_ptr<Screen> make_signal_form(App& app, const Profile& p, const Signal& s, const std::string& title, SignalDone done) {
-  const bool modbus = is_modbus(p.role), one_based = modbus && p.one_based;
-  std::vector<std::string> areas, types, orders, waves;
-  int area = 0;
-  const Area* list = modbus ? kModbusAreas : kPnAreas;
-  for (int i = 0; i < (modbus ? 4 : 2); ++i) {
-    areas.push_back(area_name(list[i]));
-    if (list[i] == s.area) area = i;
-  }
-  for (int i = 0; i < kTypes; ++i) types.push_back(type_name(static_cast<Type>(i)));
-  for (int i = 0; i < kOrders; ++i) orders.push_back(order_name(static_cast<Order>(i)));
-  for (int i = 0; i < kWaves; ++i) waves.push_back(wave_name(static_cast<Wave>(i)));
-  // The person can't make the other side's values move.
-  const bool master = is_master(p.role);
-
-  auto form_ptr = std::make_shared<FormScreen*>(nullptr);
-  const auto area_now = [form_ptr, list] { return list[(*form_ptr)->choice("area")]; };
-  const auto type_now = [form_ptr, area_now] { return is_bit_table(area_now()) ? Type::Bool : static_cast<Type>((*form_ptr)->choice("type")); };
-  const auto writable = [area_now, master] {
-    const Area a = area_now();
-    return master ? a == Area::Coil || a == Area::Holding || a == Area::PnOutput : a != Area::PnOutput;
-  };
-  const auto moving = [form_ptr, writable] { return writable() && (*form_ptr)->choice("wave") != 0; };
-
-  std::vector<Field> f;
-  f.push_back(text_field("name", "Name", s.name));
-  f.push_back(choice_field("area", modbus ? "Table" : "Direction", areas, area, modbus ? "" : "Seen from the PLC: inputs come from the device"));
-  if (!modbus) f.push_back(text_field("slot", "Slot", std::to_string(s.slot), "1 to 16"));
-  f.push_back(text_field("address", modbus ? "Address" : "Byte", std::to_string(s.address + (one_based ? 1 : 0)),
-                         modbus ? (one_based ? "1 is the first one (40001 in the holding table)" : "0 is the first one, as in the protocol") : "Position in the slot, from 0"));
-  f.push_back(choice_field("type", "Type", types, static_cast<int>(s.type)));
-  f.back().visible = [area_now] { return !is_bit_table(area_now()); };
-  f.push_back(text_field("bit", "Bit", std::to_string(s.bit), modbus ? "0 to 15" : "0 to 7"));
-  f.back().visible = [type_now, area_now] { return type_now() == Type::Bool && !is_bit_table(area_now()); };
-  f.push_back(choice_field("order", "Byte order", orders, static_cast<int>(s.order), "ABCD: high byte first. CDAB: words swapped"));
-  f.back().visible = [type_now] { return type_bytes(type_now()) >= 2; };
-  f.push_back(choice_field("wave", "Changes", waves, static_cast<int>(s.wave), "How the value moves by itself"));
-  f.back().visible = writable;
-  f.push_back(text_field("value", "Start value", number(s.value)));
-  f.back().visible = [writable, form_ptr] { return writable() && (*form_ptr)->choice("wave") == 0; };
-  f.push_back(text_field("min", "From", number(s.min)));
-  f.back().visible = [moving, type_now] { return moving() && type_now() != Type::Bool; };
-  f.push_back(text_field("max", "To", number(s.max)));
-  f.back().visible = [moving, type_now] { return moving() && type_now() != Type::Bool; };
-  f.push_back(text_field("period", "Period (s)", number(s.period_s), "One full turn; Counter and Random: time per step"));
-  f.back().visible = moving;
-  f.push_back(text_field("scale", "Scale", number(s.scale), "0.1: the raw value 235 is shown as 23.5"));
-  f.back().visible = [type_now] { return type_now() != Type::Bool; };
-  f.push_back(text_field("unit", "Unit", s.unit));
-  f.back().visible = [type_now] { return type_now() != Type::Bool; };
-  f.push_back(button_field("ok", "Save signal"));
-  auto form = std::make_unique<FormScreen>(app, title, std::vector<Field>{}, nullptr);
-  // The rows ask the form which rows to show, so it gets them after it exists.
-  *form_ptr = form.get();
-  form->set_fields(std::move(f), [&app, s, one_based, modbus, area_now, type_now, done](FormScreen& form, const std::string&) {
-    Signal n = s;
-    double v = 0;
-    const auto num = [&](const char* id, double& out) { return parse_value(form.value(id), v) ? (out = v, true) : false; };
-    const auto integer = [&](const char* id, int& out) { return parse_value(form.value(id), v) && v == std::floor(v) && std::fabs(v) < 1e6 ? (out = static_cast<int>(v), true) : false; };
-    n.name = form.value("name");
-    n.area = area_now();
-    n.type = type_now();
-    n.order = static_cast<Order>(form.choice("order"));
-    n.wave = static_cast<Wave>(form.choice("wave"));
-    n.unit = form.value("unit");
-    if (n.name.empty()) return form.set_status("The signal needs a name", true);
-    if (!modbus && !integer("slot", n.slot)) return form.set_status("The slot isn't a number", true);
-    if (!integer("address", n.address)) return form.set_status("The address isn't a number", true);
-    if (one_based) --n.address;
-    if (!integer("bit", n.bit) || !num("value", n.value) || !num("min", n.min) || !num("max", n.max) || !num("period", n.period_s) || !num("scale", n.scale))
-      return form.set_status("One of the values isn't a number", true);
-    if (is_bit_table(n.area)) n.bit = 0;
-    if (const std::string e = check(n); !e.empty()) return form.set_status(e, true);
-    app.nav->pop();
-    done(n);
-  });
-  return form;
-}
-
-// ---------- the signal list ----------
-
-class SignalsScreen : public Screen {
- public:
-  using Done = std::function<void(const std::vector<Signal>&)>;
-  SignalsScreen(App& app, const Profile& p, Done done)
-      : Screen(app), header_(root_, app.fonts, "Signals"), list_(root_, app.fonts, 0, 20, 320, 132, 19), p_(p), done_(std::move(done)) {
-    status_ = status_line(root_, app);
-    lv_label_set_text(status_, "N new  U copy  D delete  I import  E export CSV");
-    list_.set_empty_text("No signals yet. N adds one.");
-    refresh();
-  }
-
-  void refresh() {
-    std::vector<ListView::Row> rows;
-    for (const auto& s : p_.signals) {
-      ListView::Row r;
-      r.text = s.name;
-      r.right = address_text(s, p_.one_based) + "  " + type_name(is_bit_table(s.area) ? Type::Bool : s.type);
-      rows.push_back(std::move(r));
-    }
-    list_.set_rows(std::move(rows), true);
-    header_.set_hint(std::to_string(p_.signals.size()) + "  Enter: edit");
-  }
-
-  // A free address after this signal, in the same table.
-  Signal next_to(Signal s) const {
-    const auto taken = [&](const Signal& n) {
-      return std::any_of(p_.signals.begin(), p_.signals.end(), [&](const Signal& o) {
-        if (o.area != n.area || (!is_modbus(n.area) && o.slot != n.slot)) return false;
-        const auto size = [](const Signal& x) { return is_modbus(x.area) ? registers(x) : wire_bytes(x); };
-        const bool overlap = n.address < o.address + size(o) && o.address < n.address + size(n);
-        return overlap && !(n.type == Type::Bool && o.type == Type::Bool && !is_bit_table(n.area) && n.bit != o.bit);
-      });
-    };
-    for (int guard = 0; guard < 70000 && taken(s); ++guard) {
-      const int bits = is_modbus(s.area) ? 16 : 8;
-      if (s.type == Type::Bool && !is_bit_table(s.area) && s.bit + 1 < bits) ++s.bit;
-      else ++s.address, s.bit = 0;
-    }
-    return s;
-  }
-
-  void changed() {
-    done_(p_.signals);
-    refresh();
-  }
-
-  void add(const Signal& from, const std::string& title) {
-    app_.nav->push(make_signal_form(app_, p_, next_to(from), title, [this](const Signal& s) {
-      p_.signals.push_back(s);
-      changed();
-      list_.select(static_cast<int>(p_.signals.size()) - 1);
-    }));
-  }
-
-  bool on_key(const KeyEvent& k) override {
-    const auto i = static_cast<size_t>(list_.selected());
-    const bool any = i < p_.signals.size();
-    if (k.key == Key::Esc) return app_.nav->pop(), true;
-    if (k.key == Key::Enter && any) {
-      app_.nav->push(make_signal_form(app_, p_, p_.signals[i], "Edit signal", [this, i](const Signal& s) {
-        p_.signals[i] = s;
-        changed();
-      }));
-      return true;
-    }
-    const char c = lower(k);
-    if (c == 'n' || (k.key == Key::Enter && !any)) {
-      Signal s;
-      s.name = "Signal " + std::to_string(p_.signals.size() + 1);
-      if (!is_modbus(p_.role)) s.area = p_.role == Role::PnDevice ? Area::PnInput : Area::PnOutput, s.type = Type::U8;
-      add(s, "New signal");
-      return true;
-    }
-    if (c == 'u' && any) return add(p_.signals[i], "Copy of " + p_.signals[i].name), true;
-    if ((c == 'd' || k.key == Key::Delete || k.key == Key::Backspace) && any) {
-      app_.confirm("Delete \"" + p_.signals[i].name + "\"?", "", [this, i] {
-        p_.signals.erase(p_.signals.begin() + static_cast<long>(i));
-        changed();
-      });
-      return true;
-    }
-    if (c == 'e') return app_.export_file(file_name(), to_csv(p_.signals)), true;
-    if (c == 'i') return import(), true;
-    return list_.handle_key(k);
-  }
-
-  std::string file_name() const {
-    std::string n;
-    for (const char c : p_.name) n += isalnum(static_cast<unsigned char>(c)) ? c : '_';
-    return n + "_signals.csv";
-  }
-
-  void import() {
-    const auto files = find_files(".csv");
-    if (files.empty()) return app_.error("No .csv file on the SD card (~/FieldRack) or a USB drive");
-    std::vector<std::string> names;
-    for (const auto& f : files) names.push_back(f.name + "  (" + f.where + ")");
-    app_.pick("Import a signal list", names, [this, files](int i) {
-      std::string text, e;
-      std::vector<Signal> s;
-      if (!read_file(files[static_cast<size_t>(i)].path, text, 4u << 20)) return app_.error("The file can't be read");
-      if (!from_csv(text, s, e)) return app_.error(e);
-      Profile n = p_;
-      n.signals = s;
-      for (const auto& x : s) {
-        if (is_modbus(x.area) != is_modbus(p_.role)) return app_.error(x.name + ": the address type doesn't fit this role");
-        if (const std::string bad = check(x); !bad.empty()) return app_.error(x.name + ": " + bad);
-      }
-      app_.confirm("Replace the list with " + std::to_string(s.size()) + " signals?", "The " + std::to_string(p_.signals.size()) + " signals here now are removed.", [this, s] {
-        p_.signals = s;
-        changed();
-      });
-    });
-  }
-
- private:
-  Header header_;
-  ListView list_;
-  lv_obj_t* status_;
-  Profile p_;
-  Done done_;
-};
 
 // ---------- settings ----------
 
@@ -406,62 +178,108 @@ std::string settings_summary(const Profile& p) {
   return s;
 }
 
-std::string shorten(const std::string& s) { return s.size() > 32 ? s.substr(0, 30) + "..." : s; }
-
 // ---------- the configuration's page ----------
 
 class ConfigScreen : public Screen {
  public:
-  ConfigScreen(App& app, store::Entry e) : Screen(app), e_(std::move(e)), header_(root_, app.fonts, e_.profile.name), list_(root_, app.fonts, 0, 20, 320, 132, 22) {
-    status_ = status_line(root_, app);
+  ConfigScreen(App& app, store::Entry e) : Screen(app), e_(std::move(e)), header_(root_, app.fonts, e_.profile.name), keys_(root_, app.fonts) {
+    lv_obj_t* top = make_box(root_, 0, kHeaderH, platform::kScreenW, 36, color::kCard, 0);
+    badge_ = make_label(top, app.fonts.small, color::kText, "");
+    lv_obj_align(badge_, LV_ALIGN_LEFT_MID, 7, 0);
+    const auto line = [&](int y, uint32_t c) {
+      lv_obj_t* l = make_label(top, app.fonts.small, c, "");
+      lv_obj_set_size(l, platform::kScreenW - 54, lv_font_get_line_height(app.fonts.small));
+      lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_DOTS);
+      lv_obj_set_pos(l, 48, y);
+      return l;
+    };
+    where_ = line(3, color::kText);
+    state_ = line(18, color::kDim);
+    for (int i = 0; i < 6; ++i) {
+      Tile t{};
+      t.box = make_box(root_, 5 + i % 3 * 104, kHeaderH + 40 + i / 3 * 46, 101, 43, color::kCard, 5);
+      lv_obj_set_style_border_width(t.box, 1, 0);
+      t.icon = make_label(t.box, app.fonts.icon_big, color::kAccent, "");
+      lv_obj_set_pos(t.icon, 7, 3);
+      t.note = make_label(t.box, app.fonts.small, color::kDim, "");
+      lv_obj_set_size(t.note, 62, lv_font_get_line_height(app.fonts.small));
+      lv_label_set_long_mode(t.note, LV_LABEL_LONG_MODE_DOTS);
+      lv_obj_set_style_text_align(t.note, LV_TEXT_ALIGN_RIGHT, 0);
+      lv_obj_set_pos(t.note, 32, 5);
+      t.name = make_label(t.box, app.fonts.normal, color::kText, "");
+      lv_obj_set_pos(t.name, 7, 23);
+      tiles_.push_back(t);
+    }
+    keys_.set({{"Enter", "open"}, {"Arrows", "choose"}, {"Esc", "back"}});
   }
 
   void on_show() override {
-    if (app_.runs(e_)) e_.profile = app_.running.profile;  // a PLC may have given it a name
+    // The signals page and a PLC change it too.
+    if (app_.runs(e_)) e_.profile = app_.running.profile;
+    else
+      for (const auto& e : store::list()) if (e.path == e_.path && e.error.empty()) e_ = e;
     refresh();
+  }
+
+  void tick(uint32_t now) override {
+    if (now - last_ < 300) return;
+    last_ = now;
+    show_state();
+  }
+
+ private:
+  struct Tile {
+    lv_obj_t *box, *icon, *note, *name;
+  };
+  struct Action {
+    const char* icon;
+    uint32_t color;
+    std::string name, note;
+    std::function<void()> run;
+  };
+
+  void show_state() {
+    const std::string problem = check(e_.profile);
+    const bool on = app_.runs(e_);
+    const Status s = on ? app_.engine->status() : Status{};
+    const std::string t = on ? s.text : problem.empty() ? "Ready to start" : problem;
+    if (t != lv_label_get_text(state_)) lv_label_set_text(state_, t.c_str());
+    lv_obj_set_style_text_color(state_, lv_color_hex(on ? level_color(s.level) : problem.empty() ? color::kDim : color::kWarn), 0);
   }
 
   void refresh() {
     const Profile& p = e_.profile;
+    const bool on = app_.runs(e_), master = is_master(p.role);
     header_.set_title(p.name);
     header_.set_hint(role_name(p.role));
-    std::vector<ListView::Row> rows;
+    set_badge(badge_, role_badge(p.role), role_color(p.role));
+    lv_label_set_text(where_, settings_summary(p).c_str());
     actions_.clear();
-    const auto row = [&](const std::string& text, const std::string& right, std::function<void()> action, uint32_t fg = 0) {
-      ListView::Row r;
-      r.text = text;
-      r.right = right;
-      r.fg = fg;
-      rows.push_back(std::move(r));
-      actions_.push_back(std::move(action));
+    const auto add = [&](const char* icon, uint32_t c, const std::string& name, const std::string& note, std::function<void()> run) {
+      actions_.push_back({icon, c, name, note, std::move(run)});
     };
-    const std::string problem = check(p);
-    if (app_.runs(e_)) row("\xE2\x96\xB6  Running", "show", [this] { app_.nav->push(make_run_screen(app_)); }, color::kGood);
-    else row("\xE2\x96\xB6  Start", "", [this] { start(); }, problem.empty() ? color::kGood : color::kDim);
-    if (p.role == Role::PnController) {
-      row("Device", p.expected.modules.empty() ? "choose" : shorten(p.expected.product), [this] { device(); });
-      if (!p.expected.modules.empty()) row("Modules", std::to_string(p.expected.modules.size() - 1), [this] { modules(); });
-    }
-    if (p.role == Role::PnController) row("Search for the device", p.peer, [this] {
-      app_.nav->push(make_stations_screen(app_, e_.profile.iface, [this](const std::string& name, uint32_t ip) {
-        Profile n = e_.profile;
-        n.peer = name;
-        if (ip) n.peer_ip = ip_text(ip);  // then its address stays as it is
-        keep(n);
-      }));
+    if (on) add(LV_SYMBOL_STOP, color::kBad, "Stop", "running", [this] {
+      app_.confirm("Stop \"" + e_.profile.name + "\"?", "The other side loses the connection.", [this] { app_.stop(); });
     });
-    row("Settings", settings_summary(p), [this] {
+    else add(LV_SYMBOL_PLAY, color::kGood, "Start", "", [this] {
+      start_config(app_, e_, [this] { signals(); });
+    });
+    add(LV_SYMBOL_LIST, color::kAccent, on ? "Live values" : "Signals", std::to_string(p.signals.size()), [this] { signals(); });
+    if (p.role == Role::PnController) {
+      add(LV_SYMBOL_DRIVE, color::kInfo, "Device", p.expected.modules.empty() ? "choose" : "", [this] {
+        app_.pick("The device to control", {"Choose its type (GSDML file)", "Find it on the network"}, [this](int i) { i ? find_station() : device(); });
+      });
+      const size_t n = p.expected.modules.size();
+      add(LV_SYMBOL_BARS, color::kInfo, "Modules", n ? std::to_string(n - 1) : "", [this] {
+        if (e_.profile.expected.modules.empty()) return app_.info("Choose the device first");
+        modules();
+      });
+    }
+    add(LV_SYMBOL_SETTINGS, color::kDim, "Settings", "", [this] {
       app_.nav->push(make_settings_form(app_, e_.profile, [this](const Profile& n) { keep(n); }));
     });
-    row("Signals", std::to_string(p.signals.size()), [this] {
-      app_.nav->push(std::make_unique<SignalsScreen>(app_, e_.profile, [this](const std::vector<Signal>& s) {
-        Profile n = e_.profile;
-        n.signals = s;
-        keep(n);
-      }));
-    });
-    if (p.role == Role::PnDevice) row("Export the GSDML file", "for the PLC software", [this] { app_.export_file(profinet::own_gsdml_name(), profinet::own_gsdml()); });
-    if (p.role == Role::TcpClient || p.role == Role::RtuMaster) row("Search for unit IDs", "", [this] {
+    if (p.role == Role::PnDevice) add(LV_SYMBOL_DOWNLOAD, color::kInfo, "GSDML file", "for PLC", [this] { app_.export_file(profinet::own_gsdml_name(), profinet::own_gsdml()); });
+    if (is_modbus(p.role) && master) add(LV_SYMBOL_EYE_OPEN, color::kInfo, "Find IDs", "", [this] {
       if (app_.runs(e_)) return app_.info("Stop it first");
       scan_modbus_units(app_, e_.profile, [this](int unit) {
         Profile n = e_.profile;
@@ -469,32 +287,35 @@ class ConfigScreen : public Screen {
         keep(n);
       });
     });
-    row("Rename", "", [this] {
-      app_.ask("Rename", "Name", e_.profile.name, "", [this](const std::string& t) -> std::string {
-        if (t.empty()) return "It needs a name";
-        Profile n = e_.profile;
-        n.name = t;
-        keep(n);
-        return "";
+    if (p.role != Role::PnController) add(LV_SYMBOL_COPY, color::kDim, "Copy", "", [this] { copy(); });
+    if (is_modbus(p.role) && !master) {
+      add(LV_SYMBOL_EDIT, color::kDim, "Rename", "", [this] { rename(); });
+      add(LV_SYMBOL_TRASH, color::kBad, "Delete", "", [this] { remove(); });
+    } else {
+      add(LV_SYMBOL_EDIT, color::kDim, "More", "", [this] {
+        app_.pick(e_.profile.name, {"Rename", "Copy", "Delete"}, [this](int i) { i == 0 ? rename() : i == 1 ? copy() : remove(); });
       });
-    });
-    row("Copy", "", [this] {
-      store::Entry c = e_;
-      c.path.clear();
-      c.profile.name = store::free_name(e_.profile.name, store::list());
-      if (app_.save(c)) app_.nav->replace(make_config_screen(app_, c));
-    });
-    row("Delete", "", [this] {
-      app_.confirm("Delete \"" + e_.profile.name + "\"?", "The configuration and its signal list are removed.", [this] {
-        if (app_.runs(e_)) app_.stop();
-        store::remove(e_);
-        app_.nav->pop();
-      }, true);
-    });
-    list_.set_rows(std::move(rows), true);
-    lv_label_set_text(status_, problem.empty() ? "" : problem.c_str());
-    lv_obj_set_style_text_color(status_, lv_color_hex(color::kWarn), 0);
+    }
+    redraw();
+    show_state();
   }
+
+  void redraw() {
+    sel_ = std::clamp(sel_, 0, static_cast<int>(actions_.size()) - 1);
+    for (size_t i = 0; i < tiles_.size() && i < actions_.size(); ++i) {
+      const Tile& t = tiles_[i];
+      const Action& a = actions_[i];
+      const bool sel = static_cast<int>(i) == sel_;
+      lv_obj_set_style_bg_color(t.box, lv_color_hex(sel ? color::kSelect : color::kCard), 0);
+      lv_obj_set_style_border_color(t.box, lv_color_hex(sel ? color::kAccent : color::kBorder), 0);
+      lv_label_set_text(t.icon, a.icon);
+      lv_obj_set_style_text_color(t.icon, lv_color_hex(a.color), 0);
+      lv_label_set_text(t.note, a.note.c_str());
+      lv_label_set_text(t.name, a.name.c_str());
+    }
+  }
+
+  void signals() { app_.nav->push(make_signals_screen(app_, e_)); }
 
   void keep(const Profile& n) {
     e_.profile = n;
@@ -506,25 +327,41 @@ class ConfigScreen : public Screen {
     refresh();
   }
 
-  void start() {
-    const Profile& p = e_.profile;
-    if (const std::string bad = check(p); !bad.empty()) return app_.error(bad);
-    const auto go = [this] {
-      if (app_.start(e_)) app_.nav->push(make_run_screen(app_));
-    };
-    const auto ask = [this, go] {
-      const Profile& c = e_.profile;
-      if (c.role != Role::PnController) return go();
-      app_.confirm("Take control of \"" + c.peer + "\"?", "FieldRack sets this device's IP address to " + c.peer_ip +
-                   ", sends its start-up parameters and connects as its controller. Outputs stay off until you switch them on. Disconnect the real PLC first.", go);
-    };
-    if (!app_.engine) return ask();
-    app_.confirm("Stop \"" + app_.running.profile.name + "\"?", "Only one configuration runs at a time.", [this, ask] {
-      app_.stop();
-      ask();
+  void rename() {
+    app_.ask("Rename", "Name", e_.profile.name, "", [this](const std::string& t) -> std::string {
+      if (t.empty()) return "It needs a name";
+      Profile n = e_.profile;
+      n.name = t;
+      e_.profile = n;
+      if (app_.runs(e_)) app_.running.profile.name = t;
+      app_.save(e_);
+      return "";
     });
   }
+  void copy() {
+    store::Entry c = e_;
+    c.path.clear();
+    c.profile.name = store::free_name(e_.profile.name, store::list());
+    if (!app_.save(c)) return;
+    app_.nav->replace(make_config_screen(app_, c));
+    app_.info("This is the copy");
+  }
+  void remove() {
+    app_.confirm("Delete \"" + e_.profile.name + "\"?", "The configuration and its signal list are removed.", [this] {
+      if (app_.runs(e_)) app_.stop();
+      store::remove(e_);
+      app_.nav->pop();
+    }, true);
+  }
 
+  void find_station() {
+    app_.nav->push(make_stations_screen(app_, e_.profile.iface, [this](const std::string& name, uint32_t ip) {
+      Profile n = e_.profile;
+      n.peer = name;
+      if (ip) n.peer_ip = ip_text(ip);  // then its address stays as it is
+      keep(n);
+    }));
+  }
   void device() {
     choose_device(app_, e_.profile, [this](const PnStation& s, const std::vector<Signal>& signals) { use(s, signals); });
   }
@@ -532,32 +369,63 @@ class ConfigScreen : public Screen {
     edit_modules(app_, e_.profile, [this](const PnStation& s, const std::vector<Signal>& signals) { use(s, signals); });
   }
   void use(const PnStation& s, const std::vector<Signal>& signals) {
+    if (app_.runs(e_)) app_.stop();  // the frames have a new layout
     Profile n = e_.profile;
     n.expected = s;
     if (!signals.empty()) n.signals = signals;
     keep(n);
   }
 
+ public:
   bool on_key(const KeyEvent& k) override {
-    if (k.key == Key::Esc) return app_.nav->pop(), true;
-    if (k.key == Key::Enter) {
-      const auto action = actions_[static_cast<size_t>(list_.selected())];  // a copy: refresh() replaces the list
-      action();
-      return true;
+    const int n = static_cast<int>(actions_.size());
+    switch (k.key) {
+      case Key::Esc: app_.nav->pop(); return true;
+      case Key::Left: sel_ = (sel_ + n - 1) % n; break;
+      case Key::Right: case Key::Tab: sel_ = (sel_ + 1) % n; break;
+      case Key::Up: case Key::Down: sel_ = (sel_ + 3) % 6; break;
+      case Key::Enter: {
+        const auto run = actions_[static_cast<size_t>(sel_)].run;  // a copy: refresh() replaces the list
+        run();
+        return true;
+      }
+      default: return false;
     }
-    return list_.handle_key(k);
+    redraw();
+    return true;
   }
 
  private:
   store::Entry e_;
   Header header_;
-  ListView list_;
-  lv_obj_t* status_;
-  std::vector<std::function<void()>> actions_;
+  KeyBar keys_;
+  lv_obj_t *badge_, *where_, *state_;
+  std::vector<Tile> tiles_;
+  std::vector<Action> actions_;
+  int sel_ = 0;
+  uint32_t last_ = 0;
 };
 
 }  // namespace
 
 std::unique_ptr<Screen> make_config_screen(App& app, store::Entry e) { return std::make_unique<ConfigScreen>(app, std::move(e)); }
+
+void start_config(App& app, const store::Entry& e, std::function<void()> then) {
+  if (const std::string bad = check(e.profile); !bad.empty()) return app.error(bad);
+  const auto go = [&app, e, then] {
+    if (app.start(e)) then();
+  };
+  const auto ask = [&app, e, go] {
+    const Profile& p = e.profile;
+    if (p.role != Role::PnController) return go();
+    app.confirm("Take control of \"" + p.peer + "\"?", "FieldRack sets this device's IP address to " + p.peer_ip +
+                ", sends its start-up parameters and connects as its controller. Outputs stay off until you switch them on. Disconnect the real PLC first.", go);
+  };
+  if (!app.engine) return ask();
+  app.confirm("Stop \"" + app.running.profile.name + "\"?", "Only one configuration runs at a time.", [&app, ask] {
+    app.stop();
+    ask();
+  });
+}
 
 }  // namespace fieldrack::ui

@@ -17,10 +17,10 @@ namespace {
 
 lv_obj_t* status_line(lv_obj_t* root, App& app, const std::string& text) {
   lv_obj_t* l = make_label(root, app.fonts.small, color::kDim, text);
-  lv_obj_set_width(l, platform::kScreenW - 10);
+  lv_obj_set_width(l, platform::kScreenW - 16);
   lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_DOTS);
   lv_obj_set_height(l, lv_font_get_line_height(app.fonts.small));
-  lv_obj_set_pos(l, 5, platform::kScreenH - 16);
+  lv_obj_set_pos(l, 8, platform::kScreenH - kKeyBarH - 17);
   return l;
 }
 
@@ -29,8 +29,9 @@ lv_obj_t* status_line(lv_obj_t* root, App& app, const std::string& text) {
 class StationsScreen : public Screen {
  public:
   StationsScreen(App& app, std::string iface, std::function<void(const std::string&, uint32_t)> chosen)
-      : Screen(app), iface_(std::move(iface)), chosen_(std::move(chosen)), header_(root_, app.fonts, "PROFINET stations"), list_(root_, app.fonts, 0, 20, 320, 132, 22) {
+      : Screen(app), iface_(std::move(iface)), chosen_(std::move(chosen)), header_(root_, app.fonts, "PROFINET stations"), list_(root_, app.fonts, 0, 23, 320, 110, 22), keys_(root_, app.fonts) {
     status_ = status_line(root_, app, "");
+    keys_.set({{"Enter", chosen_ ? "use this one" : "name, IP, LED"}, {"R", "search again"}, {"Esc", "back"}});
     search();
   }
 
@@ -48,7 +49,7 @@ class StationsScreen : public Screen {
       busy_ = false;
       found_ = std::move(r.found);
       if (!r.error.empty()) app_.error(r.error);
-      list_.set_empty_text(r.error.empty() ? "No station answered. R searches again." : r.error);
+      list_.set_empty_text(r.error.empty() ? "No station answered" : r.error);
       std::vector<ListView::Row> rows;
       for (const auto& s : found_) {
         ListView::Row row;
@@ -58,7 +59,7 @@ class StationsScreen : public Screen {
         rows.push_back(std::move(row));
       }
       list_.set_rows(std::move(rows), true);
-      header_.set_hint(std::to_string(found_.size()) + " found  R: again");
+      header_.set_hint(std::to_string(found_.size()) + " found");
       describe();
     });
   }
@@ -134,6 +135,7 @@ class StationsScreen : public Screen {
   std::function<void(const std::string&, uint32_t)> chosen_;
   Header header_;
   ListView list_;
+  KeyBar keys_;
   lv_obj_t* status_;
   std::vector<profinet::Station> found_;
   bool busy_ = false;
@@ -144,8 +146,9 @@ class StationsScreen : public Screen {
 class UnitsScreen : public Screen {
  public:
   UnitsScreen(App& app, const Profile& p, std::function<void(int)> chosen)
-      : Screen(app), header_(root_, app.fonts, "Unit IDs"), list_(root_, app.fonts, 0, 20, 320, 132, 22), chosen_(std::move(chosen)) {
-    status_ = status_line(root_, app, "Only reads. Enter uses the selected ID.");
+      : Screen(app), header_(root_, app.fonts, "Unit IDs"), list_(root_, app.fonts, 0, 23, 320, 110, 22), keys_(root_, app.fonts), chosen_(std::move(chosen)) {
+    status_ = status_line(root_, app, "This only reads.");
+    keys_.set({{"Enter", "use this ID"}, {"Esc", "back"}});
     list_.set_empty_text("Searching...");
     Profile q = p;
     q.timeout_ms = std::min(q.timeout_ms, 300);
@@ -192,6 +195,7 @@ class UnitsScreen : public Screen {
  private:
   Header header_;
   ListView list_;
+  KeyBar keys_;
   lv_obj_t* status_;
   std::function<void(int)> chosen_;
   std::shared_ptr<std::atomic<int>> progress_ = std::make_shared<std::atomic<int>>(0);  // -1: the page is closed
@@ -209,9 +213,9 @@ std::string gsdml_dir() { return std::filesystem::path(store::config_dir()).pare
 class ModulesScreen : public Screen {
  public:
   ModulesScreen(App& app, profinet::GsdHead head, PnStation station, DeviceDone done)
-      : Screen(app), head_(std::move(head)), station_(std::move(station)), done_(std::move(done)), header_(root_, app.fonts, station_.product), list_(root_, app.fonts, 0, 20, 320, 132, 19) {
-    header_.set_hint("Enter: change a slot");
-    status_ = status_line(root_, app, "As plugged in the real device. A: signals for all data");
+      : Screen(app), head_(std::move(head)), station_(std::move(station)), done_(std::move(done)), header_(root_, app.fonts, station_.product), list_(root_, app.fonts, 0, 23, 320, 114, 19), keys_(root_, app.fonts) {
+    keys_.set({{"Enter", "change the slot"}, {"A", "make signals"}, {"Esc", "back"}});
+    status_ = status_line(root_, app, "Set the modules as they are plugged in the device");
     refresh();
   }
 
@@ -282,6 +286,7 @@ class ModulesScreen : public Screen {
   DeviceDone done_;
   Header header_;
   ListView list_;
+  KeyBar keys_;
   lv_obj_t* status_;
 };
 

@@ -50,8 +50,13 @@ class Engine {
   virtual std::vector<Value> values() const = 0;   // same order as profile().signals
   // Sets a value by hand. For a master this writes to the equipment, and only while writes are on.
   virtual std::string set_value(size_t signal, double v) = 0;
-  // True when set_value makes sense for this signal in this role.
+  // True when set_value makes sense for this signal in this role. A signal that changes by itself
+  // keeps the value from then on.
   virtual bool can_set(size_t signal) const = 0;
+  // Replaces the signal list while it runs. `from[i]` is the place signal i had in the old list, or -1
+  // when it is new or edited; those get their `value`, the others keep what they have. A master
+  // switches writing off, so that no value goes to a new address unasked.
+  virtual void set_signals(const std::vector<Signal>& signals, const std::vector<int>& from) = 0;
   // Masters start with writing off.
   virtual bool writes_on() const { return true; }
   virtual void set_writes(bool on) { (void)on; }

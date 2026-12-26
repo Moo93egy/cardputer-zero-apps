@@ -110,6 +110,30 @@ bool App::save(store::Entry& e) {
   return err.empty();
 }
 
+void App::change_signals(store::Entry& e, const std::vector<sim::Signal>& signals, const std::vector<int>& from) {
+  if (runs(e)) {
+    engine->set_signals(signals, from);
+    running.profile.signals = signals;
+    e = running;
+  }
+  e.profile.signals = signals;
+  save(e);
+}
+
+std::string App::set_value(store::Entry& e, size_t signal, double v) {
+  const bool live = runs(e);
+  auto& s = (live ? running : e).profile.signals.at(signal);
+  if (const std::string bad = sim::check_value(s, v); !bad.empty()) return bad;
+  if (live)
+    if (const std::string bad = engine->set_value(signal, v); !bad.empty()) return bad;
+  // What was typed is there again after the next start. A Modbus master keeps no values: the slave does.
+  if (simulated((live ? running : e).profile.role, s.area)) s.value = v;
+  s.wave = sim::Wave::Manual;
+  if (live) e = running;
+  save(e);
+  return "";
+}
+
 void App::info(const std::string& text) { toast->show(text, Toast::Kind::Info, 2200); }
 void App::error(const std::string& text) { toast->show(text, Toast::Kind::Error, 5000); }
 
@@ -152,6 +176,16 @@ void App::export_file(const std::string& name, const std::string& text) {
   std::vector<std::string> names;
   for (const auto& v : volumes) names.push_back(v.label);
   pick("Save where?", names, [volumes, write](int i) { write(volumes[static_cast<size_t>(i)]); });
+}
+
+std::string role_badge(sim::Role r) {
+  return !sim::is_modbus(r) ? "PN" : sim::uses_network(r) ? "TCP" : "RTU";
+}
+uint32_t role_color(sim::Role r) { return !sim::is_modbus(r) ? color::kGood : sim::uses_network(r) ? color::kInfo : color::kData; }
+
+bool simulated(sim::Role r, sim::Area a) {
+  if (sim::is_modbus(r)) return !sim::is_master(r);
+  return a == (r == sim::Role::PnDevice ? sim::Area::PnInput : sim::Area::PnOutput);
 }
 
 uint32_t level_color(sim::Status::Level l) {

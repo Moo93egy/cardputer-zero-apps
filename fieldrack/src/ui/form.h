@@ -18,9 +18,11 @@ struct Field {
   std::vector<std::string> options;  // Choice
   int choice = 0;
   bool on = false;                   // Toggle
+  std::string on_text = LV_SYMBOL_OK "  Yes", off_text = LV_SYMBOL_CLOSE "  No";
   std::string hint;                  // shown in the status line while the row is selected
   std::function<bool()> visible;     // optional: hide the row when it returns false
   bool digits_only = false;
+  bool preset = false;               // Text: the first letter typed replaces the value
   std::string submit;                // Text, Password: Enter presses this button (sign-in forms)
 };
 
@@ -69,6 +71,7 @@ class FormScreen : public Screen {
     lv_obj_t* value;
   };
   Header header_;
+  KeyBar keys_;
   std::vector<Field> fields_;
   Submit on_submit_;
   std::vector<Row> rows_;

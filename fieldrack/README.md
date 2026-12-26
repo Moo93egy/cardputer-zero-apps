@@ -1,6 +1,6 @@
 # FieldRack
 
-**Version 0.1.0**, not in the Cardputer Zero store yet, available here now. [Install](#install)
+**Version 0.2.0**, not in the Cardputer Zero store yet, available here now. [Install](#install)
 
 A Modbus and PROFINET simulator for the M5Stack Cardputer Zero. Connect the Zero to a PLC, an HMI, a gateway or a
 field device, choose which side it plays, and test the other side without the real machine.
@@ -9,9 +9,9 @@ Unofficial app, not affiliated with, certified or endorsed by Schneider Electric
 PROFIBUS & PROFINET International. **For tests on a bench, never to control a machine people work at.**
 
 <p>
-<img src="screenshots/01-start.png" width="320" alt="Saved configurations"> <img src="screenshots/02-roles.png" width="320" alt="Choosing a role">
-<img src="screenshots/05-modbus-server.png" width="320" alt="A Modbus TCP server with live values"> <img src="screenshots/04-signal.png" width="320" alt="Editing a signal">
-<img src="screenshots/09-profinet-controller.png" width="320" alt="A PROFINET controller reading a device"> <img src="screenshots/07-modules.png" width="320" alt="The modules of a PROFINET device">
+<img src="screenshots/08-typed.png" width="320" alt="Your signals with the values you typed, live"> <img src="screenshots/07-typing.png" width="320" alt="Typing a value while the simulation runs">
+<img src="screenshots/05-signal.png" width="320" alt="Editing a signal"> <img src="screenshots/03-configuration.png" width="320" alt="A configuration">
+<img src="screenshots/12-profinet-controller.png" width="320" alt="A PROFINET controller reading a device"> <img src="screenshots/01-start.png" width="320" alt="Saved configurations">
 </p>
 
 ## Install
@@ -34,10 +34,11 @@ The same command updates an older version.
 | PROFINET IO device | Ethernet | station name, IP address (or given by the PLC), signals |
 | PROFINET IO controller | Ethernet | the device's name and IP address, GSDML file, modules, update time |
 
-- **Signals** have a name, an address, a type (BOOL to FLOAT64), a byte order, a scale and a unit. They keep the
-  value you set or move by themselves (ramp, sine, square, random, counter). CSV import and export.
-- **Run page**: live values, a log and statistics. `Enter` sets a value, `E` simulates a fault: no answer, busy, device
-  failure, inputs marked as bad, a station problem, a drop-out.
+- **Signals** are yours: a name, an address, a type (BOOL to FLOAT64) and a value. Unit, scale and byte order are
+  optional. A signal keeps the value you type until you change it or the other side writes to it, also after a
+  restart. Only if you choose so, it moves by itself (ramp, sine, square, random, counter). CSV import and export.
+- **While it runs** you can still type values and add, edit or delete signals. `Tab` shows the log and statistics.
+  `T` simulates a fault: no answer, busy, device failure, inputs marked as bad, a station problem, a drop-out.
 - **Searches**: PROFINET stations on the network (with name and IP address setting), and Modbus unit IDs on a line.
 - Modbus functions 1 to 6, 15, 16, 22, 23 and 43/14 (device identification).
 
@@ -67,11 +68,13 @@ Not tested on a real PLC yet.
 | Where | Key | Does |
 |---|---|---|
 | Anywhere | arrows or F X Z C, Enter, Esc | move, open, back |
-| Start | N, H | new configuration, help |
-| Run | Tab | signals, log, details |
-| Run | Enter | set or switch the selected signal |
-| Run | W, E, S | switch writing, faults, stop |
-| Signals | N, U, D, I, E | new, copy, delete, import CSV, export CSV |
+| Start | N, P, H | new configuration, PROFINET search, help |
+| Signals | digits, Enter | type a value, or switch a bit (1 and 0 work too) |
+| Typing a value | Enter, Tab, Esc | save, save and go to the next one, cancel |
+| Signals | N, E, D | new, edit, delete |
+| Signals | S, T, W | start or stop, simulate a fault, switch writing |
+| Signals | M | copy, hold all values, CSV import and export |
+| Signals | Tab | signals, log, details (while it runs) |
 | Modules | Enter, A | change the slot, create signals |
 
 Configurations are JSON files in `~/FieldRack/configs`.

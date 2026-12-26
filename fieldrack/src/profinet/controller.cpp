@@ -112,13 +112,22 @@ class Controller : public Engine, private Runtime {
     return v;
   }
 
-  bool can_set(size_t i) const override { return i < p_.signals.size() && p_.signals[i].area == Area::PnOutput && p_.signals[i].wave == Wave::Manual; }
+  bool can_set(size_t i) const override { return i < p_.signals.size() && p_.signals[i].area == Area::PnOutput; }
   std::string set_value(size_t i, double v) override {
-    if (!can_set(i)) return p_.signals[i].area == Area::PnInput ? "The device sets the inputs" : "This signal changes by itself";
-    if (!writes_) return "Outputs are off";
+    if (!can_set(i)) return "The device sets the inputs";
     std::lock_guard<PiMutex> l(m_);
-    out_values_[i] = v;
+    p_.signals[i].wave = Wave::Manual;
+    out_values_[i] = v;  // goes out once the outputs are on
     return "";
+  }
+  void set_signals(const std::vector<Signal>& signals, const std::vector<int>& from) override {
+    set_writes(false);
+    std::vector<Signal> next = signals;  // allocated before the lock: the cyclic thread waits for it
+    std::vector<double> v(signals.size());
+    std::lock_guard<PiMutex> l(m_);
+    for (size_t i = 0; i < v.size(); ++i) v[i] = from[i] < 0 ? signals[i].value : out_values_[static_cast<size_t>(from[i])];
+    p_.signals.swap(next);
+    out_values_.swap(v);
   }
   bool writes_on() const override { return writes_; }
   // Only while connected, and off again after a break: outputs never come back by themselves.

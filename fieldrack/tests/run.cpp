@@ -66,7 +66,18 @@ int main(int argc, char** argv) {
       size_t i = 0;
       double v = 0;
       if (word == "set" && in >> i >> v) printf("set: %s\n", e->set_value(i, v).c_str());
-      if (word == "writes") in >> word, e->set_writes(word == "on");
+      if (word == "list" && in >> word) {  // the signals of another configuration; those with the same name go on
+        sim::Profile q;
+        std::string t, bad;
+        if (!read_file(word, t) || !sim::from_json(t, q, bad)) return fprintf(stderr, "list: %s\n", bad.c_str()), 1;
+        std::vector<int> from;
+        for (const auto& s : q.signals) {
+          from.push_back(-1);
+          for (size_t k = 0; k < p.signals.size(); ++k) if (p.signals[k].name == s.name) from.back() = static_cast<int>(k);
+        }
+        p.signals = q.signals;
+        e->set_signals(q.signals, from);
+      } else if (word == "writes") in >> word, e->set_writes(word == "on");
       if (word == "fault" && in >> i) e->set_fault(static_cast<int>(i));
     }
     for (const auto n = e->log.count(); shown < n; ++shown) {

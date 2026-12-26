@@ -62,10 +62,20 @@ class Slave : public Engine {
   std::string set_value(size_t i, double v) override {
     std::lock_guard<std::mutex> l(m_);
     if (i >= p_.signals.size()) return "No such signal";
+    p_.signals[i].wave = Wave::Manual;
     mem_.write(p_.signals[i], v);
     return "";
   }
-  bool can_set(size_t i) const override { return i < p_.signals.size() && p_.signals[i].wave == Wave::Manual; }
+  bool can_set(size_t i) const override { return i < p_.signals.size(); }
+  void set_signals(const std::vector<Signal>& signals, const std::vector<int>& from) override {
+    std::lock_guard<std::mutex> l(m_);
+    p_.signals = signals;
+    mem_.unlist();
+    for (size_t i = 0; i < signals.size(); ++i) {
+      mem_.list(signals[i]);
+      if (from[i] < 0) mem_.write(signals[i], signals[i].value);
+    }
+  }
 
   std::vector<std::string> faults() const override {
     return {"None", "Don't answer", "Answer: device busy (6)", "Answer: device failure (4)", "Answer: illegal address (2)"};

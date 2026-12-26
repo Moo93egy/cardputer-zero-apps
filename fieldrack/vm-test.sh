@@ -27,6 +27,9 @@ key down
 key down
 key down
 key enter
+wait 300
+key down
+key enter
 wait 500
 key enter
 wait 4000
@@ -36,6 +39,9 @@ wait 1500
 key esc
 key esc
 type n
+key enter
+wait 300
+key down
 key enter
 wait 500
 key enter

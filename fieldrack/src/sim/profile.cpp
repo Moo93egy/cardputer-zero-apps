@@ -94,17 +94,18 @@ Profile sample(Role role) {
     p.signals = {
         make("Pump run", Area::Coil, 0, Type::Bool, Wave::Manual, 0, 1, 10),
         make("Valve open", Area::Coil, 1, Type::Bool, Wave::Manual, 0, 1, 10),
-        make("Level high", Area::Discrete, 0, Type::Bool, Wave::Square, 0, 1, 12),
-        make("Tank level", Area::InputReg, 0, Type::U16, Wave::Sine, 10, 90, 30, "%", 0.1),
-        make("Temperature", Area::InputReg, 1, Type::F32, Wave::Sine, 20, 65, 60, "\xC2\xB0" "C"),
+        make("Level high", Area::Discrete, 0, Type::Bool, Wave::Manual, 0, 1, 12),
+        make("Tank level", Area::InputReg, 0, Type::U16, Wave::Manual, 10, 90, 30, "%", 0.1),
+        make("Temperature", Area::InputReg, 1, Type::F32, Wave::Manual, 20, 65, 60, "\xC2\xB0" "C"),
         make("Speed setpoint", Area::Holding, 0, Type::U16, Wave::Manual, 0, 1500, 10, "rpm"),
-        make("Batch counter", Area::Holding, 1, Type::U32, Wave::Counter, 0, 1000000, 5),
+        make("Batch counter", Area::Holding, 1, Type::U32, Wave::Manual, 0, 1000000, 5),
         make("Pressure limit", Area::Holding, 3, Type::F32, Wave::Manual, 0, 10, 10, "bar"),
     };
+    p.signals[3].value = 55;
+    p.signals[4].value = 21.5;
     p.signals[5].value = 750;
     p.signals[7].value = 6.5;
     if (master) {
-      for (auto& s : p.signals) s.wave = Wave::Manual;
       p.ip = "192.168.0.1";
       p.server_ip = "192.168.0.10";
     }
@@ -112,16 +113,15 @@ Profile sample(Role role) {
   }
   // PROFINET: slot 1 = 8 bytes in, slot 2 = 8 bytes out (see profinet/gsdml.cpp for the modules).
   p.signals = {
-      make("Level high", Area::PnInput, 0, Type::Bool, Wave::Square, 0, 1, 12),
-      make("Tank level", Area::PnInput, 2, Type::U16, Wave::Sine, 0, 100, 30, "%", 0.1),
-      make("Temperature", Area::PnInput, 4, Type::F32, Wave::Sine, 20, 65, 60, "\xC2\xB0" "C"),
+      make("Level high", Area::PnInput, 0, Type::Bool, Wave::Manual, 0, 1, 12),
+      make("Tank level", Area::PnInput, 2, Type::U16, Wave::Manual, 0, 100, 30, "%", 0.1),
+      make("Temperature", Area::PnInput, 4, Type::F32, Wave::Manual, 20, 65, 60, "\xC2\xB0" "C"),
       make("Pump run", Area::PnOutput, 0, Type::Bool, Wave::Manual, 0, 1, 10),
       make("Speed setpoint", Area::PnOutput, 2, Type::U16, Wave::Manual, 0, 1500, 10, "rpm"),
   };
-  for (auto& s : p.signals) {
-    s.slot = s.area == Area::PnInput ? 1 : 2;
-    if (master) s.wave = Wave::Manual;
-  }
+  for (auto& s : p.signals) s.slot = s.area == Area::PnInput ? 1 : 2;
+  p.signals[1].value = 55;
+  p.signals[2].value = 21.5;
   if (master) {
     p.ip = "192.168.0.1";
     p.station = "fieldrack-plc";

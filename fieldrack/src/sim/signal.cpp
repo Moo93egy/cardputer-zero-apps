@@ -239,6 +239,37 @@ std::string value_text(const Signal& s, double v, bool with_unit) {
   return r;
 }
 
+bool value_range(const Signal& s, double& lo, double& hi) {
+  switch (s.type) {
+    case Type::Bool: lo = 0, hi = 1; return true;
+    case Type::U8: lo = 0, hi = 255; break;
+    case Type::I8: lo = -128, hi = 127; break;
+    case Type::U16: lo = 0, hi = 65535; break;
+    case Type::I16: lo = -32768, hi = 32767; break;
+    case Type::U32: lo = 0, hi = 4294967295.0; break;
+    case Type::I32: lo = -2147483648.0, hi = 2147483647.0; break;
+    case Type::F32: case Type::F64: return false;
+  }
+  lo *= s.scale, hi *= s.scale;
+  if (lo > hi) std::swap(lo, hi);
+  return true;
+}
+
+std::string check_value(const Signal& s, double v) {
+  if (!std::isfinite(v)) return "That isn't a number";
+  double lo = 0, hi = 0;
+  if (!value_range(s, lo, hi)) {
+    const bool fits = s.type == Type::F64 || std::fabs(v / s.scale) <= static_cast<double>(std::numeric_limits<float>::max());
+    return fits ? "" : "Too large for FLOAT32";
+  }
+  if (s.type == Type::Bool) return v == 0 || v == 1 ? "" : "BOOL is 0 or 1";
+  // Half a step of room, for limits that aren't exact in binary (6553.5).
+  if (v >= lo - std::fabs(s.scale) / 2 && v <= hi + std::fabs(s.scale) / 2) return "";
+  Signal plain = s;
+  plain.unit.clear();
+  return std::string(type_name(s.type)) + " holds " + value_text(plain, lo) + " to " + value_text(plain, hi);
+}
+
 bool parse_value(const std::string& text, double& out) {
   std::string t;
   for (char c : text)

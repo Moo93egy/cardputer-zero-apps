@@ -28,6 +28,7 @@ class Memory {
   std::vector<uint8_t> listed[4];            // by sim::Area: the address belongs to a signal
 
   void list(const sim::Signal& s);
+  void unlist();                           // forgets all signals, keeps the values
   void write(const sim::Signal& s, double value);
   double read(const sim::Signal& s) const;
 };

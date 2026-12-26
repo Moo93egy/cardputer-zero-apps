@@ -86,6 +86,12 @@ class App {
   bool runs(const store::Entry& e) const { return engine && running.path == e.path; }
   void pump();                         // keeps names and modules a PLC has set
 
+  // Changes the signals of a configuration, at once also in the engine when it runs.
+  // `from`: see Engine::set_signals.
+  void change_signals(store::Entry& e, const std::vector<sim::Signal>& signals, const std::vector<int>& from);
+  // Sets one value by hand and keeps it for the next start. "" or what is wrong.
+  std::string set_value(store::Entry& e, size_t signal, double v);
+
   // Saves and shows an error if that fails.
   bool save(store::Entry& e);
 
@@ -104,7 +110,10 @@ class App {
 // Screens (screens/*.cpp).
 std::unique_ptr<Screen> make_home_screen(App& app);
 std::unique_ptr<Screen> make_config_screen(App& app, store::Entry e);
-std::unique_ptr<Screen> make_run_screen(App& app);
+// The signals and their values, of the running configuration or of one at rest.
+std::unique_ptr<Screen> make_signals_screen(App& app, const store::Entry& e);
+// Starts a configuration after the questions it takes, then calls `then`.
+void start_config(App& app, const store::Entry& e, std::function<void()> then);
 // With `chosen`, Enter gives the station to it; without, it offers to change the station.
 std::unique_ptr<Screen> make_stations_screen(App& app, const std::string& iface, std::function<void(const std::string& name, uint32_t ip)> chosen = nullptr);
 // Chooses the device a controller talks to, and its modules. `done` gets the result.
@@ -112,6 +121,11 @@ void choose_device(App& app, const sim::Profile& p, std::function<void(const sim
 void edit_modules(App& app, const sim::Profile& p, std::function<void(const sim::PnStation&, const std::vector<sim::Signal>&)> done);
 void scan_modbus_units(App& app, const sim::Profile& p, std::function<void(int unit)> chosen);
 
+// "TCP", "RTU" or "PN" in the colour of the protocol.
+std::string role_badge(sim::Role r);
+uint32_t role_color(sim::Role r);
+// True when FieldRack itself gives this signal its value.
+bool simulated(sim::Role r, sim::Area a);
 uint32_t level_color(sim::Status::Level l);
 
 int run();

@@ -8,8 +8,8 @@
 namespace fieldrack::ui {
 
 namespace {
-constexpr int kRowH = 21;
-constexpr int kTop = 21;
+constexpr int kRowH = 19;
+constexpr int kTop = 22;
 constexpr int kLabelW = 96;
 }  // namespace
 
@@ -49,9 +49,8 @@ Field note_field(const std::string& text) {
 // ---------- FormScreen ----------
 
 FormScreen::FormScreen(App& app, const std::string& title, std::vector<Field> fields, Submit on_submit)
-    : Screen(app), header_(root_, app.fonts, title), fields_(std::move(fields)), on_submit_(std::move(on_submit)) {
-  header_.set_hint("Enter: next  Esc: back");
-  const int count = (platform::kScreenH - kTop - 16) / kRowH;
+    : Screen(app), header_(root_, app.fonts, title), keys_(root_, app.fonts), fields_(std::move(fields)), on_submit_(std::move(on_submit)) {
+  const int count = (platform::kScreenH - kTop - 2 * kKeyBarH) / kRowH;
   for (int i = 0; i < count; ++i) {
     Row r{};
     r.box = lv_obj_create(root_);
@@ -76,10 +75,11 @@ FormScreen::FormScreen(App& app, const std::string& title, std::vector<Field> fi
     rows_.push_back(r);
   }
   status_ = make_label(root_, app.fonts.small, color::kDim, "");
-  lv_obj_set_width(status_, platform::kScreenW - 10);
+  lv_obj_set_width(status_, platform::kScreenW - 14);
   lv_label_set_long_mode(status_, LV_LABEL_LONG_MODE_DOTS);
   lv_obj_set_height(status_, lv_font_get_line_height(app.fonts.small));
-  lv_obj_set_pos(status_, 5, platform::kScreenH - 15);
+  lv_obj_set_pos(status_, 7, platform::kScreenH - kKeyBarH - 18);
+  keys_.set({{"Enter", "next"}, {"Esc", "back"}});
   // Start on the first row that takes input.
   for (size_t i = 0; i < fields_.size(); ++i) {
     if (fields_[i].type != Field::Type::Note) {
@@ -200,7 +200,7 @@ void FormScreen::redraw() {
         value_color = color::kAccent;
         break;
       case Field::Type::Toggle:
-        shown = f.on ? "[x] Yes" : "[ ] No";
+        shown = f.on ? f.on_text : f.off_text;
         value_color = f.on ? color::kGood : color::kDim;
         break;
       case Field::Type::Button:
@@ -297,6 +297,7 @@ bool FormScreen::on_key(const KeyEvent& k) {
     case Key::Backspace:
     case Key::Delete:
       if ((f.type == Field::Type::Text || f.type == Field::Type::Password) && !f.value.empty()) {
+        f.preset = false;
         cz::arabic::pop_back_char(f.value);
         redraw();
       }
@@ -304,6 +305,8 @@ bool FormScreen::on_key(const KeyEvent& k) {
     case Key::Char:
       if (f.type == Field::Type::Text || f.type == Field::Type::Password) {
         if (f.digits_only && (k.ch < '0' || k.ch > '9')) return true;
+        if (f.preset) f.value.clear();
+        f.preset = false;
         if (f.value.size() < 512) f.value += f.type == Field::Type::Password ? std::string(1, k.ch) : cz::arabic::typed(k.ch);
         redraw();
       } else if (f.type == Field::Type::Toggle && k.ch == ' ') {
@@ -329,27 +332,27 @@ class ConfirmScreen : public Screen {
  public:
   ConfirmScreen(App& app, const std::string& question, const std::string& detail, std::function<void()> yes, bool danger)
       : Screen(app), yes_(std::move(yes)) {
-    lv_obj_t* panel = lv_obj_create(root_);
-    lv_obj_remove_style_all(panel);
-    lv_obj_set_size(panel, 300, 160);
-    lv_obj_center(panel);
-    lv_obj_set_style_radius(panel, 6, 0);
-    lv_obj_set_style_bg_color(panel, lv_color_hex(color::kPanel), 0);
-    lv_obj_set_style_bg_opa(panel, LV_OPA_COVER, 0);
+    const uint32_t main = danger ? color::kBad : color::kAccent;
+    lv_obj_t* panel = make_box(root_, 6, 5, 308, 160, color::kPanel, 8);
     lv_obj_set_style_border_width(panel, 1, 0);
-    lv_obj_set_style_border_color(panel, lv_color_hex(danger ? color::kBad : color::kAccent), 0);
-    lv_obj_remove_flag(panel, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_border_color(panel, lv_color_hex(color::kBorder), 0);
+    lv_obj_t* round = make_box(panel, 9, 8, 26, 26, danger ? 0x4A2226 : color::kSelect, 13);
+    lv_obj_align(make_label(round, app.fonts.icon, main, LV_SYMBOL_WARNING), LV_ALIGN_CENTER, 0, -1);
     lv_obj_t* q = make_label(panel, app.fonts.bold, color::kText, question);
-    lv_obj_set_width(q, 276);
-    lv_label_set_long_mode(q, LV_LABEL_LONG_MODE_WRAP);
-    lv_obj_set_pos(q, 10, 8);
-    lv_obj_t* d = make_label(panel, app.fonts.small, color::kDim, detail);
-    lv_obj_set_width(d, 276);
-    lv_label_set_long_mode(d, LV_LABEL_LONG_MODE_WRAP);
-    lv_obj_align_to(d, q, LV_ALIGN_OUT_BOTTOM_LEFT, 0, 3);
-    lv_obj_t* keys = make_label(panel, app.fonts.small, danger ? color::kBad : color::kAccent,
-                                "Enter: yes      Esc: no");
-    lv_obj_align(keys, LV_ALIGN_BOTTOM_MID, 0, -5);
+    lv_obj_set_width(q, 254);
+    lv_label_set_long_mode(q, LV_LABEL_LONG_MODE_DOTS);
+    lv_obj_set_height(q, lv_font_get_line_height(app.fonts.bold));
+    lv_obj_set_pos(q, 43, 12);
+    lv_obj_t* d = make_label(panel, app.fonts.small, color::kText, detail);
+    lv_obj_set_size(d, 286, 88);
+    lv_label_set_long_mode(d, LV_LABEL_LONG_MODE_DOTS);
+    lv_obj_set_pos(d, 11, 38);
+    const auto button = [&](int x, const char* key, const char* what, bool filled) {
+      lv_obj_t* b = make_box(panel, x, 129, 141, 23, filled ? danger ? 0xB03A3A : color::kAccent2 : color::kBorder, 5);
+      lv_obj_center(make_label(b, app.fonts.bold, 0xFFFFFF, std::string(key) + ": " + what));
+    };
+    button(9, "Esc", "no", false);
+    button(156, "Enter", "yes", true);
   }
   bool on_key(const KeyEvent& k) override {
     if (k.key == Key::Enter || (k.key == Key::Char && (k.ch == 'y' || k.ch == 'Y'))) {
@@ -371,8 +374,8 @@ class ConfirmScreen : public Screen {
 class PickerScreen : public Screen {
  public:
   PickerScreen(App& app, const std::string& title, std::vector<std::string> options, std::function<void(int)> chosen, int sel)
-      : Screen(app), header_(root_, app.fonts, title), list_(root_, app.fonts, 4, 22, 312, 146, 20), chosen_(std::move(chosen)) {
-    header_.set_hint("Enter: choose  Esc: back");
+      : Screen(app), header_(root_, app.fonts, title), list_(root_, app.fonts, 0, 25, 320, 126, 21), keys_(root_, app.fonts), chosen_(std::move(chosen)) {
+    keys_.set({{"Enter", "choose"}, {"Esc", "back"}});
     std::vector<ListView::Row> rows;
     for (auto& o : options) rows.push_back({o, "", false, 0, 0});
     list_.set_rows(std::move(rows));
@@ -395,22 +398,23 @@ class PickerScreen : public Screen {
  private:
   Header header_;
   ListView list_;
+  KeyBar keys_;
   std::function<void(int)> chosen_;
 };
 
 class TextScreen : public Screen {
  public:
   TextScreen(App& app, const std::string& title, std::vector<std::string> lines, bool mono)
-      : Screen(app), header_(root_, app.fonts, title), list_(root_, app.fonts, 2, 20, 316, 150, mono ? 14 : 18, mono) {
-    header_.set_hint("Enter: full line  Esc: back");
+      : Screen(app), header_(root_, app.fonts, title), list_(root_, app.fonts, 0, 23, 320, 129, mono ? 14 : 18, mono), keys_(root_, app.fonts) {
+    keys_.set({{"Enter", "full line"}, {"Esc", "back"}});
     std::vector<ListView::Row> rows;
     for (auto& l : lines) rows.push_back({l, "", false, 0, 0});
     list_.set_rows(std::move(rows));
     list_.set_empty_text("Nothing here");
     lines_ = std::move(lines);
     detail_ = make_label(root_, app.fonts.normal, color::kText, "");
-    lv_obj_set_size(detail_, 306, 146);
-    lv_obj_set_pos(detail_, 7, 22);
+    lv_obj_set_size(detail_, 306, 128);
+    lv_obj_set_pos(detail_, 7, 24);
     lv_label_set_long_mode(detail_, LV_LABEL_LONG_MODE_WRAP);
     lv_obj_set_style_bg_color(detail_, lv_color_hex(color::kBg), 0);
     lv_obj_set_style_bg_opa(detail_, LV_OPA_COVER, 0);
@@ -440,6 +444,7 @@ class TextScreen : public Screen {
  private:
   Header header_;
   ListView list_;
+  KeyBar keys_;
   std::vector<std::string> lines_;
   lv_obj_t* detail_;
   bool showing_ = false;

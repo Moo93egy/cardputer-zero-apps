@@ -88,7 +88,8 @@ if(FIELDRACK_BUILD_APP)
     src/ui/form.cpp
     src/ui/screens/home.cpp
     src/ui/screens/config.cpp
-    src/ui/screens/run.cpp
+    src/ui/screens/signals.cpp
+    src/ui/signal_table.cpp
     src/ui/screens/network.cpp)
   if(USE_DESKTOP)
     find_package(SDL2 REQUIRED)

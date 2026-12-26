@@ -3,12 +3,14 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <random>
 #include <sstream>
+#include <thread>
 
 #include "core/files.h"
 #include "core/store.h"
@@ -98,6 +100,65 @@ static void signals() {
   s.wave = Wave::Sine;
   s.min = 10, s.max = 20;
   for (double t = 0; t < 20; t += 0.37) CHECK(wave_value(s, t, 1) >= 10 && wave_value(s, t, 1) <= 20);
+}
+
+// What the page for typing a value says before the value goes anywhere.
+static void typed_values() {
+  Signal s;
+  double lo = 0, hi = 0;
+  s.type = Type::I16;
+  s.scale = 0.1;
+  CHECK(value_range(s, lo, hi) && std::fabs(lo + 3276.8) < 1e-9 && std::fabs(hi - 3276.7) < 1e-9);
+  CHECK(check_value(s, 21.5).empty() && !check_value(s, 3277).empty() && !check_value(s, -3277).empty());
+  s.scale = -1;
+  CHECK(value_range(s, lo, hi) && lo == -32767 && hi == 32768);
+  s = Signal{};
+  s.type = Type::U8;
+  CHECK(check_value(s, 255).empty() && !check_value(s, 256).empty() && !check_value(s, -1).empty());
+  s.type = Type::F32;
+  CHECK(!value_range(s, lo, hi) && check_value(s, -1e9).empty());
+}
+
+// Nothing moves unless somebody asks for it; a typed value holds, and the list can change while running.
+static void running_signals() {
+  for (int r = 0; r < kRoles; ++r)
+    for (const auto& s : sample(static_cast<Role>(r)).signals) CHECK(s.wave == Wave::Manual);
+  Profile p = sample(Role::TcpServer);
+  p.iface = "lo";
+  p.set_ip = false;
+  p.port = 15502;
+  p.signals[3].wave = Wave::Counter;
+  p.signals[3].min = 0, p.signals[3].max = 50, p.signals[3].period_s = 0.01;
+  auto e = make_engine(p);
+  const std::string bad = e->start();
+  CHECK(bad.empty());
+  if (!bad.empty()) return;
+  const auto value = [&](size_t i) { return e->values().at(i).v; };
+  CHECK(value(5) == 750 && std::fabs(value(4) - 21.5) < 1e-6);
+  CHECK(e->set_value(3, 33.3).empty() && e->set_value(5, 900).empty());
+  std::this_thread::sleep_for(std::chrono::milliseconds(200));
+  CHECK(std::fabs(value(3) - 33.3) < 1e-6 && value(5) == 900);
+  // A new one first, one gone, the rest goes on with its values.
+  Signal n;
+  n.name = "New", n.area = Area::Holding, n.address = 40, n.value = 7;
+  std::vector<Signal> list{n};
+  std::vector<int> from{-1};
+  for (size_t i = 1; i < p.signals.size(); ++i) list.push_back(p.signals[i]), from.push_back(static_cast<int>(i));
+  list[3].wave = Wave::Manual;
+  e->set_signals(list, from);
+  CHECK(e->values().size() == list.size() && value(0) == 7 && std::fabs(value(3) - 33.3) < 1e-6 && value(5) == 900);
+  e->stop();
+}
+
+// A file written by 0.1.0, with a signal that moves by itself.
+static void old_files() {
+  std::ostringstream old;
+  old << std::ifstream(FIELDRACK_TEST_DATA "/config-0.1.0.json").rdbuf();
+  Profile p;
+  std::string e;
+  CHECK(from_json(old.str(), p, e));
+  CHECK(p.signals.size() == 8 && p.signals[3].wave == Wave::Sine && p.signals[3].max == 90 && p.signals[5].value == 750);
+  CHECK(check(p).empty());
 }
 
 static void profiles() {
@@ -405,6 +466,9 @@ static void damaged_input() {
 
 int main() {
   signals();
+  typed_values();
+  running_signals();
+  old_files();
   profiles();
   modbus_frames();
   store_files();

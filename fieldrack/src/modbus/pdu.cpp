@@ -51,6 +51,10 @@ void Memory::list(const Signal& s) {
   for (int i = 0; i < sim::registers(s) && s.address + i < 65536; ++i) l[static_cast<size_t>(s.address + i)] = 1;
 }
 
+void Memory::unlist() {
+  for (auto& l : listed) std::fill(l.begin(), l.end(), uint8_t{0});
+}
+
 void Memory::write(const Signal& s, double value) {
   const size_t a = static_cast<size_t>(s.address);
   if (sim::is_bit_table(s.area)) {
