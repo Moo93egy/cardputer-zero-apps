@@ -125,6 +125,7 @@ void scan_modbus_units(App& app, const sim::Profile& p, std::function<void(int u
 // One PROFINET device: its service data and what can be changed. `changed`: it has a new name or address.
 std::unique_ptr<Screen> make_device_screen(App& app, const std::string& iface, const profinet::Station& s, std::function<void()> changed);
 // Looks through what a server offers and adds it to the signals.
+std::unique_ptr<Screen> make_events_screen(App& app, const store::Entry& e);  // in place of the signals, for OPC AE
 std::unique_ptr<Screen> make_browse_screen(App& app, const store::Entry& e);
 std::string gsdml_dir();  // copies of the GSDML files in use
 

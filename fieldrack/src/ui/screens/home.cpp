@@ -18,6 +18,8 @@ const char* protocol_help(Protocol p) {
     case Protocol::ModbusRtu: return "Over a USB to RS-485 adapter";
     case Protocol::Profinet: return "With a Siemens PLC and others";
     case Protocol::OpcUa: return "Values for SCADA, HMI and MES software";
+    case Protocol::OpcDa: return "Values, classic OPC of Windows programs";
+    case Protocol::OpcAe: return "Alarms and events of Windows programs";
   }
   return "";
 }
@@ -32,6 +34,8 @@ Side side(Protocol p, bool master) {
     case Protocol::ModbusRtu: return master ? Side{"Connect to devices", "The Zero reads them. Also: master"} : Side{"Simulate a device", "Others read the Zero. Also: slave"};
     case Protocol::Profinet: return master ? Side{"Control a device", "The Zero is the PLC. Also: IO controller"} : Side{"Simulate a device", "A PLC controls the Zero. Also: IO device"};
     case Protocol::OpcUa: return master ? Side{"Connect to a server", "The Zero reads its values. Also: client"} : Side{"Simulate a server", "Others read the Zero's values"};
+    case Protocol::OpcDa: return master ? Side{"Connect to a server", "Reads a Windows computer. Also: client"} : Side{"Simulate a server", "Windows programs read the Zero's values"};
+    case Protocol::OpcAe: break;  // only one side
   }
   return {"", ""};
 }
@@ -64,13 +68,14 @@ class NewScreen : public Screen {
     if (k.key != Key::Enter) return list_.handle_key(k);
     if (step_ == 0) {
       protocol_ = static_cast<Protocol>(list_.selected());
+      if (protocol_ == Protocol::OpcAe) return app_.nav->pop(), create(app_, Role::AeClient, false), true;
       step_ = 1;
       return refresh(), true;
     }
     const Role role = role_of(protocol_, list_.selected() == 1);
     app_.nav->pop();
     // Those two get their list from the other side: the modules, or what the server offers.
-    if (role == Role::PnController || role == Role::UaClient) return create(app_, role, false), true;
+    if (role == Role::PnController || role == Role::UaClient || role == Role::DaClient) return create(app_, role, false), true;
     app_.pick("Signals to start with", {"None, I add my own", "A few examples"}, [&app = app_, role](int i) { create(app, role, i == 1); });
     return true;
   }
@@ -131,7 +136,7 @@ class HomeScreen : public Screen {
       if (e.error.empty()) {
         const bool on = app_.runs(e);
         const size_t n = e.profile.signals.size();
-        r.sub = on ? app_.engine->status().text : role_name(e.profile.role) + ", " + std::to_string(n) + (n == 1 ? " signal" : " signals");
+        r.sub = on ? app_.engine->status().text : role_name(e.profile.role) + (e.profile.role == Role::AeClient ? "" : ", " + std::to_string(n) + (n == 1 ? " signal" : " signals"));
         r.badge = role_badge(e.profile.role);
         r.badge_color = role_color(e.profile.role);
         r.right = on ? LV_SYMBOL_PLAY "  running" : LV_SYMBOL_RIGHT;
@@ -145,7 +150,7 @@ class HomeScreen : public Screen {
     }
     ListView::Row add;
     add.text = "New configuration";
-    add.sub = "Modbus, PROFINET or OPC UA";
+    add.sub = "Modbus, PROFINET or OPC";
     add.icon = LV_SYMBOL_PLUS;
     add.icon_color = color::kAccent;
     rows.push_back(add);
@@ -219,6 +224,12 @@ class HomeScreen : public Screen {
         "  PROFINET device = IO device",
         "  PROFINET PLC = IO controller",
         "",
+        "OPC UA is the OPC of today. OPC DA (values)",
+        "and OPC AE (alarms and events) are the",
+        "older ones of Windows programs. They need",
+        "a Windows user and password that both",
+        "sides know, and TCP port 135 open.",
+        "",
         "Connect the Ethernet port to the equipment.",
         "Modbus RTU needs a USB to RS-485 adapter.",
         "",
@@ -237,7 +248,7 @@ class HomeScreen : public Screen {
         "",
         "Unofficial. Modbus is a trademark of",
         "Schneider Electric, PROFINET of PROFIBUS",
-        "Nutzerorganisation e.V., OPC UA of the OPC",
+        "Nutzerorganisation e.V., OPC of the OPC",
         "Foundation. No affiliation.",
     }, false);
   }

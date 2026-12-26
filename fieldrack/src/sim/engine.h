@@ -42,6 +42,15 @@ struct Status {
 
 // One running role. Everything here may be called from the UI thread; the engine does its work on
 // its own threads.
+struct Event {
+  std::string time, source, message, condition, state;  // condition, state: only for alarms
+  int severity = 0;
+  bool alarm = false, active = false, acked = true, can_ack = false;
+  std::vector<std::string> details;
+  uint32_t cookie = 0;        // what acknowledging needs
+  uint64_t active_time = 0;
+};
+
 class Engine {
  public:
   virtual ~Engine() = default;
@@ -61,6 +70,11 @@ class Engine {
   // Masters start with writing off.
   virtual bool writes_on() const { return true; }
   virtual void set_writes(bool on) { (void)on; }
+  // Alarms and events from the other side, newest last. Only OPC AE has them.
+  virtual std::vector<Event> events() const { return {}; }
+  virtual uint64_t event_count() const { return 0; }  // grows with each change
+  // Tells the server that somebody has seen this alarm. The caller asks the user first.
+  virtual std::string acknowledge(const Event& e, const std::string& comment) { (void)e, (void)comment; return "Not possible here"; }
   // Servers can fake a fault. Names of the choices; empty: none.
   virtual std::vector<std::string> faults() const { return {}; }
   virtual int fault() const { return 0; }

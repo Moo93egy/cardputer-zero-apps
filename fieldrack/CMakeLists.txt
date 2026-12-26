@@ -73,6 +73,14 @@ add_library(fieldrack_core STATIC
   src/opcua/common.cpp
   src/opcua/server.cpp
   src/opcua/client.cpp
+  src/dcom/ndr.cpp
+  src/dcom/ntlm.cpp
+  src/dcom/rpc.cpp
+  src/dcom/orpc.cpp
+  src/opcda/common.cpp
+  src/opcda/da_server.cpp
+  src/opcda/da_client.cpp
+  src/opcda/ae_client.cpp
   src/profinet/wire.cpp
   src/profinet/gsdml.cpp
   src/profinet/runtime.cpp
@@ -109,7 +117,7 @@ if(FIELDRACK_BUILD_APP)
     src/ui/screens/config.cpp
     src/ui/screens/signals.cpp
     src/ui/signal_table.cpp
-    src/ui/screens/network.cpp src/ui/screens/device.cpp src/ui/screens/browse.cpp)
+    src/ui/screens/network.cpp src/ui/screens/device.cpp src/ui/screens/browse.cpp src/ui/screens/events.cpp)
   if(USE_DESKTOP)
     find_package(SDL2 REQUIRED)
     list(APPEND FIELDRACK_APP_SOURCES src/platform/platform_sdl.cpp)
@@ -144,5 +152,8 @@ if(FIELDRACK_BUILD_TESTS)
   # Runs one configuration without the screen: for tests against other Modbus and PROFINET software.
   add_executable(fieldrack_run tests/run.cpp)
   target_link_libraries(fieldrack_run PRIVATE fieldrack_core)
+  # The other end for OPC DA's calls back and for OPC AE.
+  add_executable(fieldrack_opc_partner tests/opc_partner.cpp)
+  target_link_libraries(fieldrack_opc_partner PRIVATE fieldrack_core)
   add_test(NAME fieldrack_tests COMMAND fieldrack_tests)
 endif()

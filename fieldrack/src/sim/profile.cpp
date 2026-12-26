@@ -17,7 +17,7 @@ using json = nlohmann::json;
 Protocol protocol(Role r) { return static_cast<Protocol>(static_cast<int>(r) / 2); }
 Role role_of(Protocol p, bool master) { return static_cast<Role>(static_cast<int>(p) * 2 + master); }
 const char* protocol_name(Protocol p) {
-  static const char* n[] = {"Modbus TCP", "Modbus RTU", "PROFINET", "OPC UA"};
+  static const char* n[] = {"Modbus TCP", "Modbus RTU", "PROFINET", "OPC UA", "OPC DA", "OPC AE"};
   return n[static_cast<int>(p)];
 }
 std::string role_name(Role r) {
@@ -26,14 +26,16 @@ std::string role_name(Role r) {
 }
 const char* role_short(Role r) {
   static const char* n[] = {"Modbus TCP device", "Modbus TCP reader", "Modbus RTU device", "Modbus RTU reader",
-                            "PROFINET device", "PROFINET controller", "OPC UA server", "OPC UA client"};
+                            "PROFINET device", "PROFINET controller", "OPC UA server", "OPC UA client", "OPC DA server", "OPC DA client", "", "OPC AE client"};
   return n[static_cast<int>(r)];
 }
 bool is_master(Role r) { return static_cast<int>(r) % 2 == 1; }
 bool is_modbus(Role r) { return r <= Role::RtuMaster; }
 bool is_profinet(Role r) { return r == Role::PnDevice || r == Role::PnController; }
 bool is_opc(Role r) { return r >= Role::UaServer; }
-bool fits(Role r, Area a) { return is_modbus(r) ? is_modbus(a) : is_opc(r) ? is_opc(a) : !is_modbus(a) && !is_opc(a); }
+bool is_classic(Role r) { return r >= Role::DaServer; }
+bool exists(Role r) { return r != Role::AeServer; }
+bool fits(Role r, Area a) { return is_modbus(r) ? is_modbus(a) : is_opc(r) ? is_opc(a) && r != Role::AeClient : !is_modbus(a) && !is_opc(a); }
 bool uses_network(Role r) { return r != Role::RtuSlave && r != Role::RtuMaster; }
 
 bool parse_ip(const std::string& text, uint32_t& out) {
@@ -143,6 +145,11 @@ Profile sample(Role role) {
     }
     return p;
   }
+  if (role == Role::AeClient) {
+    p.ip = "192.168.0.1";
+    p.server_ip = "192.168.0.10";
+    return p;
+  }
   if (is_opc(role)) {
     p.signals = {
         make("Pump run", Area::OpcWrite, 0, Type::Bool, Wave::Manual, 0, 1, 10),
@@ -158,7 +165,8 @@ Profile sample(Role role) {
     p.port = 4840;
     if (master) {
       p.ip = "192.168.0.1";
-      for (auto& s : p.signals) s.node = "ns=1;s=" + s.name;
+      p.server_ip = "192.168.0.10";
+      for (auto& s : p.signals) s.node = (is_classic(role) ? "" : "ns=1;s=") + s.name;
     }
     return p;
   }
@@ -202,6 +210,18 @@ std::string check(const Profile& p) {
     if (p.role == Role::TcpClient && (!parse_ip(p.server_ip, ip) || ip == 0)) return "The device's IP address isn't valid";
     if (is_master(p.role) && p.poll_ms < 10) return "The poll time must be 10 ms or more";
     if (is_master(p.role) && p.timeout_ms < 50) return "The timeout must be 50 ms or more";
+  } else if (is_classic(p.role)) {
+    if (is_master(p.role)) {
+      if (!parse_ip(p.server_ip, ip) || ip == 0) return "The computer's IP address isn't valid";
+      if (p.opc_class.empty()) return "Choose the OPC server first";
+      if (p.poll_ms < 50) return "The poll time must be 50 ms or more";
+      if (p.timeout_ms < 50) return "The timeout must be 50 ms or more";
+      if (p.severity < 1 || p.severity > 1000) return "The severity must be 1 to 1000";
+    }
+    if (p.user.empty() && !p.password.empty()) return "A password needs a user name";
+    std::set<std::string> ids;
+    for (const auto& s : p.signals)
+      if (!is_master(p.role) && !ids.insert(s.node.empty() ? s.name : s.node).second) return s.name + ": another signal has the same name or item ID";
   } else if (is_opc(p.role)) {
     if (p.port < 1 || p.port > 65535) return "The port must be 1 to 65535";
     if (is_master(p.role) && endpoint_url(p.endpoint).empty()) return "The server's address should look like 192.168.0.10:4840";
@@ -245,7 +265,7 @@ const char* const kTypeKeys[] = {"bool", "uint8", "int8", "uint16", "int16", "ui
 const char* const kOrderKeys[] = {"abcd", "cdab", "badc", "dcba"};
 const char* const kWaveKeys[] = {"manual", "ramp", "sine", "square", "random", "counter"};
 const char* const kRoleKeys[] = {"modbus_tcp_server", "modbus_tcp_client", "modbus_rtu_slave", "modbus_rtu_master", "profinet_device", "profinet_controller",
-                                  "opcua_server", "opcua_client"};
+                                  "opcua_server", "opcua_client", "opc_da_server", "opc_da_client", "opc_ae_server", "opc_ae_client"};
 
 std::string lower(std::string s) {
   for (char& c : s) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c + 32);
@@ -387,6 +407,11 @@ std::string to_json(const Profile& p) {
     if (is_master(p.role)) j.update({{"poll_ms", p.poll_ms}, {"timeout_ms", p.timeout_ms}});
     else j.update({{"any_unit", p.any_unit}, {"allow_unlisted", p.allow_unlisted}, {"delay_ms", p.delay_ms}});
     if (p.role == Role::TcpClient) j["server_ip"] = p.server_ip;
+  } else if (is_classic(p.role)) {
+    j.update({{"user", p.user}, {"password", p.password}});
+    if (is_master(p.role)) j.update({{"server_ip", p.server_ip}, {"class", p.opc_class}, {"program", p.opc_name}, {"timeout_ms", p.timeout_ms}});
+    if (p.role == Role::DaClient) j["poll_ms"] = p.poll_ms;
+    if (p.role == Role::AeClient) j["severity"] = p.severity;
   } else if (is_opc(p.role)) {
     j.update({{"user", p.user}, {"password", p.password}, {"encrypt", p.encrypt}});
     if (is_master(p.role)) j.update({{"endpoint", p.endpoint}, {"poll_ms", p.poll_ms}, {"timeout_ms", p.timeout_ms}});
@@ -412,7 +437,7 @@ bool from_json(const std::string& text, Profile& p, std::string& error) {
   std::string role;
   get(j, "role", role);
   const int r = key_index(kRoleKeys, role);
-  if (r < 0) return error = "The configuration has no known role", false;
+  if (r < 0 || !exists(static_cast<Role>(r))) return error = "The configuration has no known role", false;
   p = Profile{};
   p.role = static_cast<Role>(r);
   if (is_opc(p.role)) p.port = 4840;
@@ -428,6 +453,9 @@ bool from_json(const std::string& text, Profile& p, std::string& error) {
   get(j, "user", p.user);
   get(j, "password", p.password);
   get(j, "encrypt", p.encrypt);
+  get(j, "class", p.opc_class);
+  get(j, "program", p.opc_name);
+  get(j, "severity", p.severity);
   get(j, "any_unit", p.any_unit);
   get(j, "allow_unlisted", p.allow_unlisted);
   get(j, "delay_ms", p.delay_ms);

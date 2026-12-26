@@ -38,7 +38,7 @@ Each app has its own folder, and its README explains the keys and features.
 | **ProxZero** | Manage Proxmox VE: VMs, containers, consoles, backups and snapshots | [`proxmox/`](proxmox/) | Store |
 | **KeeZero** | KeePass password manager with editing, 2FA codes and a web console | [`keepass/`](keepass/) | Store |
 | **ZeroShark** | Wireshark-style packet capture that saves `.pcap` to SD card or USB | [`zeroshark/`](zeroshark/) | Store |
-| **FieldRack** | Modbus, PROFINET and OPC UA simulator: plays a device or connects to one over Ethernet or RS-485, with your own signals and values | [`fieldrack/`](fieldrack/) | [`dist/`](dist/) |
+| **FieldRack** | Modbus, PROFINET and OPC (UA, DA, AE) simulator: plays a device or connects to one over Ethernet or RS-485, with your own signals and values | [`fieldrack/`](fieldrack/) | [`dist/`](dist/) |
 | **LabDash** | Homelab dashboard: Pi-hole, Proxmox, Docker, Home Assistant, TrueNAS and more | [`homelab-dashboard/`](homelab-dashboard/) | [`dist/`](dist/) |
 | **ZeroLink** | Phone companion for Android, and for iPhone in the browser: Wi-Fi setup, app installs, files and device info | [`companion/`](companion/) | [`dist/`](dist/), with the [Android app](https://github.com/Moo93egy/cardputer-zero-apps/raw/main/dist/ZeroLink.apk) |
 

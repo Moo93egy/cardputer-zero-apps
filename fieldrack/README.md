@@ -2,7 +2,7 @@
 
 **Version 0.3.0**, not in the Cardputer Zero store yet, available here now. [Install](#install)
 
-A Modbus, PROFINET and OPC UA simulator for the M5Stack Cardputer Zero. Connect the Zero to a PLC, an HMI, a gateway, SCADA
+A Modbus, PROFINET and OPC simulator for the M5Stack Cardputer Zero. Connect the Zero to a PLC, an HMI, a gateway, SCADA
 software or a field device, choose which side it plays, and test the other side without the real machine.
 
 Unofficial app, not affiliated with, certified or endorsed by Schneider Electric, the Modbus Organization,
@@ -12,6 +12,7 @@ PROFIBUS & PROFINET International or the OPC Foundation. **For tests on a bench,
 <img src="screenshots/09-typed.png" width="320" alt="Your signals with the values you typed, live"> <img src="screenshots/03-sides.png" width="320" alt="Simulate a device, or connect to a device">
 <img src="screenshots/20-device.png" width="320" alt="Everything a PROFINET device can do"> <img src="screenshots/22-service-data.png" width="320" alt="Service data of a PROFINET device">
 <img src="screenshots/12-browse.png" width="320" alt="Choosing signals on an OPC UA server"> <img src="screenshots/04-configuration.png" width="320" alt="A configuration">
+<img src="screenshots/27-opc-da.png" width="320" alt="Values of an OPC DA server"> <img src="screenshots/25-alarms.png" width="320" alt="Alarms and events of an OPC AE server">
 </p>
 
 ## Install
@@ -34,6 +35,8 @@ A new configuration asks two things: the protocol, and the side.
 | Modbus RTU, USB to RS-485 | ID, baud rate, parity, stop bits. Also called slave | the same. Also called master |
 | PROFINET, Ethernet | station name, IP address (or given by the PLC). Also called IO device | the device's name and IP address, GSDML file, modules, update time. Also called IO controller |
 | OPC UA, Ethernet | IP address, port, encryption, user name and password. Also called server | the server's address, encryption, user name and password. "Browse" picks the signals. Also called client |
+| OPC DA, Ethernet | IP address, Windows user and password. Also called server | the computer's address, Windows user and password, the OPC server from a list. Also called client |
+| OPC AE, Ethernet | not possible | the same, and the lowest severity to show. Also called client |
 
 - **Signals** are yours: a name, an address, a type (BOOL to FLOAT64) and a value. Unit, scale and byte order are
   optional. A signal keeps the value you type until you change it or the other side writes to it, also after a
@@ -47,7 +50,7 @@ A new configuration asks two things: the protocol, and the side.
 
 When it connects to a device, FieldRack only reads until you press `W` and confirm. A PROFINET controller's
 outputs go off again when the connection is lost. FieldRack also asks before it takes control of a PROFINET device,
-and before it changes a device's name, IP address, tag or location, or resets it.
+before it changes a device's name, IP address, tag or location, or resets it, and before it acknowledges an alarm.
 
 ## PROFINET devices on the network
 
@@ -78,6 +81,25 @@ the device.
   checked, so use it on a bench network. A password is stored readable in the configuration file, which only your user
   can open.
 
+## Classic OPC: DA and AE
+
+The older OPC of Windows programs, on top of Windows' own DCOM. FieldRack follows the standards OPC Data Access 2.05a and
+OPC Alarms and Events 1.10, so it is not made for one maker's product.
+
+- **Connect to an OPC DA server** on a Windows computer: type the computer's address and a Windows user in Settings.
+  "Server" then lists the OPC servers it has; pick one, and browse its values. Works with servers of version 1.0,
+  2.0 and 3.0 that offer synchronous reading, which nearly all do.
+- **Connect to an OPC AE server**: alarms and events come in live, each alarm once and as it is now. `A` acknowledges
+  one, after asking. The server calls the Zero back, so it has to run as the same Windows user, or without signed calls.
+- **Simulate an OPC DA server**: Windows programs find it as `FieldRack.Simulator.1`, by the Zero's IP address. The
+  program has to run as a Windows user with the same name and password as in Settings. Some programs want the server
+  to be known on their own computer first; its class ID is `{8E4C51B6-3F0D-4B7E-9C1A-46524B530401}`. Clients that
+  only know the calls back of version 1.0 (IDataObject) get no changes by themselves; reading works.
+- On the Windows computer, allow the user under "Component Services > DCOM Config" (remote launch, activation and access),
+  and TCP port 135 and the program itself in the firewall. FieldRack uses TCP ports 135 and 49320.
+- Signing in is with NTLM version 2, all of FieldRack's calls are signed, and passwords are never sent. Domain users:
+  `DOMAIN\name`. Kerberos is not supported.
+
 ## PROFINET simulation
 
 - **Device**: "Export the GSDML file" writes it to `~/FieldRack` or a USB drive. Import it in the engineering
@@ -92,8 +114,9 @@ the device.
 ## Tests
 
 Tested against [p-net](https://github.com/rtlabs-com/p-net) as a device, a Python controller,
-[pymodbus](https://github.com/pymodbus-dev/pymodbus) and [asyncua](https://github.com/FreeOpcUa/opcua-asyncio), with frames recorded from a real S7-1500 in the unit tests.
-Not tested on a real PLC or with a commercial OPC UA product yet.
+[pymodbus](https://github.com/pymodbus-dev/pymodbus) and [asyncua](https://github.com/FreeOpcUa/opcua-asyncio),
+the DCOM client of [impacket](https://github.com/fortra/impacket) and an own AE test server, with frames recorded from a real S7-1500 in the unit tests.
+Not tested on a real PLC, with a commercial OPC UA product, or with a Windows OPC DA or AE server yet.
 
 ## Keys
 
@@ -108,6 +131,7 @@ Not tested on a real PLC or with a commercial OPC UA product yet.
 | Signals | M | copy, hold all values, CSV import and export |
 | Signals | Tab | signals, log, details (while it runs) |
 | Modules | Enter, A | change the slot, create signals |
+| Events | Enter, A, Tab | show all of it, acknowledge an alarm, log and details |
 | Browse | Enter, A | open a folder, add or remove a value, add all values here |
 
 Configurations are JSON files in `~/FieldRack/configs`.
@@ -116,7 +140,7 @@ Configurations are JSON files in `~/FieldRack/configs`.
 
 The app adds its IP address next to the ones the port has and removes it when it stops, so other connections keep
 working. The package gives its own binary `cap_net_raw`, `cap_net_admin`, `cap_net_bind_service` and `cap_sys_nice`
-(PROFINET frames, own address, port 502, real-time priority), so it does not run as root.
+(PROFINET frames, own address, ports 135 and 502, real-time priority), so it does not run as root.
 
 ## Build
 

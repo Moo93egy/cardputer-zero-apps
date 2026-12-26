@@ -4,6 +4,7 @@
 
 #include "core/log.h"
 #include "modbus/engines.h"
+#include "opcda/engines.h"
 #include "opcua/engines.h"
 #include "profinet/engines.h"
 
@@ -38,7 +39,7 @@ uint64_t EventLog::count() const {
   return count_;
 }
 
-std::unique_ptr<Browser> make_browser(const Profile& p) { return p.role == Role::UaClient ? opcua::make_browser(p) : nullptr; }
+std::unique_ptr<Browser> make_browser(const Profile& p) { return p.role == Role::UaClient ? opcua::make_browser(p) : p.role == Role::DaClient ? opcda::make_browser(p) : nullptr; }
 
 std::unique_ptr<Engine> make_engine(const Profile& p) {
   switch (p.role) {
@@ -50,6 +51,10 @@ std::unique_ptr<Engine> make_engine(const Profile& p) {
     case Role::PnController: return profinet::make_controller(p);
     case Role::UaServer: return opcua::make_server(p);
     case Role::UaClient: return opcua::make_client(p);
+    case Role::DaServer: return opcda::make_da_server(p);
+    case Role::DaClient: return opcda::make_da_client(p);
+    case Role::AeClient: return opcda::make_ae_client(p);
+    case Role::AeServer: break;
   }
   return nullptr;
 }

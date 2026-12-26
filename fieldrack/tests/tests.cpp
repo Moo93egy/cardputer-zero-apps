@@ -1,5 +1,7 @@
 // Unit tests for everything without a screen or a network. The PROFINET frames in tests/data were
 // captured from real equipment (see THIRD_PARTY_NOTICES.md).
+#include <arpa/inet.h>
+#include <sys/socket.h>
 #include <unistd.h>
 
 #include <algorithm>
@@ -8,6 +10,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <random>
 #include <sstream>
 #include <thread>
@@ -15,6 +18,8 @@
 #include "core/files.h"
 #include "core/store.h"
 #include "modbus/pdu.h"
+#include "opcda/common.h"
+#include "opcda/engines.h"
 #include "profinet/engines.h"
 #include "profinet/gsdml.h"
 #include "profinet/service.h"
@@ -227,7 +232,13 @@ static void old_files() {
 
 static void profiles() {
   for (int r = 0; r < kRoles; ++r) {
+    if (!exists(static_cast<Role>(r))) continue;
     Profile p = sample(static_cast<Role>(r));
+    if (is_classic(p.role) && is_master(p.role)) {
+      CHECK(!check(p).empty());  // the program on the other computer comes first
+      p.opc_class = "{8E4C51B6-3F0D-4B7E-9C1A-46524B530401}";
+      p.opc_name = "FieldRack.Simulator.1";
+    }
     if (p.role == Role::PnController) {
       CHECK(!check(p).empty());  // needs a device description first
       p.expected.modules.push_back({0, 1, "Head", {{1, 1, 0, 0, {}}}});
@@ -239,7 +250,7 @@ static void profiles() {
     std::string e;
     CHECK(from_json(to_json(p), q, e) && to_json(q) == to_json(p));
     std::vector<Signal> list;
-    CHECK(from_csv(to_csv(p.signals), list, e) && list.size() == p.signals.size());
+    if (!p.signals.empty()) CHECK(from_csv(to_csv(p.signals), list, e) && list.size() == p.signals.size());
     q.signals = list;
     CHECK(to_json(q) == to_json(p));
   }
@@ -576,12 +587,166 @@ static void damaged_input() {
   CHECK(true);
 }
 
+// ---------- classic OPC ----------
+
+namespace dc = fieldrack::dcom;
+namespace da = fieldrack::opcda;
+
+static std::string hex_text(const dc::Key& k) {
+  std::string s;
+  char b[3];
+  for (const uint8_t x : k) snprintf(b, sizeof b, "%02x", x), s += b;
+  return s;
+}
+
+static void classic_formats() {
+  CHECK(hex_text(dc::md4({})) == "31d6cfe0d16ae931b73c59d7e0c089c0" && hex_text(dc::md4({'a', 'b', 'c'})) == "a448017aaf21d8525fc10ae87aa6729d");
+  for (const std::string password : {"right", "wrong"}) {
+    dc::NtlmClient c({"op", password, ""});
+    dc::NtlmServer s({"Op", "right", ""});
+    const std::string e = s.check(c.authenticate(s.challenge(c.negotiate())));
+    CHECK(e.empty() == (password == "right"));
+    for (int i = 0; e.empty() && i < 3; ++i) {
+      Bytes m(50, 7);
+      const Bytes plain = m;
+      Bytes sig = c.session->protect(m.data(), 50, 10, 30);
+      CHECK(m != plain && s.session->open(m.data(), 50, 10, 30, sig.data()) && m == plain);
+      if (i < 2) continue;
+      sig = c.session->protect(m.data(), 50, 0, 0);
+      m[20] ^= 1;
+      CHECK(!s.session->open(m.data(), 50, 0, 0, sig.data()));
+    }
+  }
+  dc::Guid g;
+  CHECK(dc::parse_guid("{f8582cf2-88fb-11d0-b850-00c0f0104305}", g) && dc::guid_text(g) == "{F8582CF2-88FB-11D0-B850-00C0F0104305}" && !dc::parse_guid("F8582CF2", g));
+  // A value of each type goes over and comes back.
+  for (int i = 0; i < kTypes; ++i) {
+    const auto type = static_cast<Type>(i);
+    da::Variant v;
+    dc::NdrWriter w;
+    CHECK(da::convert(1, da::variant_type(type), v));
+    da::write_variants(w, {v, da::from_text("\xC2\xB0" "C"), {}});
+    dc::NdrReader r(w.b);
+    Type back = Type::Bool;
+    CHECK(r.count(4) == 3 && r.ptr() && r.ptr() && r.ptr());
+    const da::Variant x = da::read_body(r), y = da::read_body(r), z = da::read_body(r);
+    CHECK(r.ok() && !r.left() && x.number() && x.v == 1 && y.text == "\xC2\xB0" "C" && z.type == da::kEmpty && da::signal_type(x.type, back) && back == type);
+  }
+  da::Variant v;
+  CHECK(!da::convert(70000, da::kI2, v) || v.v == 32767);
+  Profile p;
+  p.user = "PLANT\\osa";
+  CHECK(da::account(p).domain == "PLANT" && da::account(p).user == "osa");
+}
+
+// Server and client together. Windows' port 135 is fixed, so this needs root.
+static void classic_opc() {
+  Profile s = sample(Role::DaServer), c = sample(Role::DaClient);
+  s.iface = "lo", s.set_ip = false, s.user = "op", s.password = "secret";
+  s.signals[0].node = "Tank.Pump";
+  auto server = make_engine(s);
+  if (const std::string e = server->start(); !e.empty()) return (void)std::printf("classic OPC not tested over the network: %s\n", e.c_str());
+  c.iface = "lo", c.set_ip = false, c.user = "op", c.password = "wrong", c.server_ip = "127.0.0.1", c.poll_ms = 50, c.timeout_ms = 1000;
+  const auto wait = [](const std::function<bool()>& f) {
+    for (int i = 0; i < 100 && !f(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    return f();
+  };
+  std::vector<da::Program> found;
+  CHECK(!da::programs(c, found).empty());
+  c.password = "secret";
+  CHECK(da::programs(c, found).empty() && found.size() == 1 && found[0].prog_id == "FieldRack.Simulator.1");
+  if (found.empty()) return;
+  c.opc_class = found[0].clsid;
+  std::vector<BrowseItem> items;
+  CHECK(make_browser(c)->open("", items).empty() && items.size() == 6 && items[0].id == "Tank.Pump" && items[0].writable && !items[1].writable && items[4].type == Type::U16 && items[4].text == "750");
+  c.signals.clear();
+  for (const auto& i : items) {
+    c.signals.push_back({});
+    c.signals.back().name = i.name, c.signals.back().node = i.id, c.signals.back().type = i.type, c.signals.back().area = i.writable ? Area::OpcWrite : Area::OpcRead;
+  }
+  c.signals[5].node = "Nothing";
+  auto client = make_engine(c);
+  CHECK(client->start().empty());
+  CHECK(wait([&] { return client->values()[4].good; }) && client->values()[4].v == 750 && !client->values()[5].good);
+  CHECK(!client->set_value(4, 100).empty());  // writing is off
+  client->set_writes(true);
+  CHECK(client->set_value(4, 100).empty() && !client->set_value(2, 1).empty());
+  CHECK(wait([&] { return server->values()[4].v == 100 && client->values()[4].v == 100; }));
+  server->set_value(2, 12.5);
+  CHECK(wait([&] { return client->values()[2].v == 12.5; }));
+  server->set_fault(1);
+  CHECK(wait([&] { return !client->values()[2].good; }));
+  server->set_fault(3);
+  client->set_value(4, 200);
+  std::this_thread::sleep_for(std::chrono::milliseconds(300));
+  CHECK(server->values()[4].v == 100);
+  server->set_fault(0);
+  // The server's list changes while the client reads: the item is gone, and comes back.
+  auto list = s.signals;
+  list[2].name = "Other";
+  server->set_signals(list, {0, 1, 2, 3, 4, 5});
+  CHECK(wait([&] { return !client->values()[2].good; }));
+  server->set_signals(s.signals, {0, 1, 2, 3, 4, 5});
+  CHECK(wait([&] { return client->values()[2].good; }));
+
+  // Damaged calls from somebody who may sign in: every one gets an answer, and the server lives on.
+  dc::Remote r;
+  std::vector<dc::Ref> refs;
+  dc::Guid clsid;
+  dc::parse_guid(c.opc_class, clsid);
+  CHECK(r.activate(0x7f000001, da::account(c), clsid, {da::iid::kServer}, refs, 2000).empty() && refs[0]);
+  dc::NdrWriter w;
+  w.wstr(std::string("Fuzz")).u32(1).u32(100).u32(1).ptr(false).ptr(false).u32(0).guid(da::iid::kItemMgt);
+  const dc::Reply made = r.call(refs[0], 3, w);
+  dc::NdrReader in = made.read();
+  in.u32(), in.u32();
+  dc::Ref group;
+  CHECK(da::read_pointer(in, group));
+  std::vector<dc::Ref> all{refs[0], group};
+  for (const auto& [from, i] : {std::pair(refs[0], da::iid::kBrowse), std::pair(refs[0], da::iid::kProperties), std::pair(refs[0], da::iid::kCommon), std::pair(group, da::iid::kSyncIo), std::pair(group, da::iid::kAsyncIo2), std::pair(group, da::iid::kGroupState)}) {
+    all.push_back({});
+    CHECK(r.query(from, i, all.back()));
+  }
+  std::mt19937 rnd(7);
+  int lost = 0;
+  for (int i = 0; i < 4000; ++i) {
+    const dc::Ref& to = all[rnd() % all.size()];
+    const auto op = static_cast<uint16_t>(3 + rnd() % 7);
+    if (to.ipid == refs[0].ipid && op == 7) continue;  // would remove the group
+    dc::NdrWriter x;
+    for (unsigned k = rnd() % 16; k > 0; --k) x.u32(rnd() % 3 ? rnd() % 4 : rnd());
+    lost += !r.call(to, op, x).fault && !r.connected();
+  }
+  CHECK(lost == 0 && r.connected());
+  r.release(refs[0]);
+  // And from strangers.
+  for (int i = 0; i < 300; ++i) {
+    const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+    sockaddr_in a{};
+    a.sin_family = AF_INET, a.sin_port = htons(135), a.sin_addr.s_addr = htonl(0x7f000001);
+    if (::connect(fd, reinterpret_cast<sockaddr*>(&a), sizeof a) == 0) {
+      Bytes b{5, 0, static_cast<uint8_t>(rnd() % 2 ? 11 : rnd() % 20), 3, 0x10, 0, 0, 0, 0, 0, static_cast<uint8_t>(rnd() % 3 ? 0 : 40), 0, 1, 0, 0, 0};
+      while (b.size() < 120) b.push_back(static_cast<uint8_t>(rnd() % 2 ? rnd() % 4 : rnd()));
+      b[8] = static_cast<uint8_t>(rnd() % 4 ? b.size() : rnd());
+      ::send(fd, b.data(), b.size(), MSG_NOSIGNAL);
+    }
+    ::close(fd);
+  }
+  CHECK(wait([&] { return client->values()[2].good; }));
+  client->set_writes(true);
+  server->stop();
+  CHECK(wait([&] { return !client->values()[2].good; }) && !client->writes_on());
+  client->stop();
+}
+
 int main() {
   signals();
   typed_values();
   running_signals();
   old_files();
   opc_ua();
+  classic_formats();
+  classic_opc();
   profiles();
   modbus_frames();
   store_files();

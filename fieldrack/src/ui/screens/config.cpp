@@ -5,6 +5,7 @@
 
 #include "modbus/serial.h"
 #include "net/net.h"
+#include "opcda/engines.h"
 #include "platform/platform.h"
 #include "profinet/gsdml.h"
 #include "ui/form.h"
@@ -36,7 +37,7 @@ std::unique_ptr<Screen> make_settings_form(App& app, const Profile& p, std::func
   std::vector<Field> f;
   auto form_ptr = std::make_shared<FormScreen*>(nullptr);
   auto ports = std::make_shared<std::vector<std::string>>();  // what the port and serial choices stand for
-  const bool pn = is_profinet(p.role), opc = is_opc(p.role), net = uses_network(p.role), master = is_master(p.role);
+  const bool pn = is_profinet(p.role), classic = is_classic(p.role), opc = is_opc(p.role) && !classic, net = uses_network(p.role), master = is_master(p.role);
   f.push_back(text_field("name", "Name", p.name, "In the list of configurations"));
   std::vector<std::string> names;
   int chosen = 0;
@@ -84,6 +85,16 @@ std::unique_ptr<Screen> make_settings_form(App& app, const Profile& p, std::func
     f.push_back(choice_field("cycle", "Update time", cycles, c));
   } else if (p.role == Role::PnDevice) {
     add_ip("Fixed IP", "No: the PLC or a tool gives the address");
+  } else if (classic) {
+    if (master) f.push_back(text_field("server_ip", "Computer's IP", p.server_ip, "The Windows computer with the OPC server"));
+    add_ip("Set own IP", "While running, as a second address of the port");
+    f.push_back(text_field("user", "Windows user", p.user, master ? "A user of that computer. Domain users: DOMAIN\\name" : "The user that the OPC programs run as"));
+    f.push_back(password_field("password", "Password"));
+    f.back().value = p.password;
+    f.back().visible = [form_ptr] { return !(*form_ptr)->value("user").empty(); };
+    if (p.role == Role::DaClient) f.push_back(text_field("poll", "Read every (ms)", std::to_string(p.poll_ms)));
+    if (p.role == Role::AeClient) f.push_back(text_field("severity", "From severity", std::to_string(p.severity), "1 to 1000. Events below it stay out"));
+    if (master) f.push_back(text_field("timeout", "Wait for answer", std::to_string(p.timeout_ms), "Milliseconds"));
   } else if (opc) {
     if (master) f.push_back(text_field("endpoint", "Server", p.endpoint, "Like 192.168.0.10:4840"));
     add_ip("Set own IP", "While running, as a second address of the port");
@@ -127,7 +138,7 @@ std::unique_ptr<Screen> make_settings_form(App& app, const Profile& p, std::func
 
   auto form = std::make_unique<FormScreen>(app, "Settings", std::vector<Field>{}, nullptr);
   *form_ptr = form.get();
-  form->set_fields(std::move(f), [&app, p, done, ports, wired, pn, opc, net](FormScreen& form, const std::string&) {
+  form->set_fields(std::move(f), [&app, p, done, ports, wired, pn, opc, classic, net](FormScreen& form, const std::string&) {
     Profile n = p;
     std::string bad;
     n.name = form.value("name");
@@ -150,6 +161,13 @@ std::unique_ptr<Screen> make_settings_form(App& app, const Profile& p, std::func
         n.peer_ip = form.value("peer_ip");
         n.cycle_ms = 1 << form.choice("cycle");
       }
+    } else if (classic) {
+      if (form.field("server_ip")) n.server_ip = form.value("server_ip");
+      n.user = form.value("user");
+      n.password = n.user.empty() ? "" : form.value("password");
+      integer("poll", n.poll_ms, "The time");
+      integer("severity", n.severity, "The severity");
+      integer("timeout", n.timeout_ms, "The time");
     } else if (opc) {
       if (form.field("endpoint")) n.endpoint = form.value("endpoint");
       n.user = form.value("user");
@@ -178,6 +196,7 @@ std::unique_ptr<Screen> make_settings_form(App& app, const Profile& p, std::func
       Profile t = n;  // the signals and the device are checked when it starts
       t.signals.clear();
       if (t.expected.modules.empty()) t.expected.modules.push_back({});
+      if (t.opc_class.empty()) t.opc_class = "later";
       bad = check(t);
     }
     if (!bad.empty()) return form.set_status(bad, true);
@@ -197,6 +216,10 @@ std::string settings_summary(const Profile& p) {
     case Role::RtuMaster: s = "ID " + std::to_string(p.unit) + ", " + std::to_string(p.baud) + " 8" + p.parity + std::to_string(p.stop_bits); break;
     case Role::UaServer: s = (ip.empty() ? "port " : ip + ":") + std::to_string(p.port) + (p.encrypt ? ", encrypted" : "") + (p.user.empty() ? "" : ", user " + p.user); break;
     case Role::UaClient: s = endpoint_url(p.endpoint).substr(std::min<size_t>(10, endpoint_url(p.endpoint).size())) + (p.encrypt ? ", encrypted" : ""); break;
+    case Role::DaServer: s = (ip.empty() ? "" : ip + ", ") + (p.user.empty() ? "no user" : "user " + p.user); break;
+    case Role::DaClient:
+    case Role::AeClient: s = p.server_ip + (p.opc_name.empty() ? "" : ", " + p.opc_name); break;
+    case Role::AeServer: break;
     case Role::PnDevice: s = (p.station.empty() ? "no name yet" : p.station) + (p.set_ip ? ", " + p.ip : ""); break;
     case Role::PnController: s = p.peer_ip + ", " + std::to_string(p.cycle_ms) + " ms"; break;
   }
@@ -289,7 +312,8 @@ class ConfigScreen : public Screen {
     else add(LV_SYMBOL_PLAY, color::kGood, "Start", "", [this] {
       start_config(app_, e_, [this] { signals(); });
     });
-    add(LV_SYMBOL_LIST, color::kAccent, "Signals", std::to_string(p.signals.size()), [this] { signals(); });
+    if (p.role == Role::AeClient) add(LV_SYMBOL_BELL, color::kAccent, "Events", "", [this] { signals(); });
+    else add(LV_SYMBOL_LIST, color::kAccent, "Signals", std::to_string(p.signals.size()), [this] { signals(); });
     // The one thing that only this role has.
     if (p.role == Role::PnController) {
       const size_t n = p.expected.modules.size();
@@ -305,7 +329,17 @@ class ConfigScreen : public Screen {
         if (endpoint_url(e_.profile.endpoint).empty()) return app_.info("Settings: the server's address comes first");
         app_.nav->push(make_browse_screen(app_, e_));
       });
-    } else if (master) {
+    } else if (p.role == Role::AeClient) {
+      add(LV_SYMBOL_DRIVE, color::kInfo, "Server", p.opc_class.empty() ? "choose" : "", [this] { programs(); });
+    } else if (p.role == Role::DaClient) {
+      add(LV_SYMBOL_DRIVE, color::kInfo, "Server", p.opc_class.empty() ? "choose" : "", [this] {
+        if (e_.profile.opc_class.empty()) return programs();
+        app_.pick(e_.profile.opc_name.empty() ? "The OPC server" : e_.profile.opc_name, {"Browse its values", "Choose another one"}, [this](int i) {
+          if (i) programs();
+          else app_.nav->push(make_browse_screen(app_, e_));
+        });
+      });
+    } else if (master && is_modbus(p.role)) {
       add(LV_SYMBOL_EYE_OPEN, color::kInfo, "Find IDs", "", [this] {
         if (app_.runs(e_)) return app_.info("Stop it first");
         scan_modbus_units(app_, e_.profile, [this](int unit) {
@@ -344,7 +378,44 @@ class ConfigScreen : public Screen {
     }
   }
 
-  void signals() { app_.nav->push(make_signals_screen(app_, e_)); }
+  void signals() { app_.nav->push(e_.profile.role == Role::AeClient ? make_events_screen(app_, e_) : make_signals_screen(app_, e_)); }
+
+  // The OPC servers on the other computer. Asks for them first.
+  void programs() {
+    if (asking_) return;
+    asking_ = true;
+    app_.info("Asking " + e_.profile.server_ip + " for its OPC servers...");
+    struct Result {
+      std::string error;
+      std::vector<opcda::Program> found;
+    };
+    app_.io->run(alive_, [p = e_.profile] {
+      Result r;
+      r.error = opcda::programs(p, r.found);
+      return r;
+    }, [this](Result r) {
+      asking_ = false;
+      if (!r.error.empty()) app_.error(r.error);
+      std::vector<std::string> names;
+      for (const auto& f : r.found) names.push_back((f.prog_id.empty() ? f.clsid : f.prog_id) + (f.name.empty() ? "" : "  (" + f.name + ")"));
+      names.push_back("Type its class ID");
+      app_.pick("OPC servers on " + e_.profile.server_ip, names, [this, found = r.found](int i) {
+        if (static_cast<size_t>(i) < found.size()) return program(found[static_cast<size_t>(i)].clsid, found[static_cast<size_t>(i)].prog_id);
+        app_.ask("OPC server", "Class ID", e_.profile.opc_class, "Like {F8582CF2-88FB-11D0-B850-00C0F0104305}", [this](const std::string& t) -> std::string {
+          dcom::Guid g;
+          if (!dcom::parse_guid(t, g)) return "This isn't a class ID";
+          program(dcom::guid_text(g), "");
+          return "";
+        });
+      });
+    });
+  }
+  void program(const std::string& clsid, const std::string& name) {
+    Profile n = e_.profile;
+    n.opc_class = clsid;
+    n.opc_name = name;
+    keep(n);
+  }
 
   void keep(const Profile& n) {
     Profile named = e_.profile;  // a new name alone needs no restart
@@ -425,6 +496,7 @@ class ConfigScreen : public Screen {
   std::vector<Action> actions_;
   int sel_ = 0;
   uint32_t last_ = 0;
+  bool asking_ = false;
 };
 
 }  // namespace

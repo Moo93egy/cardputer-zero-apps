@@ -8,7 +8,7 @@ FieldRack is MIT licensed (see LICENSE). It includes or links:
 | [nlohmann/json](https://github.com/nlohmann/json) | MIT | configuration files (built in, header only) |
 | [pugixml](https://github.com/zeux/pugixml) 1.15 | MIT | GSDML files (built in) |
 | [open62541](https://github.com/open62541/open62541) 1.5.11 | MPL-2.0 | OPC UA (built in, unchanged; its source is at the link, tag v1.5.11) |
-| [OpenSSL](https://www.openssl.org/) 3 | Apache-2.0 | OPC UA encryption (system library) |
+| [OpenSSL](https://www.openssl.org/) 3 | Apache-2.0 | OPC encryption and sign-in (system library) |
 | [DejaVu fonts](https://dejavu-fonts.github.io/) | Bitstream Vera / public domain (see fonts/LICENSE-DejaVu.txt) | text |
 | FreeType | FreeType License | font rendering (system library) |
 | Keyboard code from [ZeroFin](https://github.com/serginator/ZeroFin) | MIT | Cardputer Zero key map |

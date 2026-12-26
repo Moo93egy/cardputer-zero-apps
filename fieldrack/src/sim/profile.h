@@ -8,10 +8,11 @@
 
 namespace fieldrack::sim {
 
-enum class Role { TcpServer, TcpClient, RtuSlave, RtuMaster, PnDevice, PnController, UaServer, UaClient };
-constexpr int kRoles = 8;
-enum class Protocol { ModbusTcp, ModbusRtu, Profinet, OpcUa };
-constexpr int kProtocols = 4;
+enum class Role { TcpServer, TcpClient, RtuSlave, RtuMaster, PnDevice, PnController, UaServer, UaClient, DaServer, DaClient, AeServer, AeClient };
+constexpr int kRoles = 12;
+enum class Protocol { ModbusTcp, ModbusRtu, Profinet, OpcUa, OpcDa, OpcAe };
+constexpr int kProtocols = 6;
+bool exists(Role r);               // FieldRack can't be an AE server
 Protocol protocol(Role r);
 Role role_of(Protocol p, bool master);
 const char* protocol_name(Protocol p);  // "Modbus TCP"
@@ -21,6 +22,7 @@ bool is_master(Role r);           // asks or controls other equipment
 bool is_modbus(Role r);
 bool is_profinet(Role r);
 bool is_opc(Role r);
+bool is_classic(Role r);          // OPC DA and AE: Windows programs
 bool fits(Role r, Area a);        // the role can have signals there
 bool uses_network(Role r);
 
@@ -83,6 +85,9 @@ struct Profile {
   std::string endpoint = "opc.tcp://192.168.0.10:4840";  // client: the server's address
   std::string user, password;         // "" = nobody signs in
   bool encrypt = false;               // client: encrypted connection. Server: accept no other
+  // OPC DA and AE clients: the program on the computer `server_ip`
+  std::string opc_class, opc_name;    // its class ID and its name
+  int severity = 1;                   // AE client: events below this one stay out (1 to 1000)
 
   std::vector<Signal> signals;
 };

@@ -33,6 +33,10 @@ sleep 80 | $IN "$RUN" "$T/peer-device.json" >"$T/device.log" 2>&1 & PIDS="$PIDS 
 (sleep 1; echo "writes on"; sleep 80) | $IN "$RUN" "$T/peer-client.json" >"$T/client.log" 2>&1 & PIDS="$PIDS $!"
 sleep 80 | FIELDRACK_HOME="$T/ua" $IN "$RUN" "$T/peer-opcua.json" >"$T/opcua.log" 2>&1 & PIDS="$PIDS $!"
 
+sleep 80 | $IN "$RUN" "$T/peer-opcda.json" >"$T/opcda.log" 2>&1 & PIDS="$PIDS $!"
+ip -n $PEER addr add 192.168.0.41/24 dev frshots
+$IN timeout 80 "$BUILD/fieldrack_opc_partner" ae 192.168.0.41 osa test >"$T/opcae.log" 2>&1 & PIDS="$PIDS $!"
+
 rm -f "$OUT"/*.png
 ip netns exec $NS env HOME="$T/home" FIELDRACK_HEADLESS=1 \
   FIELDRACK_SCRIPT=tools/tour.script FIELDRACK_SHOT_DIR="$OUT" timeout 90 "$BUILD/fieldrack"

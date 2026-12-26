@@ -1,6 +1,6 @@
 // fieldrack_run config.json: runs a configuration and prints what happens once a second.
-// Commands on standard input: "set <signal> <value>", "writes on", "writes off", "fault <n>", "quit".
-//   fieldrack_run sample <role 0-7>     prints a sample configuration
+// Commands on standard input: "set <signal> <value>", "writes on", "writes off", "fault <n>", "events", "ack", "quit".
+//   fieldrack_run sample <role 0-11>    prints a sample configuration
 //   fieldrack_run gsdml                 prints FieldRack's own GSDML file
 //   fieldrack_run import <config> <gsdml> <slot=module>...   puts a device into a controller configuration
 //   fieldrack_run browse <config> [node]  lists what an OPC server offers
@@ -14,6 +14,7 @@
 #include <sstream>
 
 #include "core/files.h"
+#include "opcda/engines.h"
 #include "profinet/engines.h"
 #include "profinet/gsdml.h"
 #include "profinet/service.h"
@@ -27,6 +28,14 @@ int main(int argc, char** argv) {
   const std::string cmd = argc > 1 ? argv[1] : "";
   std::string text, error;
   if (cmd == "sample") return printf("%s", sim::to_json(sim::sample(static_cast<sim::Role>(atoi(argv[2])))).c_str()), 0;
+  if (cmd == "programs") {  // the OPC servers of the computer in a configuration
+    sim::Profile p;
+    std::vector<opcda::Program> found;
+    if (!read_file(argv[2], text) || !sim::from_json(text, p, error)) return 1;
+    error = opcda::programs(p, found);
+    for (const auto& f : found) printf("%s %s \"%s\"\n", f.clsid.c_str(), f.prog_id.c_str(), f.name.c_str());
+    return printf("%s\n", error.c_str()), 0;
+  }
   if (cmd == "gsdml") return printf("%s", profinet::own_gsdml().c_str()), 0;
   if (cmd == "discover") {
     std::vector<profinet::Station> found;
@@ -127,6 +136,14 @@ int main(int argc, char** argv) {
         p.signals = q.signals;
         e->set_signals(q.signals, from);
       } else if (word == "writes") in >> word, e->set_writes(word == "on");
+      if (word == "ack")
+        for (const auto& v : e->events())
+          if (v.can_ack) printf("ack %s: %s\n", v.source.c_str(), e->acknowledge(v, "checked").c_str());
+      if (word == "events")
+        for (const auto& v : e->events()) {
+          printf("event %s %d %s \"%s\" %s%s\n", v.time.c_str(), v.severity, v.source.c_str(), v.message.c_str(), v.state.c_str(), v.can_ack ? ", can be acknowledged" : "");
+          for (const auto& d : v.details) printf("   %s\n", d.c_str());
+        }
       if (word == "fault" && in >> i) e->set_fault(static_cast<int>(i));
     }
     for (const auto n = e->log.count(); shown < n; ++shown) {

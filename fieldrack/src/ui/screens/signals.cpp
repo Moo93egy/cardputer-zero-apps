@@ -28,7 +28,7 @@ const Area kOpcAreas[] = {Area::OpcWrite, Area::OpcRead};
 using SignalDone = std::function<void(const Signal&)>;
 
 std::unique_ptr<Screen> make_signal_form(App& app, const Profile& p, const Signal& s, const std::string& title, bool is_new, SignalDone done) {
-  const bool modbus = is_modbus(p.role), opc = is_opc(p.role), one_based = modbus && p.one_based;
+  const bool modbus = is_modbus(p.role), opc = is_opc(p.role), classic = is_classic(p.role), one_based = modbus && p.one_based;
   std::vector<std::string> areas, types, orders, waves;
   int area = 0;
   const Area* list = modbus ? kModbusAreas : opc ? kOpcAreas : kPnAreas;
@@ -60,7 +60,7 @@ std::unique_ptr<Screen> make_signal_form(App& app, const Profile& p, const Signa
   f.back().preset = is_new;
   f.push_back(choice_field("area", modbus ? "Table" : opc ? "Access" : "Direction", areas, area, modbus ? "" : opc ? "For the programs that connect" : "Seen from the PLC: inputs come from the device"));
   if (opc) {
-    f.push_back(text_field("node", "Node ID", s.node, master ? "Like ns=2;s=Tank.Level. Browse fills it in" : "Empty: made from the name"));
+    f.push_back(text_field("node", classic ? "Item ID" : "Node ID", s.node, !master ? (classic ? "Empty: the name" : "Empty: made from the name") : classic ? "Like Tank1.Level. Browse fills it in" : "Like ns=2;s=Tank.Level. Browse fills it in"));
   } else {
     if (!modbus) f.push_back(text_field("slot", "Slot", std::to_string(s.slot), "1 to 16"));
     f.push_back(text_field("address", modbus ? "Address" : "Byte", std::to_string(s.address + (one_based ? 1 : 0)),
@@ -100,7 +100,7 @@ std::unique_ptr<Screen> make_signal_form(App& app, const Profile& p, const Signa
   auto form = std::make_unique<FormScreen>(app, title, std::vector<Field>{}, nullptr);
   // The rows ask the form which rows to show, so it gets them after it exists.
   *form_ptr = form.get();
-  form->set_fields(std::move(f), [&app, s, one_based, modbus, opc, master, more, area_now, type_now, fixed, done](FormScreen& form, const std::string& button) {
+  form->set_fields(std::move(f), [&app, s, one_based, modbus, opc, classic, master, more, area_now, type_now, fixed, done](FormScreen& form, const std::string& button) {
     if (button == "more") {
       *more = true;
       form.redraw();
@@ -118,7 +118,7 @@ std::unique_ptr<Screen> make_signal_form(App& app, const Profile& p, const Signa
     n.unit = form.value("unit");
     if (n.name.empty()) return form.set_status("The signal needs a name", true);
     if (opc) n.node = form.value("node");
-    if (opc && master && n.node.empty()) return form.set_status("The server's node ID is missing", true);
+    if (opc && master && n.node.empty()) return form.set_status(classic ? "The server's item ID is missing" : "The server's node ID is missing", true);
     if (!modbus && !opc && !integer("slot", n.slot)) return form.set_status("The slot isn't a number", true);
     if (!opc && !integer("address", n.address)) return form.set_status("The address isn't a number", true);
     if (one_based) --n.address;

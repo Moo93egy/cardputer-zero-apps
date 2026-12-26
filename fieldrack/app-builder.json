@@ -1,22 +1,22 @@
 {
   "package_name": "fieldrack",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "app_name": "FieldRack",
   "bin_name": "fieldrack",
-  "description": "Modbus, PROFINET and OPC UA simulator: plays the part of a device or connects to one, over Ethernet or RS-485, with your own signal list.",
+  "description": "Modbus, PROFINET and OPC simulator: plays the part of a device or connects to one, over Ethernet or RS-485, with your own signal list.",
   "store": {
-    "summary": "Simulate and test Modbus, PROFINET and OPC UA devices on the bench.",
+    "summary": "Simulate and test Modbus, PROFINET and OPC devices on the bench.",
     "locales": {
       "zh-CN": {
         "title": "FieldRack",
-        "summary": "在工作台上模拟和测试 Modbus、PROFINET 和 OPC UA 设备"
+        "summary": "在工作台上模拟和测试 Modbus、PROFINET 和 OPC 设备"
       },
       "ar": {
         "title": "FieldRack",
-        "summary": "محاكاة واختبار أجهزة Modbus و PROFINET و OPC UA على طاولة الاختبار"
+        "summary": "محاكاة واختبار أجهزة Modbus و PROFINET و OPC على طاولة الاختبار"
       }
     },
-    "description": "FieldRack turns the Cardputer Zero into a simulator for industrial networks. Connect it to a PLC, an HMI, a gateway or a field device, choose the side it plays, and test the other side without the real machine.\n\nFor each protocol it can simulate a device, or connect to a device:\n- Modbus TCP (server and client), over the Ethernet port\n- Modbus RTU (slave and master), with a USB to RS-485 adapter\n- PROFINET IO (device and controller), over the Ethernet port\n- OPC UA (server and client), with or without encryption, with a browser for the values of a server\n\nEach configuration keeps its own IP address, unit ID, station name and signal list. A signal has a name, an address, a type (bit, 8 to 32 bit integer, 32 or 64 bit float), a value, a byte order, a scale and a unit. You type the value, and it stays until you change it, also while the simulation runs. If you want, a signal can also move by itself as a sine, ramp, square, random value or counter. Signal lists can be exported and imported as CSV files.\n\nAs a simulated device, FieldRack shows live what the other side reads and writes, and can simulate faults: no answer, busy, device failure, inputs marked as bad, a station problem or a drop-out.\n\nWhen it connects to real equipment, writing starts switched off, and FieldRack asks before it switches outputs on.\n\nIt also finds the PROFINET devices on a network and reads their service data: order and serial number, versions, tag and location, modules, diagnosis, ports and neighbours. It can flash the LED, set the station name, the IP address, the tag and the location, and reset a device to factory settings. Each change asks first.\n\nFor the PROFINET device, export the GSDML file and import it in the PLC's engineering software. For the PROFINET controller, copy the GSDML file of the device you want to test to the Zero.\n\nLimits: PROFINET uses real-time class 1 (RT), one device per controller. IRT, PROFIsafe and media redundancy are not supported. OPC UA covers data access only: no historical data, alarms or methods. The PROFINET device uses a development vendor ID and is not certified. FieldRack is for tests on a bench, not for controlling a machine people work at.\n\nThe installer allows the app to use the network port without root, by capabilities on its own binary. The app adds its IP address next to the ones the port has, and removes it when it stops.\n\nFieldRack is an unofficial app, not affiliated with, certified or endorsed by Schneider Electric, the Modbus Organization, PROFIBUS & PROFINET International or the OPC Foundation. Modbus, PROFINET and OPC UA are trademarks of their owners.",
+    "description": "FieldRack turns the Cardputer Zero into a simulator for industrial networks. Connect it to a PLC, an HMI, a gateway or a field device, choose the side it plays, and test the other side without the real machine.\n\nFor each protocol it can simulate a device, or connect to a device:\n- Modbus TCP (server and client), over the Ethernet port\n- Modbus RTU (slave and master), with a USB to RS-485 adapter\n- PROFINET IO (device and controller), over the Ethernet port\n- OPC UA (server and client), with or without encryption, with a browser for the values of a server\n- OPC DA (server and client) and OPC AE (client), the classic OPC of Windows programs\n\nEach configuration keeps its own IP address, unit ID, station name and signal list. A signal has a name, an address, a type (bit, 8 to 32 bit integer, 32 or 64 bit float), a value, a byte order, a scale and a unit. You type the value, and it stays until you change it, also while the simulation runs. If you want, a signal can also move by itself as a sine, ramp, square, random value or counter. Signal lists can be exported and imported as CSV files.\n\nAs a simulated device, FieldRack shows live what the other side reads and writes, and can simulate faults: no answer, busy, device failure, inputs marked as bad, a station problem or a drop-out.\n\nWhen it connects to real equipment, writing starts switched off, and FieldRack asks before it switches outputs on or acknowledges an alarm.\n\nIt also finds the PROFINET devices on a network and reads their service data: order and serial number, versions, tag and location, modules, diagnosis, ports and neighbours. It can flash the LED, set the station name, the IP address, the tag and the location, and reset a device to factory settings. Each change asks first.\n\nFor the PROFINET device, export the GSDML file and import it in the PLC's engineering software. For the PROFINET controller, copy the GSDML file of the device you want to test to the Zero.\n\nLimits: PROFINET uses real-time class 1 (RT), one device per controller. IRT, PROFIsafe and media redundancy are not supported. OPC UA covers data access only: no historical data, alarms or methods. OPC DA and AE need a Windows user name and password that both sides know, and TCP port 135. The PROFINET device uses a development vendor ID and is not certified. FieldRack is for tests on a bench, not for controlling a machine people work at.\n\nThe installer allows the app to use the network port without root, by capabilities on its own binary. The app adds its IP address next to the ones the port has, and removes it when it stops.\n\nFieldRack is an unofficial app, not affiliated with, certified or endorsed by Schneider Electric, the Modbus Organization, PROFIBUS & PROFINET International or the OPC Foundation. Modbus, PROFINET, OPC and OPC UA are trademarks of their owners.",
     "categories": [
       "System Tools"
     ],
@@ -26,7 +26,7 @@
       "screenshots/22-service-data.png",
       "screenshots/12-browse.png",
       "screenshots/15-profinet.png",
-      "screenshots/03-sides.png"
+      "screenshots/25-alarms.png"
     ],
     "icon": "assets/images/fieldrack-256.png",
     "license": "MIT",
