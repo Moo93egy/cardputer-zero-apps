@@ -1,6 +1,6 @@
 # Beyond Earth
 
-**Version 0.7.0**, new and not yet in the Cardputer Zero store, which has 0.6.0. [Install](#install)
+**Version 0.7.0**, in the Cardputer Zero store. [Install](#install)
 
 A living civilization game for the M5Stack Cardputer Zero. Lead a nation from its first towns to a base on
 Mars, and zoom from the world map down to one person. Based on Beyond Earth for the FoloToy AI Passport and the
@@ -10,7 +10,7 @@ reTerminal Sticky, with full-resolution graphics in colour for the Zero.
 
 ## Install
 
-Paste this into a terminal on the Cardputer Zero. The store app has the version before it: search for **Beyond Earth**.
+From the store app on the Cardputer Zero: search for **Beyond Earth**. Or paste this into a terminal on the device:
 
 ```sh
 curl -fLo /tmp/beyond-earth.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/c3b7a8be273133330a19f7e19e9cb0cc349f44fa/dist/beyond-earth_0.7.0_arm64.deb && sudo apt install -y /tmp/beyond-earth.deb
@@ -86,5 +86,4 @@ Variables: `BEYOND_HOME` (data folder), `BEYOND_FB` (framebuffer), `BEYOND_ALSA`
 
 ## Status
 
-Version 0.6.0 runs well on a real Cardputer Zero. Version 0.7.0 passed the tests, the simulator and the test machine,
-and has not run on a real Zero yet.
+Version 0.7.0 runs on a real Cardputer Zero.
