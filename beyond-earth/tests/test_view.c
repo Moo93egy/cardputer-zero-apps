@@ -26,7 +26,7 @@ int main(void)
         CHECK(nav.depth >= 0 && nav.depth < BEV_DEPTH - 1);
         if (v.sel >= 0 && !v.is_map && (!v.is_scene || v.scene_menu)) CHECK(v.rows[v.sel].kind == BEV_ROW_ACTION);
         if (v.scene_menu) CHECK(v.n_rows <= 4);                 // fits under the town scene
-        if (!v.is_map && !(v.is_scene && !v.scene_menu) && v.screen != BEV_DECISION && v.screen != BEV_GAMEOVER) {
+        if (!v.is_map && !(v.is_scene && !v.scene_menu) && v.screen != BEV_DECISION && v.screen != BEV_GAMEOVER && v.screen != BEV_ENDING) {
             int back = 0;                                       // every menu can be left with a short press
             for (int r = 0; r < v.n_rows; r++) back |= !strcmp(v.rows[r].text, "Back") || !strncmp(v.rows[r].text, "No,", 3);
             CHECK(back);
@@ -151,6 +151,26 @@ int main(void)
     }
     { char t[64] = "Launch a rocket to Mars, air for 3 months"; be_era_text(BE_ERA_DRAGONS, t, sizeof(t));
       printf("dragons: %s\n", t); CHECK(!strcmp(t, "Fly a dragon to Skyhold, wards for 3 months")); }
+    // a victory: its screen covers everything, the run is listed once, and the world can go on
+    for (int kind = 1; kind <= 2; kind++) {
+        be_init(&g, 21); bev_init(&nav); nav.help_seen = ~0u;
+        for (int k = 0; k < 12; k++) { g.decision = 0; be_step(&g); }
+        g.decision = 0; g.ext.ended = 1; g.ext2.ending = (uint8_t)kind; g.ext2.won = (uint8_t)kind;
+        CHECK(bev_check_run(&nav, &g) && !bev_check_run(&nav, &g) && nav.runs[0].score && nav.runs[0].won == kind && !nav.runs[1].score);
+        bev_build(&nav, &g, &v); seen[v.screen]++;
+        CHECK(v.screen == BEV_ENDING && v.ending == kind && v.n_rows == 3 && v.sel == 0 && strstr(v.rows[0].hint, "best run #1"));
+        uint32_t before = g.months;
+        be_step(&g); CHECK(g.months == before);                         // time waits
+        bev_key(&nav, &g, BEV_KEY_DOWN); bev_key(&nav, &g, BEV_KEY_OK); bev_build(&nav, &g, &v); seen[v.screen]++;
+        CHECK(v.screen == BEV_RUNS && v.n_rows == 2);
+        bev_key(&nav, &g, BEV_KEY_BACK); bev_build(&nav, &g, &v); CHECK(v.screen == BEV_ENDING);
+        bev_key(&nav, &g, BEV_KEY_UP); bev_build(&nav, &g, &v); CHECK(v.sel == 2);   // all three rows can be reached
+        bev_key(&nav, &g, BEV_KEY_DOWN); bev_key(&nav, &g, BEV_KEY_OK); bev_build(&nav, &g, &v);
+        CHECK(v.screen == BEV_WORLD && g.ext.ended == 2);
+        be_step(&g); CHECK(g.months == before + 1);
+        g.decision = 0; g.ext.ended = 1; nav.sel[BEV_DEPTH - 1] = 2;
+        bev_key(&nav, &g, BEV_KEY_OK); bev_build(&nav, &g, &v); CHECK(v.screen == BEV_CONFIRM_NEW);
+    }
     // nothing on any screen still talks about the Passport's three buttons, and help fits its popup
     for (int s = 0; s < BEV_SCREEN_COUNT; s++) {
         const char *h = bev_help_text(s);

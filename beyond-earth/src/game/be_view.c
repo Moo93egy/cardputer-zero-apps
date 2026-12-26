@@ -11,6 +11,7 @@ enum {
     A_NONE = 0, A_OPEN, A_BACK, A_FOCUS, A_ATTACK, A_GIFT, A_WAR, A_PEACE, A_HELP, A_FOLLOW, A_TITLE,
     A_SPACE, A_TAB, A_PERSON, A_COLONY, A_DECIDE, A_SPEED, A_BRIGHT, A_VOLUME, A_ASLEEP, A_SAVE, A_NEW_YES, A_SLEEP, A_NEWOPT, A_LEAVE,
     A_STUDY, A_LAW, A_BUILD, A_WORK, A_RUSH, A_CHART, A_RECRUIT, A_PACT, A_ALLY,
+    A_KEEP, A_ENDNEW,
 };
 #define OPEN(scr, param) (((scr) << 8) | ((param) & 0xFF))
 
@@ -264,9 +265,9 @@ static void build_city_menu(const be_game_t *g, bev_view_t *v, int ci)
         snprintf(r->value, sizeof(r->value), ">");
         snprintf(r->hint, sizeof(r->hint), "Choose a building yourself and pay for it now");
         int w = be_city_wonder(g, ci);
-        bool here = g->work[0] && g->work_city[0] == ci;
+        bool here = g->ext2.work[0] && g->ext2.work_city[0] == ci;
         r = act(v, A_OPEN, OPEN(BEV_WORKS, ci), w >= 0 ? "%s" : "Great work", w >= 0 ? be_wonder_name(g->era, w) : "");
-        if (here) snprintf(r->value, sizeof(r->value), "%d%%", g->work_done[0] * 100 / BE_WORK_MONTHS);
+        if (here) snprintf(r->value, sizeof(r->value), "%d%%", g->ext2.work_done[0] * 100 / BE_WORK_MONTHS);
         else snprintf(r->value, sizeof(r->value), ">");
         if (w >= 0) r->color = BEV_C_ACCENT;
         if (w >= 0) snprintf(r->hint, sizeof(r->hint), "%s", be_wonder_desc(w));
@@ -300,8 +301,9 @@ static void build_city_menu(const be_game_t *g, bev_view_t *v, int ci)
             r->vcolor = o >= 60 ? BEV_C_GOOD : o >= 40 ? BEV_C_ACCENT : BEV_C_BAD;
         }
         if ((g->nation[0].war >> c->owner) & 1 && c->site == BE_SITE_EARTH) {
-            r = act(v, A_ATTACK, ci, "Attack this city!");
+            r = act(v, A_ATTACK, ci, "Attack!");
             r->color = BEV_C_BAD;
+            snprintf(r->value, sizeof(r->value), "%ld gold", (long)be_attack_cost(g));
             snprintf(r->hint, sizeof(r->hint), "Our strength %d vs theirs %d",
                      be_military_strength(g, 0), be_military_strength(g, c->owner));
         }
@@ -483,13 +485,13 @@ static void build_research(const be_game_t *g, bev_view_t *v)
     if (g->research >= 0)
         snprintf(v->body, sizeof(v->body), "Now: %s, %d%%, about %ld months left.\nAim: %s.", be_tech_name(g->research), be_research_progress_pct(g),
                  (long)((be_tech_cost(g->research) - g->nation[0].science + (sci > 0 ? sci : 1) - 1) / (sci > 0 ? sci : 1)),
-                 g->research_goal ? be_tech_name(g->research_goal - 1) : "the road to Mars");
+                 g->ext2.research_goal ? be_tech_name(g->ext2.research_goal - 1) : "the road to Mars");
     else snprintf(v->body, sizeof(v->body), g->techs == (1u << BE_T_COUNT) - 1 ? "Every science is known." : "Our scholars wait for a new subject.");
     for (int pass = 0; pass < 3; pass++)          // ready to study, further away, known
         for (int t = 0; t < BE_T_COUNT; t++) {
             int p = be_has_tech(g, t) ? 2 : be_tech_available(g, t) ? 0 : 1;
             if (p != pass) continue;
-            bool now = g->research == t, aim = g->research_goal == t + 1;
+            bool now = g->research == t, aim = g->ext2.research_goal == t + 1;
             bev_row_t *r = act(v, p == 2 ? A_NONE : A_STUDY, t, "%s", be_tech_name(t));
             if (p == 2) snprintf(r->value, sizeof(r->value), "known");
             else if (now) snprintf(r->value, sizeof(r->value), "%d%%", be_research_progress_pct(g));
@@ -554,11 +556,11 @@ static void build_works(const be_game_t *g, bev_view_t *v, int arg)
 {
     int ci = works_city(g, arg);
     snprintf(v->title, sizeof(v->title), "Great works");
-    if (g->work[0]) {
+    if (g->ext2.work[0]) {
         int32_t cg, cm;
-        be_wonder_cost(g, g->work[0] - 1, &cg, &cm);
-        snprintf(v->body, sizeof(v->body), "%s in %s: %d of %d months.\nEach month: %ld gold, %ld metal.", be_wonder_name(g->era, g->work[0] - 1),
-                 g->city[g->work_city[0]].name, g->work_done[0], BE_WORK_MONTHS, (long)(cg / BE_WORK_MONTHS), (long)(cm / BE_WORK_MONTHS));
+        be_wonder_cost(g, g->ext2.work[0] - 1, &cg, &cm);
+        snprintf(v->body, sizeof(v->body), "%s in %s: %d of %d months.\nEach month: %ld gold, %ld metal.", be_wonder_name(g->era, g->ext2.work[0] - 1),
+                 g->city[g->ext2.work_city[0]].name, g->ext2.work_done[0], BE_WORK_MONTHS, (long)(cg / BE_WORK_MONTHS), (long)(cm / BE_WORK_MONTHS));
         bev_row_t *r = act(v, A_RUSH, 0, "Hire more builders");
         snprintf(r->value, sizeof(r->value), "%ld gold", (long)be_rush_cost(g));
         r->color = g->nation[0].gold >= be_rush_cost(g) ? BEV_C_GOOD : BEV_C_DIM;
@@ -571,15 +573,15 @@ static void build_works(const be_game_t *g, bev_view_t *v, int arg)
         bev_row_t *r = act(v, o >= 0 || ci < 0 ? A_NONE : A_WORK, w, "%s", be_wonder_name(g->era, w));
         int32_t cg, cm;
         be_wonder_cost(g, w, &cg, &cm);
-        if (o >= 0) { snprintf(r->value, sizeof(r->value), "%s", g->city[g->wonder_city[w] - 1].name); r->vcolor = ncolor(o); r->color = ncolor(o); }
+        if (o >= 0) { snprintf(r->value, sizeof(r->value), "%s", g->city[g->ext2.wonder_city[w] - 1].name); r->vcolor = ncolor(o); r->color = ncolor(o); }
         else {
             int rival = 0;
-            for (int n = 1; n < BE_NATIONS; n++) if (g->work[n] == w + 1) rival = n;
+            for (int n = 1; n < BE_NATIONS; n++) if (g->ext2.work[n] == w + 1) rival = n;
             snprintf(r->value, sizeof(r->value), "%ldg %ldm", (long)cg, (long)cm);
             r->color = can ? BEV_C_TEXT : BEV_C_DIM;
-            if (rival) { snprintf(r->value, sizeof(r->value), "rival %d%%", g->work_done[rival] * 100 / BE_WORK_MONTHS); r->vcolor = BEV_C_BAD; }
+            if (rival) { snprintf(r->value, sizeof(r->value), "rival %d%%", g->ext2.work_done[rival] * 100 / BE_WORK_MONTHS); r->vcolor = BEV_C_BAD; }
         }
-        if (o >= 0) snprintf(r->hint, sizeof(r->hint), "%s. %s, since %d", be_wonder_desc(w), g->nation[o].name, g->wonder_year[w]);
+        if (o >= 0) snprintf(r->hint, sizeof(r->hint), "%s. %s, since %d", be_wonder_desc(w), g->nation[o].name, g->ext2.wonder_year[w]);
         else if (!be_has_tech(g, be_wonder_tech(w))) snprintf(r->hint, sizeof(r->hint), "%s. Needs %s", be_wonder_desc(w), be_tech_name(be_wonder_tech(w)));
         else snprintf(r->hint, sizeof(r->hint), "%s", be_wonder_desc(w));
     }
@@ -593,7 +595,7 @@ static void build_chart(const be_game_t *g, bev_view_t *v, int what)
     v->chart = what + 1;
     snprintf(v->title, sizeof(v->title), "%s  %d/%d", k_chart[what], what + 1, BE_H_COUNT);
     bev_row_t *r = act(v, A_CHART, what, "%s", k_chart[what]);
-    snprintf(r->hint, sizeof(r->hint), g->hist_n < 2 ? "The first lines appear after two years" : "Left / Right: another chart      Esc: back");
+    snprintf(r->hint, sizeof(r->hint), g->zero.hist_n < 2 ? "The first lines appear after two years" : "Left / Right: another chart      Esc: back");
     r = act(v, A_BACK, 0, "Back");
     snprintf(r->hint, sizeof(r->hint), "Enter: back");
 }
@@ -675,10 +677,10 @@ static void build_realm(const bev_nav_t *nav, const be_game_t *g, bev_view_t *v,
         snprintf(r->value, sizeof(r->value), g->research >= 0 ? "%d%% >" : ">", be_research_progress_pct(g));
         snprintf(r->hint, sizeof(r->hint), "Choose what your scholars learn. %d of %d sciences known", __builtin_popcount(g->techs), BE_T_COUNT);
         r = act(v, A_OPEN, OPEN(BEV_WORKS, BEV_ANY_CITY), "Great works");
-        if (g->work[0]) snprintf(r->value, sizeof(r->value), "%d%% >", g->work_done[0] * 100 / BE_WORK_MONTHS);
+        if (g->ext2.work[0]) snprintf(r->value, sizeof(r->value), "%d%% >", g->ext2.work_done[0] * 100 / BE_WORK_MONTHS);
         else snprintf(r->value, sizeof(r->value), ">");
         int mine = 0, all = 0;
-        for (int w = 0; w < BE_W_COUNT; w++) { mine += be_has_wonder(g, 0, w); all += g->wonder_city[w] != 0; }
+        for (int w = 0; w < BE_W_COUNT; w++) { mine += be_has_wonder(g, 0, w); all += g->ext2.wonder_city[w] != 0; }
         snprintf(r->hint, sizeof(r->hint), "Eight wonders of the world: %d stand, %d are ours", all, mine);
         stat(v, "Launches", "%d", g->launches);
     } else if (tab == 1) {
@@ -694,8 +696,8 @@ static void build_realm(const bev_nav_t *nav, const be_game_t *g, bev_view_t *v,
         snprintf(r->value, sizeof(r->value), "%d/%d >", be_law_count(g), BE_MAX_LAWS);
         snprintf(r->hint, sizeof(r->hint), "Up to three laws shape the whole realm");
         r = act(v, A_RECRUIT, 0, "Recruit 60 soldiers");
-        snprintf(r->value, sizeof(r->value), "40g 10m");
-        snprintf(r->hint, sizeof(r->hint), "Every 25 soldiers cost 1 gold a month");
+        snprintf(r->value, sizeof(r->value), "%ldg 10m", (long)be_recruit_gold(g));
+        snprintf(r->hint, sizeof(r->hint), "Army now %ld. Every 25 soldiers cost 1 gold a month", (long)g->nation[0].army);
         row(v, BEV_ROW_HEAD, "Your cities (Enter: visit)");
         for (int i = 0; i < BE_CITIES; i++) {
             const be_city_t *c = &g->city[i];
@@ -727,6 +729,9 @@ static void build_realm(const bev_nav_t *nav, const be_game_t *g, bev_view_t *v,
         snprintf(r->hint, sizeof(r->hint), "Your most remarkable people and their stories");
         r = act(v, A_OPEN, OPEN(BEV_ACHIEVEMENTS, 0), "Achievements");
         snprintf(r->value, sizeof(r->value), "%d/%d >", be_ach_total(g), BE_ACH_COUNT);
+        r = act(v, A_OPEN, OPEN(BEV_RUNS, 0), "Best runs");
+        snprintf(r->value, sizeof(r->value), ">");
+        snprintf(r->hint, sizeof(r->hint), "Your five highest scores, over all worlds");
         r = act(v, A_OPEN, OPEN(BEV_CHRONICLE, 0), "Chronicle");
         snprintf(r->value, sizeof(r->value), ">");
         static const char *const spd[4] = { "paused", "slow", "normal", "fast" };
@@ -739,6 +744,8 @@ static void build_realm(const bev_nav_t *nav, const be_game_t *g, bev_view_t *v,
         r->vcolor = BEV_C_SPACE;
         if (g->plot_step < 4) stat(v, "Story", "%d of 4", g->plot_step);
         else stat(v, "Story", "told");
+        if (be_tale_current(g) >= 0 && g->ext2.tale_step) stat(v, "Tales", "%d of %d, part %d", g->ext2.tale_n, BE_TALES_PER_WORLD, g->ext2.tale_step + 1);
+        else stat(v, "Tales", "%d of %d", g->ext2.tale_n, BE_TALES_PER_WORLD);
     }
     back_row(v);
 }
@@ -872,9 +879,85 @@ static void build_help(bev_view_t *v)
     for (unsigned i = 0; i < sizeof(lines) / sizeof(lines[0]); i++) act(v, A_NONE, 0, "%s", lines[i]);
 }
 
+bool bev_check_run(bev_nav_t *nav, be_game_t *g)
+{
+    uint8_t won = (uint8_t)(g->ext2.won ? g->ext2.won : g->ext.ended ? 1 : 0);
+    if (!(g->ext.ended || g->game_over)) return false;
+    if (g->ext.recorded && g->ext.recorded == won + 1) return false;    // already in the list with these wins
+    bool again = g->ext.recorded != 0;
+    g->ext.recorded = (uint8_t)(won + 1);
+    bev_run_t r = { (uint32_t)be_final_score(g), g->year, g->era, won };
+    if (again && g->ext2.run_score)   // a second win: this run's old entry makes way
+        for (int i = 0; i < BEV_NRUNS; i++)
+            if (nav->runs[i].score == g->ext2.run_score && nav->runs[i].era == g->era) {
+                memmove(&nav->runs[i], &nav->runs[i + 1], (size_t)(BEV_NRUNS - 1 - i) * sizeof(r));
+                memset(&nav->runs[BEV_NRUNS - 1], 0, sizeof(r));
+                break;
+            }
+    g->ext2.run_score = r.score;
+    int k = BEV_NRUNS;
+    while (k > 0 && nav->runs[k - 1].score < r.score) k--;
+    if (k >= BEV_NRUNS) return false;
+    memmove(&nav->runs[k + 1], &nav->runs[k], (size_t)(BEV_NRUNS - 1 - k) * sizeof(r));
+    nav->runs[k] = r;
+    nav->settings_changed = true;
+    return true;
+}
+
+int bev_run_rank(const bev_nav_t *nav, uint32_t score)
+{
+    for (int i = 0; i < BEV_NRUNS; i++) if (nav->runs[i].score && nav->runs[i].score == score) return i + 1;
+    return 0;
+}
+
+static void build_ending(const bev_nav_t *nav, const be_game_t *g, bev_view_t *v)
+{
+    bool conquest = g->ext2.ending == 2;
+    int colony = g->mars_city ? g->mars_city - 1 : 0;
+    v->scene_menu = true;
+    v->focus = -1;
+    v->ending = conquest ? 2 : 1;
+    v->is_map = conquest;
+    v->is_scene = !conquest;
+    v->scene_city = colony;
+    v->cur_kind = 1;
+    snprintf(v->title, sizeof(v->title), conquest ? "The world is yours" : "You did it, ruler!");
+    snprintf(v->info[3], sizeof(v->info[3]), conquest ? "Every rival has fallen" : "%s lives on its own", g->city[colony].name);
+    v->info_color[3] = BEV_C_GOOD;
+    int sc = be_final_score(g), rank = bev_run_rank(nav, (uint32_t)sc);
+    char score[56];
+    if (rank) snprintf(score, sizeof(score), "Score %d, best run #%d.", sc, rank);
+    else snprintf(score, sizeof(score), "Score %d after %d years.", sc, (int)(g->months / 12));
+    bev_row_t *r = act(v, A_KEEP, 0, "Keep playing");
+    snprintf(r->hint, sizeof(r->hint), "%s %s", score, conquest ? (g->ext2.won & 1 ? "Your world goes on." : "The colony goal is still open.") : "Your world goes on.");
+    r = act(v, A_OPEN, OPEN(BEV_RUNS, 0), "Best runs");
+    snprintf(r->value, sizeof(r->value), ">");
+    snprintf(r->hint, sizeof(r->hint), "%s See your five highest scores.", score);
+    r = act(v, A_ENDNEW, 0, "New world");
+    snprintf(r->hint, sizeof(r->hint), "%s Choose an era, a map and rivals.", score);
+}
+static void build_runs(const bev_nav_t *nav, bev_view_t *v)
+{
+    snprintf(v->title, sizeof(v->title), "Best runs");
+    int n = 0;
+    for (int i = 0; i < BEV_NRUNS; i++) {
+        const bev_run_t *r = &nav->runs[i];
+        if (!r->score) continue;
+        bev_row_t *row = stat(v, "", "%lu", (unsigned long)r->score);
+        snprintf(row->text, sizeof(row->text), "#%d %s", i + 1, be_era_name(r->era % BE_ERA_COUNT));
+        row->kind = BEV_ROW_ACTION;   // selectable, so the hint shows
+        row->act = A_NONE;
+        row->vcolor = r->won ? BEV_C_GOOD : BEV_C_BAD;
+        snprintf(row->hint, sizeof(row->hint), r->won == 3 ? "Conquered all and reached the stars, %d" : r->won == 2 ? "Conquered the world, %d" : r->won ? "Won in %d" : "Fell in %d", r->year);
+        n++;
+    }
+    if (!n) snprintf(v->body, sizeof(v->body), "No finished runs yet. Reach the colony goal, conquer every rival, or fall trying.");
+    else snprintf(v->body, sizeof(v->body), "A run scores when the colony lives on its own, every rival falls (faster is better) or the realm falls.");
+    back_row(v);
+}
 static void build_decision(const be_game_t *g, bev_view_t *v)
 {
-    snprintf(v->title, sizeof(v->title), "A decision, ruler");
+    snprintf(v->title, sizeof(v->title), "%s", g->decision == BE_D_ECHO ? "Years later..." : "A decision, ruler");
     be_decision_text(g, v->body, sizeof(v->body));
     act(v, A_DECIDE, 0, "%s", be_decision_option(g, 0));
     act(v, A_DECIDE, 1, "%s", be_decision_option(g, 1));
@@ -955,14 +1038,18 @@ void bev_build(bev_nav_t *nav, const be_game_t *g, bev_view_t *v)
     }
 }
 
+// screens that cover whatever was open and must be answered
+static bool is_modal(int s) { return s == BEV_DECISION || s == BEV_GAMEOVER || s == BEV_ENDING; }
+
 static void build_view(bev_nav_t *nav, const be_game_t *g, bev_view_t *v)
 {
     memset(v, 0, sizeof(*v));
     v->cur_x = v->cur_y = -1;
     bev_screen_t s = top(nav);
     int arg = nav->arg[nav->depth];
-    if (g->game_over) s = BEV_GAMEOVER;
-    else if (g->decision != BE_D_NONE) s = BEV_DECISION;
+    if (g->game_over && s != BEV_RUNS) s = BEV_GAMEOVER;
+    else if (g->decision != BE_D_NONE && !g->game_over) s = BEV_DECISION;
+    else if (g->ext.ended == 1 && s != BEV_RUNS && s != BEV_CONFIRM_NEW) s = BEV_ENDING;
     // a person or city can vanish while its menu is open
     if (((s == BEV_PERSON_MENU || s == BEV_PERSON_DECIDE) && !g->cit[arg].used) || ((s == BEV_TOWN || s == BEV_CITY_MENU || s == BEV_COLONY || s == BEV_SETTLERS || s == BEV_BUILD || (s == BEV_WORKS && arg != BEV_ANY_CITY)) && !g->city[arg].used)) {
         nav->depth = 0;
@@ -970,14 +1057,13 @@ static void build_view(bev_nav_t *nav, const be_game_t *g, bev_view_t *v)
     }
     if (s == BEV_BUILD && (g->city[arg].owner != BE_PLAYER)) { nav->depth = 0; s = BEV_WORLD; }   // the city fell
     v->screen = s;
-    if (s < 32 && !((nav->help_seen >> s) & 1u)) {   // first visit: show how this screen works
+    if (s != BEV_ENDING && s != BEV_RUNS && !((nav->help_seen >> s) & 1u)) {   // first visit: show how this screen works
         nav->help_seen |= 1u << s;
         nav->help_open = true;
         nav->settings_changed = true;
     }
     if (nav->help_open) snprintf(v->help, sizeof(v->help), "%s\n\nPress any key", bev_help_text(s));
-    v->sel = (s == BEV_DECISION || s == BEV_GAMEOVER) ? 0 : nav->sel[nav->depth];
-    if (s == BEV_DECISION) v->sel = nav->sel[BEV_DEPTH - 1] & 1;
+    v->sel = is_modal(s) ? nav->sel[BEV_DEPTH - 1] : nav->sel[nav->depth];
     switch (s) {
     case BEV_WORLD: build_world(g, v); nav->sel[nav->depth] = (int16_t)v->sel; return;
     case BEV_TOWN: build_town(g, v, arg); nav->sel[nav->depth] = (int16_t)v->sel; return;
@@ -1017,11 +1103,14 @@ static void build_view(bev_nav_t *nav, const be_game_t *g, bev_view_t *v)
         break;
     }
     case BEV_DECISION: build_decision(g, v); break;
+    case BEV_ENDING: build_ending(nav, g, v); break;
+    case BEV_RUNS: build_runs(nav, v); break;
     case BEV_GAMEOVER:
         snprintf(v->title, sizeof(v->title), "The end of an age");
-        snprintf(v->body, sizeof(v->body), "Your civilization has fallen in %d. Final score %d. The chronicle remembers.",
-                 g->year, be_score(g));
+        snprintf(v->body, sizeof(v->body), "Your civilization has fallen in %d. Final score %d%s. The chronicle remembers.",
+                 g->year, be_final_score(g), bev_run_rank(nav, (uint32_t)be_final_score(g)) ? ", a best run" : "");
         act(v, A_NEW_YES, 0, "Begin a new world");
+        act(v, A_OPEN, OPEN(BEV_RUNS, 0), "Best runs");
         break;
     default: break;
     }
@@ -1035,7 +1124,7 @@ static void build_view(bev_nav_t *nav, const be_game_t *g, bev_view_t *v)
         for (int i = v->sel; i >= 0 && found < 0; i--) if (v->rows[i].kind == BEV_ROW_ACTION) found = i;
         v->sel = found;
     }
-    if (s != BEV_DECISION && s != BEV_GAMEOVER && v->sel >= 0) nav->sel[nav->depth] = (int16_t)v->sel;
+    if (!is_modal(s) && v->sel >= 0) nav->sel[nav->depth] = (int16_t)v->sel;
 }
 
 static void push(bev_nav_t *nav, bev_screen_t s, int arg)
@@ -1103,7 +1192,7 @@ static void activate(bev_nav_t *nav, be_game_t *g, const bev_row_t *r)
     case A_LAW: ok = be_act_toggle_law(g, r->arg, &msg); say(nav, msg, ok); break;
     case A_BUILD: ok = be_act_build(g, nav->arg[nav->depth], r->arg, &msg); say(nav, msg, ok); break;
     case A_WORK: ok = be_act_wonder(g, works_city(g, nav->arg[nav->depth]), r->arg, &msg); say(nav, msg, ok); if (ok) nav->sel[nav->depth] = 0; break;
-    case A_RUSH: ok = be_act_rush_wonder(g, &msg); say(nav, msg, ok); if (ok && !g->work[0]) nav->sfx = BEV_SFX_FANFARE; break;
+    case A_RUSH: ok = be_act_rush_wonder(g, &msg); say(nav, msg, ok); if (ok && !g->ext2.work[0]) nav->sfx = BEV_SFX_FANFARE; break;
     case A_RECRUIT: ok = be_act_recruit(g, &msg); say(nav, msg, ok); break;
     case A_PACT: ok = be_act_diplo(g, r->arg, 1, &msg); say(nav, msg, ok); break;
     case A_ALLY: ok = be_act_diplo(g, r->arg, 2, &msg); say(nav, msg, ok); break;
@@ -1121,6 +1210,11 @@ static void activate(bev_nav_t *nav, be_game_t *g, const bev_row_t *r)
     case A_SAVE: nav->cmd = BEV_CMD_SAVE; nav->sfx = BEV_SFX_OK; break;
     case A_SLEEP: nav->cmd = BEV_CMD_SLEEP; break;
     case A_LEAVE: nav->cmd = BEV_CMD_LEAVE; break;
+    case A_KEEP: g->ext.ended = 2; nav->sfx = BEV_SFX_OK; break;
+    case A_ENDNEW:
+        g->ext.ended = 2;
+        nav->new_opt[0] = g->era; nav->new_opt[1] = g->map_kind; nav->new_opt[2] = g->rival_kind;
+        nav->depth = 0; push(nav, BEV_CONFIRM_NEW, 0); nav->sfx = BEV_SFX_OK; break;
     case A_NEW_YES: nav->cmd = BEV_CMD_NEW; nav->depth = 0; nav->sel[0] = 0; nav->sfx = BEV_SFX_OK; break;
     default: break;
     }
@@ -1205,8 +1299,8 @@ void bev_key(bev_nav_t *nav, be_game_t *g, int key)
     s_era = g->era;
     nav->armed = 0;
     bev_build(nav, g, &v);
-    bool modal = v.screen == BEV_DECISION || v.screen == BEV_GAMEOVER;
-    int dsel = modal ? (nav->sel[BEV_DEPTH - 1] & 1) : nav->sel[nav->depth];
+    bool modal = is_modal(v.screen);
+    int dsel = nav->sel[nav->depth];
 
     if (nav->help_open) {   // any key closes the help popup
         nav->help_open = false;
@@ -1294,6 +1388,6 @@ void bev_key(bev_nav_t *nav, be_game_t *g, int key)
         i = next_action(&v, i, key == BEV_KEY_UP ? -1 : 1);
     }
     if (i != v.sel) nav->sfx = BEV_SFX_MOVE;
-    if (modal) nav->sel[BEV_DEPTH - 1] = (int16_t)(i & 1);
+    if (modal) nav->sel[BEV_DEPTH - 1] = (int16_t)i;
     else nav->sel[nav->depth] = (int16_t)i;
 }

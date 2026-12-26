@@ -16,6 +16,7 @@ typedef enum {
     BEV_SETTINGS, BEV_HELP, BEV_CONFIRM_NEW, BEV_DECISION, BEV_GAMEOVER, BEV_ACHIEVEMENTS, BEV_PERSON_DECIDE,
     BEV_COLONY, BEV_SETTLERS, BEV_HEROES,
     BEV_RESEARCH, BEV_LAWS, BEV_BUILD, BEV_WORKS, BEV_CHART, BEV_FAMILIES,
+    BEV_ENDING, BEV_RUNS,
     BEV_SCREEN_COUNT
 } bev_screen_t;
 
@@ -47,6 +48,7 @@ typedef struct {
     bool is_map;
     bool is_scene;       // living town view
     bool scene_menu;     // short menu drawn under the town scene
+    uint8_t ending;      // the picture celebrates a victory: 1 the colony, 2 the conquered world
     bool town_back;      // town: the "back to the map" item is selected
     char help[320];      // help popup text, empty = closed
     int chart;           // history chart shown: be_hist_t + 1, or 0
@@ -62,6 +64,15 @@ typedef enum { BEV_CMD_NONE = 0, BEV_CMD_SAVE, BEV_CMD_NEW, BEV_CMD_SLEEP, BEV_C
 
 typedef enum { BEV_SFX_NONE = 0, BEV_SFX_MOVE, BEV_SFX_OK, BEV_SFX_BACK, BEV_SFX_DENY, BEV_SFX_EVENT,
                BEV_SFX_SPACE, BEV_SFX_WAR, BEV_SFX_FANFARE, BEV_SFX_LAUNCH, BEV_SFX_NEWYEAR } bev_sfx_t;
+
+// best runs, kept with the settings (not with the world)
+#define BEV_NRUNS 5
+typedef struct {
+    uint32_t score;
+    uint16_t year;
+    uint8_t era;
+    uint8_t won;         // 0 the realm fell, 1 colony goal reached, 2 every rival conquered, 3 both
+} bev_run_t;
 
 typedef struct {
     bev_screen_t scr[BEV_DEPTH];
@@ -83,6 +94,7 @@ typedef struct {
     uint8_t new_opt[3];  // New world setup: era, map, rivals
     int16_t armed;       // colony+1 whose evacuation waits for a second OK
     uint32_t help_seen;  // screens whose help was shown once (saved with the settings)
+    bev_run_t runs[BEV_NRUNS];
 } bev_nav_t;
 
 void bev_init(bev_nav_t *nav);
@@ -96,6 +108,10 @@ typedef enum {
     BEV_KEY_COUNT
 } bev_key_t;
 void bev_key(bev_nav_t *nav, be_game_t *g, int key);
+// put a finished run (won or fallen) into the best-runs list once; true if the list changed
+bool bev_check_run(bev_nav_t *nav, be_game_t *g);
+// place of a score in the best-runs list, 1 = best, 0 = not in it
+int bev_run_rank(const bev_nav_t *nav, uint32_t score);
 // world map geometry
 #define BEV_TILE 8
 #define BEV_ANY_CITY 255   // great works opened from Your realm: the biggest city that has none

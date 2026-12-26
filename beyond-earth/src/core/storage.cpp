@@ -46,7 +46,19 @@ bool write_file(const std::string& path, const void* data, size_t size) {
 bool load_file(const std::string& path, be_game_t& game) {
   std::ifstream f(path, std::ios::binary);
   const std::vector<char> buf((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
-  return be_load(&game, reinterpret_cast<const uint8_t*>(buf.data()), buf.size());
+  if (!be_load(&game, reinterpret_cast<const uint8_t*>(buf.data()), buf.size())) return false;
+  if (buf.size() != sizeof(be_game_t)) {  // from an older version of the game: keep it, so going back stays possible
+    std::error_code ec;
+    fs::copy_file(path, fs::path(path).parent_path() / "world-old.sav", fs::copy_options::overwrite_existing, ec);
+  }
+  return true;
+}
+
+unsigned long long pack_run(const bev_run_t& r) {
+  return static_cast<unsigned long long>(r.score) << 24 | static_cast<unsigned long long>(r.year) << 8 | static_cast<unsigned>(r.era & 0xf) << 4 | (r.won & 0xfu);
+}
+bev_run_t unpack_run(unsigned long long v) {
+  return {static_cast<uint32_t>(v >> 24), static_cast<uint16_t>(v >> 8 & 0xffff), static_cast<uint8_t>(v >> 4 & 3), static_cast<uint8_t>(v & 3)};
 }
 
 }  // namespace
@@ -87,9 +99,11 @@ bool Storage::load(be_game_t& game, bool* damaged) const {
 }
 
 void Storage::save_settings(const bev_nav_t& nav) const {
-  char b[200];
-  const int n = std::snprintf(b, sizeof(b), "speed %d\nbright %d\nvolume %d\nautosleep %d\nhelp %u\n", nav.speed, nav.bright,
+  char b[400];
+  int n = std::snprintf(b, sizeof(b), "speed %d\nbright %d\nvolume %d\nautosleep %d\nhelp %u\n", nav.speed, nav.bright,
                               nav.volume, nav.autosleep, nav.help_seen);
+  for (const bev_run_t& r : nav.runs)  // one number: score, year, era and how it ended
+    if (r.score) n += std::snprintf(b + n, sizeof(b) - static_cast<size_t>(n), "run %llu\n", pack_run(r));
   if (!write_file(dir_ + "/settings", b, static_cast<size_t>(n))) log::error("could not save the settings");
 }
 
@@ -97,12 +111,14 @@ void Storage::load_settings(bev_nav_t& nav) const {
   std::ifstream f(dir_ + "/settings");
   std::string key;
   long long v;
+  int runs = 0;
   while (f >> key >> v) {
     if (key == "speed" && v >= 0 && v <= 3) nav.speed = static_cast<int>(v);
     else if (key == "bright" && v >= 20 && v <= 100) nav.bright = static_cast<int>(v);
     else if (key == "volume" && v >= 0 && v <= 100) nav.volume = static_cast<int>(v);
     else if (key == "autosleep" && v >= 0 && v <= 2) nav.autosleep = static_cast<int>(v);
     else if (key == "help") nav.help_seen = static_cast<uint32_t>(v);
+    else if (key == "run" && v > 0 && runs < BEV_NRUNS) nav.runs[runs++] = unpack_run(static_cast<unsigned long long>(v));
   }
 }
 

@@ -652,9 +652,9 @@ void art_town(uint16_t *buf, const be_game_t *g, int ci, int focus, uint32_t ms,
     SITE(c->lvl[BE_B_LAB], I_LAB, 6, ROW1, BE_R_SCHOLAR, 17)
     SITE(c->lvl[BE_B_THEATRE], I_THEATRE, 48, ROW1, -1, 0)
     int wonder = be_city_wonder(g, ci), building = -1;
-    for (int n = 0; n < BE_NATIONS; n++) if (g->work[n] && g->work_city[n] == ci && c->owner == n) building = n;
+    for (int n = 0; n < BE_NATIONS; n++) if (g->ext2.work[n] && g->ext2.work_city[n] == ci && c->owner == n) building = n;
     if (wonder >= 0) put(I_WORK, 144, ROW1, wonder, BE_WORK_MONTHS);
-    else if (building >= 0) put(I_WORK, 144, ROW1, g->work[building] - 1, p_min(g->work_done[building], BE_WORK_MONTHS - 1));
+    else if (building >= 0) put(I_WORK, 144, ROW1, g->ext2.work[building] - 1, p_min(g->ext2.work_done[building], BE_WORK_MONTHS - 1));
     SITE(c->lvl[BE_B_REFINERY], I_REFINERY, 236, ROW1, BE_R_ASTRONAUT, 16)
     SITE(c->lvl[BE_B_MINE], I_MINE, 288, ROW1, BE_R_MINER, 19)
     SITE(c->lvl[BE_B_MARKET], I_MARKET, 122, ROW2, BE_R_MERCHANT, 15)
@@ -719,6 +719,16 @@ void art_town(uint16_t *buf, const be_game_t *g, int ci, int focus, uint32_t ms,
         int n = g->nation[c->owner].war ? 8 : 3;
         for (int i = 0; i < n; i++) { int m = back_forth(ms, 5200) * 16 / 1024; item_t *p = put(I_PERSON, 234 + m + (i % 4) * 6, ROW2 + 2 + (i / 4) * 4, 1 | 8 | (ms % 10400 >= 5200 ? 2 : 0), 7 + i * 5); p->c = p_dark(art_nation_color[c->owner], 60); }
     }
+    for (int k = 0; k < BE_BATTLES; k++) {                   // the attackers storm up the front street
+        const be_battle_t *b = &g->ext.battle[k];
+        if (!b->months || b->to != ci || b->att >= BE_NATIONS) continue;
+        for (int i = 0; i < 14; i++) {
+            int m = (int)((ms / 45 + (uint32_t)(i / 2 * 11)) % (TW / 2));
+            bool left = i & 1;
+            item_t *p = put(I_PERSON, left ? m : TW - m, (i & 2 ? ST2 : ST1) + 4 + i % 5, 1 | 8 | (left ? 0 : 2), 9 + i * 7);
+            p->c = p_dark(art_nation_color[b->att], 40);
+        }
+    }
     // the people we know by name
     for (int i = 0; i < BE_CITIZENS; i++) {
         const be_citizen_t *p = &g->cit[i];
@@ -773,8 +783,10 @@ void art_town(uint16_t *buf, const be_game_t *g, int ci, int focus, uint32_t ms,
     }
 
     /* fire, festivals and weather */
-    if (c->unrest > 3) for (int k = 0; k < 2; k++) {
-        int x = home[k % nhome].x, y = home[k % nhome].y - 16;
+    int fires = g->ext.burn[ci] ? 3 + g->ext.burn[ci] / 2 : c->unrest > 3 ? 2 : 0;      // after a battle, or in a revolt
+    for (int k = 0; k < fires; k++) {
+        const pt_t *at = &home[(k < 2 ? k : k * 3) % nhome];
+        int x = at->x, y = at->y - 16;
         for (int j = 0; j < 6; j++) { uint32_t q = p_hash((uint32_t)(j + k * 9), ms / 80, 3); p_disc(x - 4 + (int)(q % 9), y - (int)(q >> 4) % 7, 1 + (j < 3), j & 1 ? SHINE(0xff7020) : SHINE(0xffc848)); }
         p_glow(x, y, 34, 0xff7030, 230); smoke(x, y - 6, (uint32_t)k + 3, 0x3a3634, 2);
     }

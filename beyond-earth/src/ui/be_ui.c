@@ -369,6 +369,7 @@ static int camera(const bev_view_t *v, uint32_t now)
 void be_ui_animate(const be_game_t *g, const bev_view_t *v)
 {
     uint32_t now = lv_tick_get();
+    art_victory = v->ending != 0;
     if (v->is_map) {
         int sel = -1;
         for (int i = 0; i < BE_CITIES && v->cur_kind == 0; i++)
@@ -482,14 +483,14 @@ static void render_chart(const be_game_t *g, int what)
     lv_obj_invalidate(s_chart);
     art_fmt_num(b, sizeof(b), top);
     set_text(s_chart_top, b);
-    snprintf(b, sizeof(b), "%d", g->hist_year0);
+    snprintf(b, sizeof(b), "%d", g->zero.hist_year0);
     set_text(s_chart_from, b);
-    snprintf(b, sizeof(b), "%d", g->hist_year0 + (g->hist_n ? g->hist_n - 1 : 0) * g->hist_step);
+    snprintf(b, sizeof(b), "%d", g->zero.hist_year0 + (g->zero.hist_n ? g->zero.hist_n - 1 : 0) * g->zero.hist_step);
     set_text(s_chart_to, b);
     lv_obj_align(s_chart_to, LV_ALIGN_BOTTOM_RIGHT, -3, -2);
     for (int n = 0; n < BE_NATIONS; n++) {                      // two names on each line, with the latest value
         char num[12], t[40];
-        art_fmt_num(num, sizeof(num), be_hist(g, n, what, g->hist_n - 1));
+        art_fmt_num(num, sizeof(num), be_hist(g, n, what, g->zero.hist_n - 1));
         snprintf(t, sizeof(t), g->nation[n].alive ? "%s  %s" : "%s  fallen", g->nation[n].name, num);
         set_text(s_chart_name[n], t);
         lv_obj_set_pos(s_chart_name[n], 10 + (n & 1) * 156, HEAD_H + CHART_H + 5 + (n >> 1) * 13);

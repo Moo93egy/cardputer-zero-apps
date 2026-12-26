@@ -322,6 +322,75 @@ static void clouds(const be_game_t *g, uint32_t ms)
     }
 }
 
+static bool battle_on(const be_game_t *g, const be_battle_t *b)
+{
+    return b->months && b->from < BE_CITIES && b->to < BE_CITIES && b->att < BE_NATIONS && g->city[b->from].used && g->city[b->to].used &&
+           g->city[b->from].site == BE_SITE_EARTH && g->city[b->to].site == BE_SITE_EARTH;
+}
+static bool fighting(const be_game_t *g, int a, int b)       // a real attack is on: no patrols for these two
+{
+    for (int k = 0; k < BE_BATTLES; k++) {
+        const be_battle_t *t = &g->ext.battle[k];
+        if (battle_on(g, t) && (t->att == a || t->att == b)) return true;
+    }
+    return false;
+}
+
+// An attack: a column with its banner marches from city to city, and steel flashes at the walls.
+static void battles(const be_game_t *g, uint32_t ms)
+{
+    for (int k = 0; k < BE_BATTLES; k++) {
+        const be_battle_t *b = &g->ext.battle[k];
+        if (!battle_on(g, b)) continue;
+        int x0 = g->city[b->from].x * TILE + 4, y0 = g->city[b->from].y * TILE + 5, x1 = g->city[b->to].x * TILE + 4, y1 = g->city[b->to].y * TILE + 5;
+        int len = p_max(p_max(x1 > x0 ? x1 - x0 : x0 - x1, y1 > y0 ? y1 - y0 : y0 - y1), 8), dir = x1 >= x0 ? 1 : -1;
+        uint32_t uni = art_nation_color[b->att];
+        for (int i = 0; i < len; i += 3) {                   // the trodden path
+            int x, y;
+            on_road(x0, y0, x1, y1, i * 1024 / len, &x, &y);
+            px_mix(x, y + 1, 0x4a2a12, 150);
+        }
+        for (int i = 0; i < 8; i++) {
+            int x, y, t = (int)((ms / 70 + (uint32_t)(i * 5)) % (uint32_t)len);
+            on_road(x0, y0, x1, y1, t * 1024 / len, &x, &y);
+            y -= p_sin((int)(ms / 3) + i * 70) > 100;
+            px_mix(x - dir, y + 2, 0, 90);
+            px(x, y - 3, 0x3a3a44); px(x, y - 2, 0xe8c8a0); p_rect(x, y - 1, 2, 2, uni); px(x + ((ms / 160 + (uint32_t)i) & 1), y + 1, 0x2a1e1a);
+            px(x + dir * 2, y - 3, 0xf0f0f8); px(x + dir * 2, y - 2, 0x8a6a40);
+            if (i == 7) {
+                p_rect(x - 1, y - 9, 1, 8, 0x4a3018);
+                for (int j = 0; j < 5; j++) p_rect(x + j, y - 9 + (p_sin(j * 45 - (int)(ms / 4)) > 60), 1, 3, j == 4 ? p_lite(uni, 60) : uni);
+            }
+        }
+        uint32_t q = p_hash(ms / 110, (uint32_t)k, 7);
+        if (ms / 220 % 3) {                                  // blades cross over the walls
+            for (int t = -3; t <= 3; t++) { px(x1 + t, y1 - 12 + t, SHINE(0xffffff)); px(x1 - t, y1 - 12 + t, SHINE(0xd8dce8)); }
+            px(x1, y1 - 12, SHINE(0xffe070));
+        }
+        px(x1 + (int)(q % 15) - 7, y1 - (int)(q >> 5) % 8, SHINE(0xffc040));
+        p_glow(x1, y1 - 6, 14, 0xffb060, 120 + (int)(q % 90));
+    }
+}
+static void burning(const be_game_t *g, uint32_t ms)
+{
+    for (int i = 0; i < BE_CITIES; i++) {
+        const be_city_t *c = &g->city[i];
+        if (!g->ext.burn[i] || !c->used || c->site != BE_SITE_EARTH) continue;
+        int cx = c->x * TILE + 4, cy = c->y * TILE + 5;
+        for (int k = 0; k < 9; k++) {                        // smoke leans with the wind
+            int t = (int)((ms / 45 + (uint32_t)k * 9) % 81);
+            p_puff(cx - 2 + k % 3 * 2 + t / 5, cy - 5 - t / 3, 1 + t / 20, 0x38343a, 200 - t * 2);
+        }
+        for (int f = 0; f < 7; f++) {
+            uint32_t h = p_hash((uint32_t)f, ms / 90, (uint32_t)i);
+            int x = cx - 7 + f * 2 + (int)(h & 1), y = cy + (f * 5 % 4) - 1, tall = 3 + (int)((h >> 3) % 4);
+            for (int j = 0; j < tall; j++) px(x, y - j, j >= tall - 1 ? SHINE(0xffe880) : j > tall / 2 ? SHINE(0xffa030) : SHINE(0xf04818));
+            if (f & 1) px(x + 1, y, SHINE(0xff8020));
+        }
+        p_glow(cx, cy - 3, 26, 0xff6020, 190 + (int)(p_hash(ms / 90, (uint32_t)i, 3) % 60));
+    }
+}
+
 static void wars(const be_game_t *g, uint32_t ms)
 {
     for (int i = 0; i < s_nfront; i++) {                     // the front burns
@@ -333,7 +402,7 @@ static void wars(const be_game_t *g, uint32_t ms)
     }
     for (int a = 0; a < BE_NATIONS; a++)                     // armies march between the capitals
         for (int b = a + 1; b < BE_NATIONS; b++) {
-            if (!((g->nation[a].war >> b) & 1) || !g->nation[a].alive || !g->nation[b].alive) continue;
+            if (!((g->nation[a].war >> b) & 1) || !g->nation[a].alive || !g->nation[b].alive || fighting(g, a, b)) continue;
             int ca = -1, cb = -1;
             int bd = 1 << 30;
             for (int i = 0; i < BE_CITIES; i++)
@@ -436,10 +505,12 @@ void art_world(uint16_t *buf, const be_game_t *g, int sel_city, int sel_kind, ui
     for (int y = 0; y < BE_MAP_H; y++)                       // from back to front
         for (int i = 0; i < BE_CITIES; i++)
             if (g->city[i].used && g->city[i].site == BE_SITE_EARTH && g->city[i].y == y) city_icon(g, i, ms, scene_night(scene_phase(ms, g->city[i].x * TILE)));
+    battles(g, ms);
+    burning(g, ms);
     int cx = g->city[0].x * TILE + 4, cy = g->city[0].y * TILE;
     if (g->celebrate || scene_party_ms(ms) >= 0) {
-        for (int i = 0; i < BE_CITIES; i++)
-            if (g->city[i].used && g->city[i].owner == BE_PLAYER && g->city[i].site == BE_SITE_EARTH) { scene_fireworks(g->city[i].x * TILE + 4, g->city[i].y * TILE - 14, 12, 9, ms, (uint32_t)i); break; }
+        for (int i = 0; i < (art_victory ? BE_NATIONS : BE_CITIES); i++)
+            if (g->city[i].used && g->city[i].owner == BE_PLAYER && g->city[i].site == BE_SITE_EARTH) { scene_fireworks(g->city[i].x * TILE + 4, g->city[i].y * TILE - 14, art_victory ? 24 : 12, 9, ms, (uint32_t)i); if (!art_victory) break; }
     }
     clouds(g, ms);
     // what flies above the weather

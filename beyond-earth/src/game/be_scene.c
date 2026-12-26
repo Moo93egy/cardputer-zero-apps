@@ -5,9 +5,12 @@
 const uint32_t art_nation_color[BE_NATIONS] = { 0x4cc9f0, 0xef476f, 0x8ac926, 0xb388eb };
 const uint32_t scene_roof[BE_NATIONS]       = { 0x2f7fb0, 0xb8324f, 0x5f8f1c, 0x7d55b8 };
 
+bool art_victory;
+
 int scene_season(const be_game_t *g) { return g->month == 11 || g->month <= 1 ? 3 : g->month <= 4 ? 0 : g->month <= 7 ? 1 : 2; }
 int scene_phase(uint32_t ms, int map_x)
 {
+    if (art_victory) return 700;                             // a feast after sunset
     return ((int)((uint64_t)(ms % SCENE_DAY_MS) * 1024 / SCENE_DAY_MS) + 330 - map_x * 350 / 256 + 2048) & 1023;
 }
 int art_daytime(const be_game_t *g, int city, uint32_t ms)
@@ -39,7 +42,7 @@ void scene_watch(const be_game_t *g, uint32_t ms)
     if (s_party && ms - s_party_at > 7000) s_party = false;
 }
 int scene_launch_ms(uint32_t ms) { return s_launching ? (int)(ms - s_launch_at) : -1; }
-int scene_party_ms(uint32_t ms) { return s_party ? (int)(ms - s_party_at) : -1; }
+int scene_party_ms(uint32_t ms) { return art_victory ? (int)(ms % 7000) : s_party ? (int)(ms - s_party_at) : -1; }
 
 void scene_fireworks(int cx, int cy, int sx, int sy, uint32_t ms, uint32_t seed)
 {
@@ -179,11 +182,11 @@ int32_t art_chart(uint16_t *buf, int w, int h, const be_game_t *g, int what)
 #define C565(c) ((uint16_t)(((c) >> 19 & 31) << 11 | ((c) >> 10 & 63) << 5 | ((c) >> 3 & 31)))
     int32_t top = 4;
     for (int n = 0; n < BE_NATIONS; n++)
-        for (int i = 0; i < g->hist_n; i++) if (be_hist(g, n, what, i) > top) top = be_hist(g, n, what, i);
+        for (int i = 0; i < g->zero.hist_n; i++) if (be_hist(g, n, what, i) > top) top = be_hist(g, n, what, i);
     top += top / 12;
     for (int y = 0; y < h; y++)
         for (int x = 0; x < w; x++) buf[y * w + x] = y == h - 1 ? C565(0x5a6a90) : (h - 1 - y) % (h / 4) == 0 && x % 3 == 0 ? C565(0x2a3350) : C565(0x11182c);
-    int m = g->hist_n;
+    int m = g->zero.hist_n;
     if (m < 2) return top;
     for (int k = BE_NATIONS - 1; k >= 0; k--) {              // the player last, on top
         int px0 = 0, py0 = 0;
