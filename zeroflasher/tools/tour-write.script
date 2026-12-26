@@ -1,0 +1,39 @@
+wait 1200
+shot 01-boards
+key enter
+idle
+wait 400
+shot 02-board
+key enter
+wait 300
+key enter
+wait 300
+shot 03-files
+key enter
+wait 300
+shot 04-wrong-chip
+key esc
+wait 200
+key enter
+wait 300
+key up
+key enter
+wait 200
+key down
+key down
+key enter
+wait 400
+shot 05-set
+key enter
+wait 500
+shot 06-plan
+type w
+wait 400
+shot 07-confirm
+key enter
+wait 5000
+shot 08-writing
+idle
+wait 300
+shot 09-done
+quit
