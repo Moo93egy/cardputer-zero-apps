@@ -56,6 +56,8 @@ may need a powered USB hub.
   file afterwards, and backups were the same as the flash. The classic ESP32 was only tested without the helper
   program, which the emulator can't start on that chip.
 - `tools/screenshots.sh` runs whole sessions on emulated boards and takes the screenshots.
+- The arm64 package was also run in the [test VM](../test-env/), as a normal user, and wrote to an emulated ESP32-S3
+  through Linux's FTDI driver.
 - Not tested with a real board on a real Cardputer Zero yet.
 
 ## Build

@@ -99,8 +99,8 @@ class HomeScreen : public Screen {
       names.push_back(std::to_string(speeds[i]));
       if (speeds[i] == app_.settings.speed) chosen = static_cast<int>(i);
     }
-    f.push_back(choice_field("speed", "Writing speed", names, chosen, "Lower it when writing fails. Boards with built-in USB ignore it."));
-    f.push_back(toggle_field("monitor", "Serial monitor after writing", app_.settings.monitor_after, "Shows the board's first messages"));
+    f.push_back(choice_field("speed", "Writing speed", names, chosen, "Lower it when writing fails"));
+    f.push_back(toggle_field("monitor", "Open monitor", app_.settings.monitor_after, "After writing, shows what the board says"));
     f.push_back(button_field("ok", "Save"));
     app_.nav->push(std::make_unique<FormScreen>(app_, "Settings", f, [this](FormScreen& form, const std::string&) {
       app_.settings.speed = speeds[static_cast<size_t>(form.choice("speed"))];
