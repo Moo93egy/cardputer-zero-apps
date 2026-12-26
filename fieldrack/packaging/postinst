@@ -1,0 +1,16 @@
+#!/bin/sh
+# Lets FieldRack use the network port without running as root, by capabilities on its own binary only:
+#   cap_net_raw           PROFINET frames (raw Ethernet)
+#   cap_net_admin         adding its IP address to the Ethernet port while it runs
+#   cap_net_bind_service  Modbus TCP on port 502
+#   cap_sys_nice          real-time priority for the cyclic PROFINET frames
+set -e
+BIN=/usr/share/APPLaunch/bin/fieldrack
+if [ "$1" = "configure" ] && [ -x "$BIN" ]; then
+  if command -v setcap >/dev/null 2>&1; then
+    setcap cap_net_raw,cap_net_admin,cap_net_bind_service,cap_sys_nice=ep "$BIN" || echo "fieldrack: setcap failed; PROFINET and port 502 will need root" >&2
+  else
+    echo "fieldrack: setcap not found (install libcap2-bin); PROFINET and port 502 will need root" >&2
+  fi
+fi
+exit 0

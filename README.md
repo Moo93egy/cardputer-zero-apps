@@ -38,6 +38,7 @@ Each app has its own folder, and its README explains the keys and features.
 | **ProxZero** | Manage Proxmox VE: VMs, containers, consoles, backups and snapshots | [`proxmox/`](proxmox/) | Store |
 | **KeeZero** | KeePass password manager with editing, 2FA codes and a web console | [`keepass/`](keepass/) | Store |
 | **ZeroShark** | Wireshark-style packet capture that saves `.pcap` to SD card or USB | [`zeroshark/`](zeroshark/) | Store |
+| **FieldRack** | Modbus, PROFINET and OPC (UA, DA, AE) simulator: plays a device or connects to one over Ethernet or RS-485, with your own signals and values | [`fieldrack/`](fieldrack/) | [`dist/`](dist/) |
 | **LabDash** | Homelab dashboard: Pi-hole, Proxmox, Docker, Home Assistant, TrueNAS and more | [`homelab-dashboard/`](homelab-dashboard/) | [`dist/`](dist/) |
 | **ZeroLink** | Phone companion for Android, and for iPhone in the browser: Wi-Fi setup, app installs, files and device info | [`companion/`](companion/) | [`dist/`](dist/), with the [Android app](https://github.com/Moo93egy/cardputer-zero-apps/raw/main/dist/ZeroLink.apk) |
 
@@ -117,6 +118,12 @@ curl -fLo /tmp/keezero.deb https://raw.githubusercontent.com/Moo93egy/cardputer-
 
 ```sh
 curl -fLo /tmp/zeroshark.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/zeroshark_0.1.0_arm64.deb && sudo apt install -y /tmp/zeroshark.deb
+```
+
+**FieldRack** 0.4.0, only here
+
+```sh
+curl -fLo /tmp/fieldrack.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/d58fe6cd2ebc1ec8418a6fb77c8921d5aa0202dd/dist/fieldrack_0.4.0_arm64.deb && sudo apt install -y /tmp/fieldrack.deb
 ```
 
 **LabDash** 0.2.0, only here
