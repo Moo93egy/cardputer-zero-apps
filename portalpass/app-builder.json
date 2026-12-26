@@ -1,0 +1,49 @@
+{
+  "package_name": "portalpass",
+  "version": "0.1.0",
+  "app_name": "PortalPass",
+  "bin_name": "portalpass",
+  "description": "Signs in to Wi-Fi networks with a login page (captive portals) and says what is wrong when it fails.",
+  "store": {
+    "summary": "Sign in to Wi-Fi with a login page, and see why it fails.",
+    "locales": {
+      "zh-CN": {
+        "title": "PortalPass",
+        "summary": "登录需要网页认证的 Wi-Fi，并说明失败原因"
+      },
+      "ar": {
+        "title": "PortalPass",
+        "summary": "سجّل الدخول إلى شبكات Wi-Fi ذات صفحة تسجيل، واعرف سبب الفشل"
+      }
+    },
+    "description": "PortalPass signs in to Wi-Fi networks that show a login page first, such as at work, in hotels and on campus, with your own account.\n\nIt finds the login page, draws its form with fields made for the small screen, sends it and checks that the internet answers. It asks the Wi-Fi's own name server, so it also works when a VPN such as Tailscale has taken over name lookups, a common reason why the login button does nothing in a browser.\n\nWhen something is wrong, it says what: a server that does not answer, a certificate that is not trusted, a wrong clock, addresses that clash with a VPN, a login that is not encrypted, or the portal's own error message.\n\nPages built with scripts open in the installed Chromium, drawn on the small screen and used with the keyboard or a pointer.\n\nA report of every step is saved in ~/PortalPass, without passwords, typed names, cookies or tokens. A login is only remembered if you ask, readable by your user account only, and only offered on the same Wi-Fi for the same server.\n\nFor logins with your own account. PortalPass does not get around a portal.",
+    "categories": [
+      "System Tools"
+    ],
+    "screenshots": [
+      "screenshots/01-status.png",
+      "screenshots/03-sign-in.png",
+      "screenshots/02-cause.png",
+      "screenshots/05-online.png",
+      "screenshots/04-refused.png",
+      "screenshots/06-report.png"
+    ],
+    "icon": "assets/images/portalpass-256.png",
+    "license": "MIT",
+    "source_repo": "https://github.com/Moo93egy/cardputer-zero-apps",
+    "author": {
+      "github": "Moo93egy",
+      "display_name": "Osama"
+    },
+    "share_code": "PTPS",
+    "permissions": {
+      "camera": false,
+      "microphone": false,
+      "imu": false,
+      "network": true,
+      "additional_hardware": false,
+      "background_service": false,
+      "external_display": false
+    }
+  }
+}
