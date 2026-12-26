@@ -1,5 +1,7 @@
 # PodShelf
 
+**Version 0.4.0**, in the Cardputer Zero store. [Install](#install)
+
 Podcasts and Audiobookshelf for the M5Stack Cardputer Zero (320x170 screen, 46-key keyboard).
 
 <p>
@@ -33,6 +35,16 @@ Podcasts and Audiobookshelf for the M5Stack Cardputer Zero (320x170 screen, 46-k
 
 Audio plays through [mpv](https://mpv.io), which the package depends on, driven over its JSON IPC
 socket. The UI is C++17 with LVGL 9.5, like the official CardputerZero Template.
+
+## Install
+
+From the store app on the Cardputer Zero: search for **PodShelf**. Or paste this into a terminal on the device:
+
+```sh
+curl -fLo /tmp/podshelf.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/podshelf_0.4.0_arm64.deb && sudo apt install -y /tmp/podshelf.deb
+```
+
+The same command updates an older version.
 
 ## Keys
 

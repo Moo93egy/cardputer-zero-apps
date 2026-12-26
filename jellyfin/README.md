@@ -1,5 +1,7 @@
 # Finch: a Jellyfin client for the Cardputer Zero
 
+**Version 0.3.1**, in the Cardputer Zero store. [Install](#install)
+
 Videos and music from your [Jellyfin](https://jellyfin.org) server on the M5Stack Cardputer Zero
 (320x170 screen, 46-key keyboard). Not an official Jellyfin app.
 
@@ -11,6 +13,16 @@ Videos and music from your [Jellyfin](https://jellyfin.org) server on the M5Stac
 </p>
 
 (Screenshots from the built-in demo library; the artwork is generated.)
+
+## Install
+
+From the store app on the Cardputer Zero: search for **Finch**. Or paste this into a terminal on the device:
+
+```sh
+curl -fLo /tmp/finch-jellyfin.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/finch-jellyfin_0.3.1_arm64.deb && sudo apt install -y /tmp/finch-jellyfin.deb
+```
+
+The same command updates an older version.
 
 ## Features
 

@@ -1,6 +1,17 @@
 # ZeroLink
 
+**Version 0.6.0**, waiting for review in the Cardputer Zero store, available here now. [Install](#install)
+
 An Android companion app for the Cardputer Zero, and the small service on the device that it talks to.
+
+<p>
+<img src="screenshots/01-pair.png" width="320" alt="Pairing page on the device"> <img src="screenshots/02-info.png" width="320" alt="Info screen on the device">
+<img src="screenshots/03-iphone.png" width="320" alt="The code for an iPhone or iPad, on the device">
+</p>
+
+<p>
+<img src="screenshots/04-android-device.png" width="210" alt="Android app: the device"> <img src="screenshots/05-android-me.png" width="210" alt="Android app: apps, updates and settings">
+</p>
 
 | | |
 |---|---|
@@ -16,9 +27,20 @@ Holding ESC for 3 seconds on the device closes ZeroLink completely: the backgrou
 after a restart, until ZeroLink is opened there again. Short ESC, then ENTER, only leaves the screen, so that the phone
 can still connect.
 
-Android app: [ZeroLink.apk](https://github.com/Moo93egy/cardputer-zero-apps/raw/main/dist/ZeroLink.apk)
-
 ZeroLink is an independent project and not affiliated with M5Stack or FoloToy.
+
+## Install
+
+**1. On the Cardputer Zero**, paste this into a terminal:
+
+```sh
+curl -fLo /tmp/zerolink.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/zerolink_0.6.0_arm64.deb && sudo apt install -y /tmp/zerolink.deb
+```
+
+The same command updates an older version.
+
+**2. On an Android phone**, download and open [ZeroLink.apk](https://github.com/Moo93egy/cardputer-zero-apps/raw/67381070af057fa59791547c7affcafe6e2b24aa/dist/ZeroLink.apk) (version 0.6.0). An iPhone or iPad
+needs no app.
 
 ## iPhone and iPad
 

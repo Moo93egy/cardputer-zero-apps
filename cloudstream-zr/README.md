@@ -1,5 +1,7 @@
 # CloudStream ZR
 
+**Version 0.4.0**, waiting for review in the Cardputer Zero store, available here now. [Install](#install)
+
 Films and series on the M5Stack Cardputer Zero, with the feel of a phone streaming app: rows of posters, one search over
 all your sources, pages with seasons and episodes, a library that remembers where you stopped, and playback on the
 built-in screen or over HDMI. It reads the same repositories as the
@@ -10,6 +12,16 @@ package replaces the old one and takes over its settings. CloudStream ZR ships w
 Only use sources that are allowed to share what they show.
 
 ![screens](screenshots/sheet.png)
+
+## Install
+
+Paste this into a terminal on the Cardputer Zero:
+
+```sh
+curl -fLo /tmp/cloudstream-zr.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/cloudstream-zr_0.4.0_arm64.deb && sudo apt install -y /tmp/cloudstream-zr.deb
+```
+
+The same command updates an older version.
 
 ## What is in it
 
