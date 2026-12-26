@@ -1,0 +1,29 @@
+wait 1000
+key enter
+idle
+wait 400
+key right
+key right
+key enter
+wait 400
+key down
+key down
+wait 200
+shot 10-partitions
+key esc
+wait 200
+key home
+key right
+key enter
+wait 4000
+shot 11-backup
+key esc
+idle
+wait 400
+key end
+key left
+key enter
+wait 300
+shot 12-erase
+key esc
+quit
