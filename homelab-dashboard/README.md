@@ -13,6 +13,16 @@ Proxmox, Home Assistant, TrueNAS, Jellyfin, Wazuh and Hermes Agent are added on 
 
 Not an official app of any of the services below.
 
+## Install
+
+**Version 0.3.0**, not in the Cardputer Zero store, available here. Paste this into a terminal on the device:
+
+```sh
+curl -fLo /tmp/labdash.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/bc8a8094ec96b3b8f27f3e0f878de9397f0551d1/dist/labdash_0.3.0_arm64.deb && sudo apt install -y /tmp/labdash.deb
+```
+
+The same command updates an older version.
+
 ## Widgets
 
 | `type` | Service | Tile shows | Detail | Keys |
@@ -60,7 +70,7 @@ Actions that change something (pausing blocking) ask you to press the key twice.
 
 ### On the device (Proxmox, Home Assistant, TrueNAS, Jellyfin, Wazuh, Hermes)
 
-1. Install LabDash from the Store (or `sudo apt install ./labdash_*.deb`) and start it.
+1. [Install LabDash](#install) and start it.
 2. Press **Enter** on the first screen (or **S** on the overview later), pick the service, and fill
    in the address and your user name and password. Only the address is needed in full:
    `192.168.1.10` becomes `https://192.168.1.10:8006` for Proxmox, `homeassistant.local` becomes
