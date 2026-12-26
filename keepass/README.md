@@ -1,5 +1,7 @@
 # KeeZero
 
+**Version 0.2.0**, in the Cardputer Zero store. [Install](#install)
+
 A KeePass password manager for the **M5Stack Cardputer Zero**. Open your `.kdbx` vault, browse,
 search and edit it, generate passwords, see live two-factor (TOTP) codes, and reach the same
 vault from your phone or PC through a built-in web console or a copy on USB/SD.
@@ -7,6 +9,16 @@ vault from your phone or PC through a built-in web console or a copy on USB/SD.
 | Groups | Entry | Edit | Generator | Web console | Unlock |
 | --- | --- | --- | --- | --- | --- |
 | ![](screenshots/groups.png) | ![](screenshots/entry.png) | ![](screenshots/editor.png) | ![](screenshots/generator.png) | ![](screenshots/web.png) | ![](screenshots/unlock.png) |
+
+## Install
+
+From the store app on the Cardputer Zero: search for **KeeZero**. Or paste this into a terminal on the device:
+
+```sh
+curl -fLo /tmp/keezero.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/KeeZero_0.2.0_rev1_arm64.deb && sudo apt install -y /tmp/keezero.deb
+```
+
+The same command updates an older version.
 
 ## Features
 
