@@ -16,7 +16,11 @@ with your own account and says what is wrong when it fails.
 
 ## Install
 
-@INSTALL@
+Paste this into a terminal on the Cardputer Zero:
+
+```sh
+curl -fLo /tmp/portalpass.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/392b6e8cad95f8eaee831333f6251ef44506a289/dist/portalpass_0.1.0_arm64.deb && sudo apt install -y /tmp/portalpass.deb
+```
 
 Install it before you go: the Wi-Fi with the login page has no internet yet.
 
