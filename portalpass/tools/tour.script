@@ -1,0 +1,56 @@
+# Drives the simulator with the demo portal for the screenshots (tools/screenshots.sh).
+wait 400
+idle
+wait 300
+wait 200
+key esc
+wait 200
+shot 01-status
+key down
+key enter
+wait 200
+shot 02-cause
+key esc
+key up
+key enter
+wait 200
+type guest
+key down
+type 9999
+key down
+key right
+key down
+key down
+key down
+wait 100
+shot 03-sign-in
+key enter
+idle
+wait 300
+shot 04-refused
+key up
+key up
+key up
+key up
+key bs
+key bs
+key bs
+key bs
+type 1234
+key down
+key down
+key down
+key down
+key enter
+idle
+wait 300
+wait 2500
+shot 05-online
+type p
+wait 200
+shot 06-report
+key esc
+type s
+wait 200
+shot 07-settings
+quit
