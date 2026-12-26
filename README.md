@@ -28,8 +28,8 @@ Each app has its own folder, and its README explains the keys and features.
 |---|---|---|---|
 | **CardPing** | Ping pong over Wi-Fi, also against a Cardputer or Cardputer ADV, or solo | [`cardping/`](cardping/) | Store |
 | **Beyond Earth** | A living civilization, from the first towns to Mars, in four eras | [`beyond-earth/`](beyond-earth/) | Store |
-| **Dirt Duel** | Turn-based tank battles with 20 weapons: over Wi-Fi, on one device or solo | [`dirt-duel/`](dirt-duel/) | [`dist/`](dist/), store review pending |
-| **ZeroKick** | Six-a-side football in 3D, solo, two on one Zero or over Wi-Fi, with controllers and HDMI | [`soccer/`](soccer/) | [`dist/`](dist/), store review pending |
+| **Dirt Duel** | Turn-based tank battles with 20 weapons: over Wi-Fi, on one device or solo | [`dirt-duel/`](dirt-duel/) | Store |
+| **ZeroKick** | Six-a-side football in 3D, solo, two on one Zero or over Wi-Fi, with controllers and HDMI | [`soccer/`](soccer/) | Store |
 
 ### Tools
 
@@ -83,19 +83,19 @@ curl -fLo /tmp/cloudstream-zr.deb https://raw.githubusercontent.com/Moo93egy/car
 curl -fLo /tmp/cardping.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/cardping_0.4.0_arm64.deb && sudo apt install -y /tmp/cardping.deb
 ```
 
-**Beyond Earth** 0.6.0, also in the store
+**Beyond Earth** 0.7.0, also in the store
 
 ```sh
-curl -fLo /tmp/beyond-earth.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/beyond-earth_0.6.0_arm64.deb && sudo apt install -y /tmp/beyond-earth.deb
+curl -fLo /tmp/beyond-earth.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/c3b7a8be273133330a19f7e19e9cb0cc349f44fa/dist/beyond-earth_0.7.0_arm64.deb && sudo apt install -y /tmp/beyond-earth.deb
 ```
 
-**Dirt Duel** 0.2.0, store review pending
+**Dirt Duel** 0.2.0, also in the store
 
 ```sh
 curl -fLo /tmp/dirt-duel.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/dirt-duel_0.2.0_arm64.deb && sudo apt install -y /tmp/dirt-duel.deb
 ```
 
-**ZeroKick** 0.8.4, store review pending
+**ZeroKick** 0.8.4, also in the store
 
 ```sh
 curl -fLo /tmp/zerokick.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/zerokick_0.8.4_arm64.deb && sudo apt install -y /tmp/zerokick.deb
