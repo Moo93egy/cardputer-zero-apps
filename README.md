@@ -120,6 +120,12 @@ curl -fLo /tmp/keezero.deb https://raw.githubusercontent.com/Moo93egy/cardputer-
 curl -fLo /tmp/zeroshark.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/zeroshark_0.1.0_arm64.deb && sudo apt install -y /tmp/zeroshark.deb
 ```
 
+**ZeroFlasher** 0.1.1, only here
+
+```sh
+curl -fLo /tmp/zeroflasher.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/c66e4bf1cdd5695001dae44963b8abdcb9deb578/dist/zeroflasher_0.1.1_arm64.deb && sudo apt install -y /tmp/zeroflasher.deb
+```
+
 **LabDash** 0.2.0, only here
 
 ```sh
