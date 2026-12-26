@@ -298,7 +298,7 @@ void scene_colony(uint16_t *buf, const be_game_t *g, int ci, int focus, uint32_t
         for (int i = 0; i < ART_W * ART_H; i++) { int v = p_noise((i % ART_W) - (int)(ms / 9), i / ART_W * 2); P[i] = p_mix(P[i] & 0xffffff, 0xd8885a, 70 + v / 3) | (P[i] & 0xff000000u); }
         for (int k = 0; k < 120; k++) { uint32_t h = p_hash((uint32_t)k, 3, 3); int x = (int)((h + ms / 4) % (ART_W + 10)) - 5, y = (int)(h >> 9) % ART_H; p_shade(x, y, 4, 1, 0xf0b080, 130); }
     }
-    if (g->celebrate || scene_party_ms(ms) >= 0) scene_fireworks(ART_W / 2, 22, 90, 10, ms, (uint32_t)ci);
+    if (g->celebrate || scene_party_ms(ms) >= 0) scene_fireworks(art_victory ? 78 : ART_W / 2, 26, art_victory ? 62 : 90, 14, ms, (uint32_t)ci);
     p_ox = cam;
     p_finish(buf, phase, s_kind == SPACE && !s_mars ? 150 : 230, 0, 0);
 }

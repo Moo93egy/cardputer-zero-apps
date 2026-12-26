@@ -1,6 +1,6 @@
 # ZeroKick
 
-**Version 0.8.4**, waiting for review in the Cardputer Zero store, available here now. [Install](#install)
+**Version 0.8.4**, in the Cardputer Zero store. [Install](#install)
 
 Six-a-side football in 3D for the M5Stack Cardputer Zero, drawn on its 3D chip at 60 frames per second.
 Package `zerokick`, share code `KICK`.

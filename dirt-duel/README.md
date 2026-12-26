@@ -1,6 +1,6 @@
 # Dirt Duel
 
-**Version 0.2.0**, waiting for review in the Cardputer Zero store, available here now. [Install](#install)
+**Version 0.2.0**, in the Cardputer Zero store. [Install](#install)
 
 Turn-based tank battles for two on the M5Stack Cardputer Zero, in the tradition of the classic artillery games:
 pick weapons in turn, set angle and power, fire. The ground blasts away, tanks never break, and the most points
