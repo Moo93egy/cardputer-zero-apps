@@ -38,7 +38,7 @@ Each app has its own folder, and its README explains the keys and features.
 | **ProxZero** | Manage Proxmox VE: VMs, containers, consoles, backups and snapshots | [`proxmox/`](proxmox/) | Store |
 | **KeeZero** | KeePass password manager with editing, 2FA codes and a web console | [`keepass/`](keepass/) | Store |
 | **ZeroShark** | Wireshark-style packet capture that saves `.pcap` to SD card or USB | [`zeroshark/`](zeroshark/) | Store |
-| **LabDash** | Homelab dashboard: Pi-hole, Proxmox, Docker, Home Assistant, TrueNAS and more | [`homelab-dashboard/`](homelab-dashboard/) | [`dist/`](dist/) |
+| **LabDash** | The whole homelab on one screen: Proxmox, Home Assistant, TrueNAS, Jellyfin, Wazuh, Hermes Agent, Pi-hole, Docker and more | [`homelab-dashboard/`](homelab-dashboard/) | [`dist/`](dist/) |
 | **ZeroLink** | Phone companion for Android, and for iPhone in the browser: Wi-Fi setup, app installs, files and device info | [`companion/`](companion/) | [`dist/`](dist/), with the [Android app](https://github.com/Moo93egy/cardputer-zero-apps/raw/main/dist/ZeroLink.apk) |
 
 ## Install
@@ -119,10 +119,10 @@ curl -fLo /tmp/keezero.deb https://raw.githubusercontent.com/Moo93egy/cardputer-
 curl -fLo /tmp/zeroshark.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/zeroshark_0.1.0_arm64.deb && sudo apt install -y /tmp/zeroshark.deb
 ```
 
-**LabDash** 0.2.0, only here
+**LabDash** 0.3.0, only here
 
 ```sh
-curl -fLo /tmp/labdash.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/labdash_0.2.0_arm64.deb && sudo apt install -y /tmp/labdash.deb
+curl -fLo /tmp/labdash.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/bc8a8094ec96b3b8f27f3e0f878de9397f0551d1/dist/labdash_0.3.0_arm64.deb && sudo apt install -y /tmp/labdash.deb
 ```
 
 **ZeroLink** 0.6.0, store review pending

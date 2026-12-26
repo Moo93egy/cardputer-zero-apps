@@ -62,6 +62,22 @@ HttpRequest Widget::req(const std::string& method, const std::string& path) cons
   return r;
 }
 
+std::vector<double> downsample(const std::vector<double>& v, size_t n) {
+  if (v.size() <= n || n == 0) return v;
+  std::vector<double> out(n, NAN);
+  for (size_t i = 0; i < n; ++i) {
+    double sum = 0;
+    int count = 0;
+    for (size_t j = i * v.size() / n; j < (i + 1) * v.size() / n; ++j) {
+      if (std::isnan(v[j])) continue;
+      sum += v[j];
+      ++count;
+    }
+    if (count) out[i] = sum / count;
+  }
+  return out;
+}
+
 WidgetState error_state(const std::string& message) {
   WidgetState s;
   s.health = Health::Down;
@@ -112,6 +128,9 @@ const std::map<std::string, Factory>& registry() {
       {"overseerr", widgets::make_jellyseerr},
       {"homeassistant", widgets::make_homeassistant},
       {"truenas", widgets::make_truenas},
+      {"jellyfin", widgets::make_jellyfin},
+      {"wazuh", widgets::make_wazuh},
+      {"hermes", widgets::make_hermes},
       {"http", widgets::make_http_check},
       {"tcp", widgets::make_tcp_check},
   };

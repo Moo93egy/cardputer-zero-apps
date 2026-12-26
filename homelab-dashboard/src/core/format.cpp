@@ -1,6 +1,8 @@
 #include "core/format.h"
 
 #include <cmath>
+#include <ctime>
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 
@@ -81,6 +83,49 @@ std::string ms(double v) {
 std::string ago(int64_t s) {
   if (s < 3) return "now";
   return duration(s) + " ago";
+}
+
+int64_t parse_iso(const std::string& s) {
+  int y, mo, d, h, mi, sec, n = 0;
+  if (std::sscanf(s.c_str(), "%4d-%2d-%2dT%2d:%2d:%2d%n", &y, &mo, &d, &h, &mi, &sec, &n) != 6) return 0;
+  std::tm t{};
+  t.tm_year = y - 1900, t.tm_mon = mo - 1, t.tm_mday = d, t.tm_hour = h, t.tm_min = mi, t.tm_sec = sec;
+  int64_t out = timegm(&t);
+  size_t i = static_cast<size_t>(n);
+  while (i < s.size() && (s[i] == '.' || std::isdigit(static_cast<unsigned char>(s[i])))) ++i;
+  int oh = 0, om = 0;
+  if (i < s.size() && (s[i] == '+' || s[i] == '-') &&
+      (std::sscanf(s.c_str() + i + 1, "%2d:%2d", &oh, &om) == 2 || std::sscanf(s.c_str() + i + 1, "%2d%2d", &oh, &om) == 2)) {
+    out -= (s[i] == '+' ? 1 : -1) * (oh * 3600 + om * 60);
+  }
+  return out;
+}
+
+std::string iso(int64_t v) {
+  const std::time_t t = v;
+  std::tm tm{};
+  gmtime_r(&t, &tm);
+  char buf[32];
+  std::strftime(buf, sizeof(buf), "%Y-%m-%dT%H:%M:%SZ", &tm);
+  return buf;
+}
+
+std::string str(const nlohmann::json& j, const char* key, const std::string& def) {
+  if (!j.is_object()) return def;
+  const auto it = j.find(key);
+  return it != j.end() && it->is_string() ? it->get<std::string>() : def;
+}
+
+double num(const nlohmann::json& j, const char* key, double def) {
+  if (!j.is_object()) return def;
+  const auto it = j.find(key);
+  return it != j.end() && it->is_number() ? it->get<double>() : def;
+}
+
+bool flag(const nlohmann::json& j, const char* key, bool def) {
+  if (!j.is_object()) return def;
+  const auto it = j.find(key);
+  return it != j.end() && it->is_boolean() ? it->get<bool>() : def;
 }
 
 nlohmann::json at_path(const nlohmann::json& j, const std::string& path) {
