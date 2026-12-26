@@ -16,7 +16,7 @@ typedef enum {
     BEV_SETTINGS, BEV_HELP, BEV_CONFIRM_NEW, BEV_DECISION, BEV_GAMEOVER, BEV_ACHIEVEMENTS, BEV_PERSON_DECIDE,
     BEV_COLONY, BEV_SETTLERS, BEV_HEROES,
     BEV_RESEARCH, BEV_LAWS, BEV_BUILD, BEV_WORKS, BEV_CHART, BEV_FAMILIES,
-    BEV_ENDING, BEV_RUNS,
+    BEV_ENDING, BEV_RUNS, BEV_DEAL, BEV_WAYS,
     BEV_SCREEN_COUNT
 } bev_screen_t;
 
@@ -31,6 +31,7 @@ typedef struct {
     int8_t bar;          // -1 none, else 0..100
     uint8_t kind;        // bev_row_kind_t
     uint8_t color;       // bev_color_t for the text
+    uint8_t icon;        // art_icon_t, 0 = none
     uint8_t vcolor;      // bev_color_t for the value / bar
     int16_t act, arg;    // what OK does
     char hint[96];       // shown at the bottom while this row is selected
@@ -39,7 +40,7 @@ typedef struct {
 typedef struct {
     bev_screen_t screen;
     char title[48];
-    char body[220];      // optional wrapped paragraph above the rows
+    char body[260];      // optional wrapped paragraph above the rows
     bev_row_t rows[BEV_ROWS];
     int n_rows;
     int sel;             // selected row (or world item), -1 = read-only screen
@@ -48,7 +49,10 @@ typedef struct {
     bool is_map;
     bool is_scene;       // living town view
     bool scene_menu;     // short menu drawn under the town scene
-    uint8_t ending;      // the picture celebrates a victory: 1 the colony, 2 the conquered world
+    uint8_t ending;      // the picture celebrates a victory: be_end_t
+    bool question;       // the picture stands beside the text, the choices below both
+    uint8_t picture;     // art_pic_t shown at the left, 0 = none
+    uint8_t ruler;       // or the face of this rival, 0 = none
     bool town_back;      // town: the "back to the map" item is selected
     char help[320];      // help popup text, empty = closed
     int chart;           // history chart shown: be_hist_t + 1, or 0
@@ -67,11 +71,12 @@ typedef enum { BEV_SFX_NONE = 0, BEV_SFX_MOVE, BEV_SFX_OK, BEV_SFX_BACK, BEV_SFX
 
 // best runs, kept with the settings (not with the world)
 #define BEV_NRUNS 5
+#define BEV_ARMED_DEAL 1000
 typedef struct {
     uint32_t score;
     uint16_t year;
     uint8_t era;
-    uint8_t won;         // 0 the realm fell, 1 colony goal reached, 2 every rival conquered, 3 both
+    uint8_t won;         // bit n - 1: be_end_t n was reached; 0: the realm fell
 } bev_run_t;
 
 typedef struct {
@@ -92,7 +97,7 @@ typedef struct {
     bool settings_changed;
     bool help_open;      // help popup is showing (the clock waits)
     uint8_t new_opt[3];  // New world setup: era, map, rivals
-    int16_t armed;       // colony+1 whose evacuation waits for a second OK
+    int16_t armed;       // colony+1 whose evacuation waits for a second Enter; BEV_ARMED_DEAL + deal
     uint32_t help_seen;  // screens whose help was shown once (saved with the settings)
     bev_run_t runs[BEV_NRUNS];
 } bev_nav_t;

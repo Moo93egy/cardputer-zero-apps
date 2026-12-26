@@ -628,7 +628,7 @@ void art_town(uint16_t *buf, const be_game_t *g, int ci, int focus, uint32_t ms,
     s_snow = s_season == 3 || s_ter_kind == BE_TER_SNOW;
     bool coast = false;
     for (int d = 0; d < 4 && !coast; d++) coast = be_terrain(g, c->x + (d == 1) - (d == 2), c->y + (d == 0) - (d == 3)) <= BE_TER_COAST;
-    bool wet = !s_snow && s_ter_kind != BE_TER_DESERT && p_hash(g->months / 2, (uint32_t)ci, 5) % 6 == 0;
+    bool wet = !s_snow && s_ter_kind != BE_TER_DESERT && (g->ext4.age == BE_AGE_SEAS || p_hash(g->months / 2, (uint32_t)ci, 5) % 6 == 0);
     bool storm = wet && p_hash(g->months / 2, (uint32_t)ci, 6) % 3 == 0;
     bool famine = g->nation[c->owner].food <= 0;
 
@@ -693,7 +693,7 @@ void art_town(uint16_t *buf, const be_game_t *g, int ci, int focus, uint32_t ms,
 
     /* life in the streets */
     int nwalk = p_min(c->pop / 250 + 4, 30);
-    if (s_night > 200) nwalk = nwalk / 5 + 1; else if (wet) nwalk /= 2;
+    if (s_night > 200) nwalk = nwalk / 5 + 1; else if (wet || g->ext4.age == BE_AGE_FEVER) nwalk /= 2;
     for (int i = 0; i < nwalk; i++) {
         uint32_t h = p_hash((uint32_t)i, (uint32_t)ci, 55);
         pt_t a = home[h % (uint32_t)nhome], b = i & 1 ? home[(h >> 8) % (uint32_t)nhome] : work[(h >> 8) % BE_R_COUNT], at;
@@ -707,7 +707,7 @@ void art_town(uint16_t *buf, const be_game_t *g, int ci, int focus, uint32_t ms,
         p->c = kid ? 0xf0a0c0 : p_mix(k_role[h % 5], 0x806a5a, 60);
         if ((h >> 12) % 7 == 0) put(I_DOG, at.x - dir * (there ? 8 : -8), at.y + 1, dir * (there ? 1 : -1) < 0, (int)(h & 1));
     }
-    int ncart = p_min(1 + c->pop / 2500 + c->lvl[BE_B_MARKET] / 3, 5);
+    int ncart = p_min(1 + c->pop / 2500 + c->lvl[BE_B_MARKET] / 3 + (g->ext4.age == BE_AGE_TRADE ? 2 : 0), 5);
     for (int i = 0; i < ncart; i++) {
         uint32_t h = p_hash((uint32_t)i, (uint32_t)ci, 12);
         int lane = i & 1, sp = 26 + (int)(h % 14), x = (int)((ms / (uint32_t)sp + (h >> 5) % 900) % (TW + 200)) - 60;
@@ -816,4 +816,5 @@ void art_town(uint16_t *buf, const be_game_t *g, int ci, int focus, uint32_t ms,
     p_ox = cam;
     if (g->celebrate || scene_party_ms(ms) >= 0) if (c->owner == BE_PLAYER) { p_ox = 0; scene_fireworks(ART_W / 2, 22, 90, 10, ms, (uint32_t)ci); p_ox = cam; }
     p_finish(buf, s_phase, 256, 0, wet ? 46 : 0);
+    scene_age(buf, g, ms);
 }

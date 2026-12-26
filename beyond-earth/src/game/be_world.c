@@ -438,7 +438,7 @@ static void wars(const be_game_t *g, uint32_t ms)
 void art_world(uint16_t *buf, const be_game_t *g, int sel_city, int sel_kind, uint32_t ms)
 {
     static uint32_t key_shape, key_base;
-    uint32_t ks = p_hash(g->map_seed, g->map_kind, 1) | 1u;
+    uint32_t ks = p_hash(g->map_seed, g->map_kind + g->ext4.sea * 16u, 1) | 1u;       // the sea can rise
     int sn = scene_season(g);
     uint32_t kb = p_hash(ks, (uint32_t)sn * 4u + g->era, 2);
     for (int i = 0; i < BE_CITIES; i++)
@@ -486,7 +486,7 @@ void art_world(uint16_t *buf, const be_game_t *g, int sel_city, int sel_kind, ui
             }
         }
     // ships on open water
-    int ships = 5 + (g->era == BE_ERA_SAIL ? 2 + p_min(g->launches, 4) : 0);
+    int ships = 5 + (g->ext4.age == BE_AGE_TRADE ? 4 : 0) + (g->era == BE_ERA_SAIL ? 2 + p_min(g->launches, 4) : 0);
     for (int k = 0; k < ships; k++) {
         int ty = 2 + (int)(p_hash((uint32_t)k, g->map_seed, 3) % (BE_MAP_H - 4)), r0 = -1, r1 = -1;
         for (int tx = 0; tx < BE_MAP_W; tx++) {
@@ -575,4 +575,5 @@ void art_world(uint16_t *buf, const be_game_t *g, int sel_city, int sel_kind, ui
         }
     }
     p_finish(buf, phase, 190, 350, 0);
+    scene_age(buf, g, ms);
 }

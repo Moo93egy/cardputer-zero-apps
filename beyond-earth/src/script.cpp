@@ -98,14 +98,28 @@ bool Script::tick(uint32_t now, std::vector<KeyEvent>& keys, platform::Platform&
       game.nation[game.city[to].owner].war |= static_cast<uint8_t>(1u << game.city[from].owner);
       game.ext.battle[0] = {static_cast<uint8_t>(from), static_cast<uint8_t>(to), game.city[from].owner, 3};
       game.ext.burn[to] = 5;
-    } else if (n == "colony" || n == "conquest") {
+    } else if (n == "ending") {  // be_end_t
+      int e = 1;
+      ss >> e;
       game.ext.ended = 1;
-      game.ext2.ending = n == "colony" ? 1 : 2;
-      game.ext2.won |= game.ext2.ending;
-      for (int i = 0; n == "conquest" && i < BE_CITIES; ++i)
+      game.ext2.ending = static_cast<uint8_t>(e);
+      game.ext2.won |= static_cast<uint8_t>(1u << (e - 1));
+      for (int i = 0; e == BE_END_CONQUEST && i < BE_CITIES; ++i)
         if (game.city[i].used) game.city[i].owner = BE_PLAYER;
       nav.depth = 0;
       bev_check_run(&nav, &game);
+    } else if (n == "ask") {  // be_decision_t, d_a
+      int d = 0, a = 0;
+      ss >> d >> a;
+      game.decision = static_cast<uint8_t>(d);
+      game.d_a = static_cast<uint8_t>(a);
+    } else if (n == "age") {
+      int a = 0;
+      ss >> a;
+      game.ext4.age = static_cast<uint8_t>(a);
+      game.ext4.age_left = 200;
+    } else if (n == "fall") {
+      game.game_over = true;
     } else if (n == "tale") {
       game.decision = BE_D_TALE;
     }

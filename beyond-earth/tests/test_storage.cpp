@@ -35,7 +35,7 @@ int main() {
   bev_init(&n);
   bev_init(&m);
   n.speed = 3; n.volume = 0; n.autosleep = 0; n.bright = 40; n.help_seen = 0xfffffff1u;
-  for (int i = 0; i < BEV_NRUNS; i++) n.runs[i] = {4000000000u - i, static_cast<uint16_t>(65000 + i), static_cast<uint8_t>(i % BE_ERA_COUNT), static_cast<uint8_t>(i % 4)};
+  for (int i = 0; i < BEV_NRUNS; i++) n.runs[i] = {4000000000u - i, static_cast<uint16_t>(65000 + i), static_cast<uint8_t>(i % BE_ERA_COUNT), static_cast<uint8_t>(255 - i * 40)};
   store.save_settings(n);
   store.load_settings(m);
   CHECK(m.speed == 3 && m.volume == 0 && m.autosleep == 0 && m.bright == 40 && m.help_seen == 0xfffffff1u);

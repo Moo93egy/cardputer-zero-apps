@@ -55,10 +55,10 @@ bool load_file(const std::string& path, be_game_t& game) {
 }
 
 unsigned long long pack_run(const bev_run_t& r) {
-  return static_cast<unsigned long long>(r.score) << 24 | static_cast<unsigned long long>(r.year) << 8 | static_cast<unsigned>(r.era & 0xf) << 4 | (r.won & 0xfu);
+  return static_cast<unsigned long long>(r.score) << 28 | static_cast<unsigned long long>(r.year) << 12 | static_cast<unsigned>(r.era & 0xf) << 8 | r.won;
 }
 bev_run_t unpack_run(unsigned long long v) {
-  return {static_cast<uint32_t>(v >> 24), static_cast<uint16_t>(v >> 8 & 0xffff), static_cast<uint8_t>(v >> 4 & 3), static_cast<uint8_t>(v & 3)};
+  return {static_cast<uint32_t>(v >> 28), static_cast<uint16_t>(v >> 12 & 0xffff), static_cast<uint8_t>(v >> 8 & 3), static_cast<uint8_t>(v & 0xff)};
 }
 
 }  // namespace
