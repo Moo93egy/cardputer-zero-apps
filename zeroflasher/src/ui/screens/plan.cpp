@@ -1,4 +1,6 @@
 // What will be written where, before anything is changed.
+#include <algorithm>
+
 #include "platform/platform.h"
 #include "ui/form.h"
 
@@ -10,39 +12,74 @@ namespace {
 
 class PlanScreen : public Screen {
  public:
-  PlanScreen(App& app, Plan plan) : Screen(app), header_(root_, app.fonts, "Write firmware"), list_(root_, app.fonts, 0, 20, 320, 114, 19), plan_(std::move(plan)) {
-    status_ = make_label(root_, app.fonts.small, color::kDim, "");
-    lv_obj_set_size(status_, platform::kScreenW - 10, 32);
-    lv_label_set_long_mode(status_, LV_LABEL_LONG_MODE_WRAP);
-    lv_obj_set_pos(status_, 5, platform::kScreenH - 33);
-    header_.set_hint("W: write");
+  PlanScreen(App& app, Plan plan)
+      : Screen(app), header_(root_, app.fonts, "Check"), map_(root_, 7, 25, 306, 10), list_(root_, app.fonts, 0, 39, 320, 76, 19), keys_(root_, app.fonts), plan_(std::move(plan)) {
+    header_.set_step(2);
+    status_ = make_box(root_, 5, 117, 310, 33, color::kCard, 5);
+    icon_ = make_label(status_, app.fonts.icon, color::kGood, LV_SYMBOL_OK);
+    lv_obj_align(icon_, LV_ALIGN_LEFT_MID, 7, 0);
+    text_ = make_label(status_, app.fonts.small, color::kText, "");
+    lv_label_set_long_mode(text_, LV_LABEL_LONG_MODE_DOTS);
+    button_ = make_box(status_, 214, 0, 96, 33, color::kAccent2, 5);
+    lv_obj_set_style_border_color(button_, lv_color_white(), 0);
+    lv_obj_center(make_label(button_, app.fonts.bold, 0xFFFFFF, LV_SYMBOL_UPLOAD "  Write"));
     refresh();
-    list_.select(static_cast<int>(plan_.parts.size()));  // the Write row
+    on_button(problem(plan_, app_.board->target).empty());
   }
 
   void refresh() {
-    settle(plan_, app_.board->target);
+    const Target& t = app_.board->target;
+    settle(plan_, t);
     std::vector<ListView::Row> rows;
+    std::vector<FlashMap::Segment> map;
     for (const auto& p : plan_.parts) {
-      ListView::Row r;
-      r.text = hex(p.offset) + "  " + (p.image.name.empty() ? p.name : p.image.name + " " + p.image.version);
-      r.right = p.image.kind_name() + ", " + size_text(p.data->size());
-      r.dot = p.image.damage.empty() ? color::kGood : color::kBad;
+      const uint32_t c = p.image.kind == Kind::App || p.image.kind == Kind::Whole ? color::kAccent : p.image.kind == Kind::Data ? color::kGood : p.image.kind == Kind::Table ? color::kData : color::kInfo;
+      ListView::Row r{p.image.name.empty() ? p.name : p.image.name + " " + p.image.version, p.image.kind_name() + ", " + size_text(p.data->size())};
+      r.dot = p.image.damage.empty() ? c : color::kBad;
       rows.push_back(std::move(r));
+      map.push_back({p.offset, p.data->size(), c});
     }
-    const std::string wrong = problem(plan_, app_.board->target);
-    ListView::Row write{"Write to the board", ""};
-    write.fg = wrong.empty() ? color::kAccent : color::kStopped;
-    rows.push_back(write);
-    rows.push_back({"Erase everything first", plan_.erase_all ? "yes" : "no"});
-    rows.push_back({"Add another file", ""});
+    std::sort(map.begin(), map.end(), [](const auto& a, const auto& b) { return a.offset < b.offset; });
+    map_.set(map, t.flash_size);
+    ListView::Row add{"Add another file", ""};
+    add.icon = LV_SYMBOL_PLUS;
+    ListView::Row erase{"Erase everything first", plan_.erase_all ? "yes" : "no"};
+    erase.icon = LV_SYMBOL_TRASH;
+    if (plan_.erase_all) erase.right_color = erase.icon_color = color::kWarn;
+    rows.push_back(erase);
+    rows.push_back(add);
     list_.set_rows(std::move(rows), true);
+
+    const std::string wrong = problem(plan_, t);
     std::string s = wrong;
     if (wrong.empty())
-      for (const auto& n : notes(plan_, app_.board->target)) s += (s.empty() ? "" : " ") + n;
-    if (s.empty()) s = "This fits the board.";
-    lv_label_set_text(status_, s.c_str());
-    lv_obj_set_style_text_color(status_, lv_color_hex(!wrong.empty() ? color::kBad : color::kDim), 0);
+      for (const auto& n : notes(plan_, t)) s += (s.empty() ? "" : " ") + n;
+    const bool warn = wrong.empty() && !s.empty();
+    if (s.empty()) s = std::string("Fits this ") + t.chip->name + ". Nothing is written yet.";
+    const uint32_t c = !wrong.empty() ? color::kBad : warn ? color::kWarn : color::kGood;
+    lv_label_set_text(icon_, wrong.empty() && !warn ? LV_SYMBOL_OK : LV_SYMBOL_WARNING);
+    lv_obj_set_style_text_color(icon_, lv_color_hex(c), 0);
+    // A mistake takes the place of the button: there is nothing to write then.
+    lv_obj_set_size(text_, wrong.empty() ? 180 : 276, 2 * lv_font_get_line_height(app_.fonts.small));
+    lv_label_set_text(text_, s.c_str());
+    lv_point_t size;
+    lv_text_get_size(&size, s.c_str(), app_.fonts.small, 0, 0, 1000, LV_TEXT_FLAG_NONE);
+    if (size.x < (wrong.empty() ? 180 : 276)) lv_obj_set_height(text_, lv_font_get_line_height(app_.fonts.small));
+    lv_obj_align(text_, LV_ALIGN_LEFT_MID, 29, 0);
+    if (wrong.empty()) lv_obj_remove_flag(button_, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(button_, LV_OBJ_FLAG_HIDDEN);
+    if (!wrong.empty()) on_button(false);
+  }
+
+  // The Write button is one step below the list.
+  void on_button(bool b) {
+    button_on_ = b;
+    if (lv_obj_has_flag(button_, LV_OBJ_FLAG_HIDDEN)) keys_.set({{"Enter", "change"}, {"Esc", "back"}});
+    else if (b) keys_.set({{"Enter", "write"}, {"Arrows", "to the files"}, {"Esc", "back"}});
+    else keys_.set({{"Enter", "change"}, {"W", "write"}, {"Esc", "back"}});
+    list_.set_focused(!b);
+    lv_obj_set_style_border_width(button_, b ? 2 : 0, 0);
+    lv_obj_set_style_bg_color(button_, lv_color_hex(b ? color::kAccent2 : color::kSelect), 0);
   }
 
   void write() {
@@ -116,10 +153,17 @@ class PlanScreen : public Screen {
     const auto i = static_cast<size_t>(list_.selected());
     if (k.key == Key::Esc) return app_.nav->pop(), true;
     if (k.key == Key::Char && (k.ch == 'w' || k.ch == 'W')) return write(), true;
+    if (button_on_) {
+      if (k.key == Key::Enter) return write(), true;
+      if (k.key == Key::Up || k.key == Key::Left) return on_button(false), list_.select(list_.size() - 1), true;
+      if (k.key == Key::Down) return on_button(false), list_.select(0), true;
+      return false;
+    }
+    const bool can_write = !lv_obj_has_flag(button_, LV_OBJ_FLAG_HIDDEN);
+    if (can_write && ((k.key == Key::Down && list_.selected() == list_.size() - 1) || (k.key == Key::Up && list_.selected() == 0))) return on_button(true), true;
     if (k.key != Key::Enter) return list_.handle_key(k);
     if (i < plan_.parts.size()) edit(i);
-    else if (i == plan_.parts.size()) write();
-    else if (i == plan_.parts.size() + 1) plan_.erase_all = !plan_.erase_all, refresh();
+    else if (i == plan_.parts.size()) plan_.erase_all = !plan_.erase_all, refresh();
     else
       app_.nav->push(make_files_screen(app_, [this](const std::string& path) {
         const std::string e = path.size() > 5 && path.substr(path.size() - 5) == ".json" ? load_flasher_args(plan_, path, app_.board->target)
@@ -133,9 +177,12 @@ class PlanScreen : public Screen {
 
  private:
   Header header_;
+  FlashMap map_;
   ListView list_;
-  lv_obj_t* status_;
+  KeyBar keys_;
+  lv_obj_t *status_, *icon_, *text_, *button_;
   Plan plan_;
+  bool button_on_ = false;
 };
 
 }  // namespace

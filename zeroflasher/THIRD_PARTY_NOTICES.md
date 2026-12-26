@@ -8,6 +8,7 @@ ZeroFlasher is MIT licensed (see LICENSE). It includes or links:
 | [esp-flasher-stub](https://github.com/espressif/esp-flasher-stub) by Espressif Systems, part of the library above | Apache-2.0 OR MIT | the helper program that runs in the chip's RAM |
 | MD5 code by Jouni Malinen, part of the library above | BSD | comparing the flash with the file |
 | [LVGL](https://github.com/lvgl/lvgl) 9.5 | MIT | user interface (built in) |
+| Icons from [Font Awesome](https://fontawesome.com) 5 Free, in LVGL's built-in fonts | SIL OFL 1.1 | icons |
 | [nlohmann/json](https://github.com/nlohmann/json) | MIT | settings and ESP-IDF build files (built in, header only) |
 | [DejaVu fonts](https://dejavu-fonts.github.io/) | Bitstream Vera / public domain (see fonts/LICENSE-DejaVu.txt) | text |
 | FreeType, zlib | FreeType License, zlib License | font rendering, compression (system libraries) |

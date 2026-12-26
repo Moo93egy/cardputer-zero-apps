@@ -133,6 +133,19 @@ static void test_image() {
   i = analyze(Bytes(whole.begin() + 0x1000, whole.end()));
   CHECK(i.kind == Kind::Whole && i.base == 0x1000 && i.damage.empty());
   whole[0x10000 + 4000] ^= 4;
+  {
+    const std::string f = (fs::temp_directory_path() / "zeroflasher-peek.bin").string();
+    const auto peek = [&f](const Bytes& b) {
+      std::ofstream(f, std::ios::binary).write(reinterpret_cast<const char*>(b.data()), static_cast<std::streamsize>(b.size()));
+      const Chip* c = peek_chip(f);
+      return std::string(c ? c->name : "none");
+    };
+    CHECK_EQ(peek(whole), std::string("ESP32"));
+    CHECK_EQ(peek(program(9, 20000)), std::string("ESP32-S3"));
+    CHECK_EQ(peek(Bytes(0x3000, 0xFF)), std::string("none"));
+    CHECK_EQ(peek({}), std::string("none"));
+    fs::remove(f);
+  }
   CHECK(!analyze(whole).damage.empty());
 
   // Random bytes and random cuts must never crash.

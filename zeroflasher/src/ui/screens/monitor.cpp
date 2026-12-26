@@ -17,12 +17,7 @@ constexpr size_t kMaxLog = 4u << 20;
 
 class MonitorScreen : public Screen {
  public:
-  MonitorScreen(App& app, UsbPort port, bool restart) : Screen(app), header_(root_, app.fonts, "Serial monitor"), list_(root_, app.fonts, 0, 19, 320, 134, 14, true), port_(std::move(port)) {
-    status_ = make_label(root_, app.fonts.small, color::kDim, "");
-    lv_obj_set_width(status_, platform::kScreenW - 10);
-    lv_label_set_long_mode(status_, LV_LABEL_LONG_MODE_DOTS);
-    lv_obj_set_height(status_, lv_font_get_line_height(app.fonts.small));
-    lv_obj_set_pos(status_, 5, platform::kScreenH - 16);
+  MonitorScreen(App& app, UsbPort port, bool restart) : Screen(app), header_(root_, app.fonts, "Serial monitor"), list_(root_, app.fonts, 0, 22, 320, 130, 14, true), keys_(root_, app.fonts), port_(std::move(port)) {
     if (app.board) {
       app.board->restart();  // lets go of the port
       port_ = app.board->usb();
@@ -174,13 +169,13 @@ class MonitorScreen : public Screen {
     list_.set_rows(std::move(rows), true);
     if (!paused_) list_.select(list_.size() - 1);
     list_.set_empty_text(serial_.is_open() ? "Waiting for the board to print something" : error_);
-    header_.set_hint((paused_ ? "PAUSED   " : "") + std::to_string(app_.settings.monitor_baud) + " baud");
-    lv_label_set_text(status_, paused_ ? "P: go on   S: save   Enter: send   Esc: back" : "Enter: send  R: restart  P: pause  B: speed  S: save");
+    header_.set_hint(std::string(paused_ ? LV_SYMBOL_PAUSE " paused   " : serial_.is_open() ? LV_SYMBOL_PLAY " live   " : "") + std::to_string(app_.settings.monitor_baud) + " baud");
+    keys_.set({{"Enter", "send"}, {"P", paused_ ? "go on" : "pause"}, {"R", "restart"}, {"B", "speed"}, {"S", "save"}});
   }
 
   Header header_;
   ListView list_;
-  lv_obj_t* status_;
+  KeyBar keys_;
   UsbPort port_;
   SerialPort serial_;
   std::string error_, line_, log_;

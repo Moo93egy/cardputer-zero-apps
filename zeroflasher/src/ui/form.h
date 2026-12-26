@@ -69,6 +69,7 @@ class FormScreen : public Screen {
     lv_obj_t* value;
   };
   Header header_;
+  KeyBar keys_;
   std::vector<Field> fields_;
   Submit on_submit_;
   std::vector<Row> rows_;

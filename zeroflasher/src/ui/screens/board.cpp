@@ -1,4 +1,5 @@
 // A connected board and what can be done with it.
+#include <algorithm>
 #include <ctime>
 #include <filesystem>
 
@@ -12,6 +13,25 @@ using namespace esp;
 std::string board_name(const App& app) {
   const Target& t = app.board->target;
   return std::string(t.chip->name) + ", " + size_text(t.flash_size) + (app.board->mac.empty() ? "" : ", " + app.board->mac);
+}
+
+std::string chip_short(const Chip& c) {
+  const std::string n = c.name;
+  if (n.rfind("ESP32-", 0) == 0) return n.substr(6);
+  return n.rfind("ESP", 0) == 0 ? n.substr(3) : "?";
+}
+
+uint32_t part_color(const Partition& p) {
+  if (p.is_app()) return color::kAccent;
+  if (p.is_ota_data()) return color::kInfo;
+  return p.subtype >= 0x80 ? color::kGood : color::kData;  // files, settings
+}
+
+std::vector<FlashMap::Segment> flash_segments(const std::vector<Partition>& table) {
+  std::vector<FlashMap::Segment> v;
+  for (const auto& p : table) v.push_back({p.offset, p.size, part_color(p)});
+  std::sort(v.begin(), v.end(), [](const auto& a, const auto& b) { return a.offset < b.offset; });
+  return v;
 }
 
 void save_flash(App& app, uint32_t offset, uint32_t size, const std::string& what) {
@@ -40,26 +60,49 @@ namespace {
 
 class BoardScreen : public Screen {
  public:
-  explicit BoardScreen(App& app) : Screen(app), header_(root_, app.fonts, ""), list_(root_, app.fonts, 0, 38, 320, 114, 19) {
-    line_ = small(21);
-    status_ = small(platform::kScreenH - 16);
-    list_.set_rows({{"Write firmware", ""}, {"Back up the whole flash", ""}, {"Partitions", ""}, {"Serial monitor", ""}, {"Erase everything", ""}, {"Restart the board", ""}});
+  explicit BoardScreen(App& app) : Screen(app), hero_(make_box(root_, 0, 0, platform::kScreenW, 52, color::kPanel, 0)), map_(hero_, 54, 40, 260, 7), keys_(root_, app.fonts) {
+    name_ = make_label(hero_, app.fonts.title, color::kText, "");
+    lv_obj_set_pos(name_, 54, 1);
+    usb_ = make_label(hero_, app.fonts.small, color::kDim, "");
+    lv_obj_align(usb_, LV_ALIGN_TOP_RIGHT, -6, 6);
+    line_ = make_label(hero_, app.fonts.small, color::kDim, "");
+    lv_obj_set_pos(line_, 54, 22);
+    empty_ = make_label(hero_, app.fonts.small, color::kText, "no partitions on this board");
+    lv_obj_set_pos(empty_, 54, 36);
+    lv_obj_set_width(empty_, 260);
+    lv_obj_set_style_bg_color(empty_, lv_color_hex(color::kPanel), 0);
+    lv_obj_set_style_bg_opa(empty_, LV_OPA_COVER, 0);
+    static const struct {
+      const char *icon, *text;
+      uint32_t color;
+    } kTiles[] = {{LV_SYMBOL_UPLOAD, "Write firmware", color::kAccent}, {LV_SYMBOL_DOWNLOAD, "Back up", color::kGood}, {LV_SYMBOL_LIST, "Partitions", color::kData},
+                  {LV_SYMBOL_KEYBOARD, "Serial monitor", color::kInfo}, {LV_SYMBOL_TRASH, "Erase all", color::kBad}, {LV_SYMBOL_REFRESH, "Restart", color::kDim}};
+    for (int i = 0; i < 6; ++i) {
+      lv_obj_t* t = make_box(root_, 5 + i % 3 * 104, 56 + i / 3 * 48, 102, 45, color::kCard, 6);
+      lv_obj_set_style_border_width(t, 1, 0);
+      lv_obj_align(make_label(t, app.fonts.icon_big, kTiles[i].color, kTiles[i].icon), LV_ALIGN_TOP_MID, 0, 4);
+      lv_obj_align(make_label(t, app.fonts.small, color::kText, kTiles[i].text), LV_ALIGN_BOTTOM_MID, 0, -2);
+      tiles_[i] = t;
+    }
+    select(0);
   }
 
   void on_show() override {
     if (!app_.board) return;
     const Target& t = app_.board->target;
-    header_.set_title(t.chip->name);
-    header_.set_hint(app_.board->usb().label);
+    if (!chip_) chip_ = make_chip(hero_, app_.fonts, 7, 6, 40, chip_short(*t.chip), color::kAccent);
+    lv_label_set_text(name_, t.chip->name);
+    lv_label_set_text(usb_, app_.board->usb().label.c_str());
     std::string s = size_text(t.flash_size) + " flash";
-    if (t.revision > 0) s += "   revision " + std::to_string(t.revision / 100) + "." + std::to_string(t.revision % 100);
+    if (t.revision > 0) s += "   rev " + std::to_string(t.revision / 100) + "." + std::to_string(t.revision % 100);
     if (!app_.board->mac.empty()) s += "   " + app_.board->mac;
     lv_label_set_text(line_, s.c_str());
-    const bool e = app_.board->encrypted;
-    lv_obj_set_style_text_color(status_, lv_color_hex(e || app_.board->secure_boot ? color::kWarn : color::kDim), 0);
-    lv_label_set_text(status_, e ? "Encrypted flash: writing and erasing are blocked"
-                              : app_.board->secure_boot ? "Secure boot: only firmware signed for it will start"
-                                                        : "Enter: open   Esc: let go of the board");
+    map_.set(flash_segments(t.table), t.flash_size);
+    if (t.table.empty()) lv_obj_remove_flag(empty_, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(empty_, LV_OBJ_FLAG_HIDDEN);
+    if (app_.board->encrypted) keys_.set_text("Encrypted flash: writing and erasing are blocked", color::kWarn);
+    else if (app_.board->secure_boot) keys_.set_text("Secure boot: only firmware signed for it will start", color::kWarn);
+    else keys_.set({{"Enter", "open"}, {"Arrows", "choose"}, {"Esc", "let go of the board"}});
   }
 
   void tick(uint32_t now) override {
@@ -73,10 +116,31 @@ class BoardScreen : public Screen {
   }
 
   bool on_key(const KeyEvent& k) override {
-    if (k.key == Key::Esc) return app_.nav->pop(), true;
-    if (k.key != Key::Enter) return list_.handle_key(k);
+    switch (k.key) {
+      case Key::Esc: return app_.nav->pop(), true;
+      case Key::Left: return select((sel_ + 5) % 6), true;
+      case Key::Right: return select((sel_ + 1) % 6), true;
+      case Key::Up:
+      case Key::Down: return select((sel_ + 3) % 6), true;
+      case Key::Home: return select(0), true;
+      case Key::End: return select(5), true;
+      case Key::Enter: return open(), true;
+      default: return false;
+    }
+  }
+
+ private:
+  void select(int i) {
+    sel_ = i;
+    for (int k = 0; k < 6; ++k) {
+      lv_obj_set_style_bg_color(tiles_[k], lv_color_hex(k == i ? color::kSelect : color::kCard), 0);
+      lv_obj_set_style_border_color(tiles_[k], lv_color_hex(k == i ? color::kAccent : color::kBorder), 0);
+    }
+  }
+
+  void open() {
     Board* b = app_.board.get();
-    switch (list_.selected()) {
+    switch (sel_) {
       case 0: app_.with_board([this] { choose_firmware(app_); }); break;
       case 1: app_.with_board([this] { save_flash(app_, 0, app_.board->target.flash_size, "backup"); }); break;
       case 2:
@@ -97,21 +161,14 @@ class BoardScreen : public Screen {
         b->restart();
         app_.info("The board's program is running");
     }
-    return true;
   }
 
- private:
-  lv_obj_t* small(int y) {
-    lv_obj_t* l = make_label(root_, app_.fonts.small, color::kDim, "");
-    lv_obj_set_width(l, platform::kScreenW - 10);
-    lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_DOTS);
-    lv_obj_set_height(l, lv_font_get_line_height(app_.fonts.small));
-    lv_obj_set_pos(l, 5, y);
-    return l;
-  }
-  Header header_;
-  ListView list_;
-  lv_obj_t *line_, *status_;
+  lv_obj_t* hero_;
+  FlashMap map_;
+  KeyBar keys_;
+  lv_obj_t *name_, *usb_, *line_, *empty_, *chip_ = nullptr;
+  lv_obj_t* tiles_[6];
+  int sel_ = 0;
   uint32_t last_ = 0;
 };
 

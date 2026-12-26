@@ -46,6 +46,8 @@ struct Image {
 };
 
 Image analyze(const Bytes& data);
+// The chip a file was made for, from its first bytes only. nullptr: it doesn't say.
+const Chip* peek_chip(const std::string& path);
 
 struct Sha256 {
   Sha256();

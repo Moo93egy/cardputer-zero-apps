@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <fstream>
 
 namespace zeroflasher::esp {
 
@@ -245,6 +246,19 @@ Image analyze(const Bytes& d) {
   // boot_app0.bin: two 32-byte records in two sectors, the first with sequence number 1.
   if (d.size() == 2 * kSector && le32(&d[0]) == 1 && all_blank(d, 32, kSector)) out.kind = Kind::OtaData;
   return out;
+}
+
+const Chip* peek_chip(const std::string& path) {
+  Bytes d(0x2000 + 64);
+  std::ifstream f(path, std::ios::binary);
+  f.read(reinterpret_cast<char*>(d.data()), static_cast<std::streamsize>(d.size()));
+  d.resize(static_cast<size_t>(std::max<std::streamsize>(0, f.gcount())));
+  // A complete image can start with a blank stretch before the bootloader.
+  for (const size_t at : {size_t{0}, size_t{0x1000}, size_t{0x2000}}) {
+    if (at && !all_blank(d, 0, 0x1000)) break;
+    if (const Program p = read_program(d, at); p.ok) return p.chip;
+  }
+  return nullptr;
 }
 
 // ---------- SHA-256 (FIPS 180-4) ----------

@@ -235,6 +235,10 @@ std::string Board::write(const Plan& plan, Progress& p) {
   std::vector<Part> parts = plan.parts;
   parts.insert(parts.end(), plan.boot.begin(), plan.boot.end());
   const uint32_t block = loader_._stub_running ? kBlock : kRomBlock;
+  uint64_t all = 0;
+  for (const auto& part : parts) all += part.data->size();
+  p.before = 0;
+  p.overall = all;
   for (const auto& part : parts) {
     const std::string which = parts.size() > 1 ? " (" + std::to_string(++n) + "/" + std::to_string(parts.size()) + ")" : "";
     const Bytes& data = *part.data;
@@ -261,6 +265,8 @@ std::string Board::write(const Plan& plan, Progress& p) {
     const std::string sum = md5_hex(data);
     e = esp_loader_flash_verify_known_md5(&loader_, part.offset, static_cast<uint32_t>(data.size()), reinterpret_cast<const uint8_t*>(sum.c_str()));
     if (e != ESP_LOADER_SUCCESS) return fail("Checking " + part.name + " failed", e, p);
+    p.before += data.size();
+    p.done = 0;
   }
   p.writing = false;
   read_table();

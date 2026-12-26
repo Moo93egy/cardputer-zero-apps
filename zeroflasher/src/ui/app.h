@@ -111,6 +111,9 @@ std::unique_ptr<Screen> make_job_screen(App& app, const std::string& title, std:
 // Asks for a firmware file and opens the page to write it. `address`: for one partition only.
 void choose_firmware(App& app, const esp::Partition* only = nullptr);
 void save_flash(App& app, uint32_t offset, uint32_t size, const std::string& what);
+std::string chip_short(const esp::Chip& c);  // "S3", "32", "8266"
+uint32_t part_color(const esp::Partition& p);
+std::vector<FlashMap::Segment> flash_segments(const std::vector<esp::Partition>& table);
 std::string board_name(const App& app);  // "ESP32-S3, 8 MB, 34:85:..."
 
 int run();

@@ -1,6 +1,6 @@
 {
   "package_name": "zeroflasher",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "app_name": "ZeroFlasher",
   "bin_name": "zeroflasher",
   "description": "Writes firmware to ESP32 boards over USB, without a computer. Backup, partitions, erase and a serial monitor.",

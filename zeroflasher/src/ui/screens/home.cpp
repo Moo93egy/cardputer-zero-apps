@@ -13,17 +13,24 @@ namespace {
 
 class HomeScreen : public Screen {
  public:
-  explicit HomeScreen(App& app) : Screen(app), header_(root_, app.fonts, "ZeroFlasher"), list_(root_, app.fonts, 0, 20, 320, 132, 22) {
-    help_ = make_label(root_, app.fonts.normal, color::kText, "");
-    lv_obj_set_width(help_, 300);
-    lv_label_set_long_mode(help_, LV_LABEL_LONG_MODE_WRAP);
-    lv_obj_set_pos(help_, 10, 28);
-    status_ = make_label(root_, app.fonts.small, color::kDim, "");
-    lv_obj_set_width(status_, platform::kScreenW - 10);
-    lv_label_set_long_mode(status_, LV_LABEL_LONG_MODE_DOTS);
-    lv_obj_set_height(status_, lv_font_get_line_height(app.fonts.small));
-    lv_obj_set_pos(status_, 5, platform::kScreenH - 16);
-    header_.set_hint("v" ZEROFLASHER_VERSION "  H: help");
+  explicit HomeScreen(App& app) : Screen(app), header_(root_, app.fonts, "ZeroFlasher"), list_(root_, app.fonts, 0, 26, 320, 126, 42), keys_(root_, app.fonts) {
+    // Without a board: what to do, in two steps.
+    guide_ = make_box(root_, 5, 26, 310, 121, color::kCard, 6);
+    make_chip(guide_, app.fonts, 10, 10, 34, "?", color::kStopped);
+    title_ = make_label(guide_, app.fonts.bold, color::kText, "");
+    lv_obj_set_pos(title_, 54, 9);
+    lv_obj_set_width(title_, 250);
+    looking_ = make_label(guide_, app.fonts.small, color::kDim, "");
+    lv_obj_set_pos(looking_, 54, 27);
+    for (int i = 0; i < 2; ++i) {
+      number_[i] = make_box(guide_, 18, 53 + i * 32, 18, 18, color::kAccent2, 9);
+      lv_obj_center(make_label(number_[i], app.fonts.small, 0xFFFFFF, i ? "2" : "1"));
+      step_[i] = make_label(guide_, app.fonts.small, color::kText, "");
+      lv_obj_set_width(step_[i], 250);
+      lv_label_set_long_mode(step_[i], LV_LABEL_LONG_MODE_WRAP);
+      lv_obj_set_pos(step_[i], 54, 54 + i * 32);
+    }
+    header_.set_hint("v" ZEROFLASHER_VERSION);
   }
 
   void on_show() override {
@@ -38,33 +45,44 @@ class HomeScreen : public Screen {
     for (const auto& p : ports_) {
       ListView::Row r;
       r.text = p.label;
-      r.right = p.path.substr(p.path.rfind('/') + 1);
-      r.dot = p.kind == UsbPort::Kind::Other ? color::kStopped : color::kGood;
+      r.icon = LV_SYMBOL_USB;
+      r.icon_color = p.kind == UsbPort::Kind::Other ? color::kStopped : color::kGood;
+      r.sub = p.path.substr(p.path.rfind('/') + 1) + (p.kind == UsbPort::Kind::Other ? ", may not be an ESP32" : ", ready to connect");
+      r.right = LV_SYMBOL_RIGHT;
       rows.push_back(std::move(r));
       shown += p.path + p.label + "\n";
     }
-    std::string text;
+    std::string title, one, two;
     if (ports_.empty()) {
       const UsbHint h = usb_hint();
-      if (!h.no_driver.empty())
-        text = "The board's USB chip (" + h.no_driver + ") was found, but this system has no driver for it.\n\nInstall the system updates and restart the Zero.";
-      else if (!h.host_mode)
-        text = "No USB device found.\n\n1. Set the side switch to Host.\n2. Plug the ESP32 board into the USB-A or USB-C port on the left side.";
-      else
-        text = "No ESP32 board found.\n\nPlug it into the USB-A or USB-C port on the left side. The cable must carry data: many charging cables don't.";
+      if (!h.no_driver.empty()) {
+        title = "This system can't use the board";
+        one = "The board's USB chip (" + h.no_driver + ") has no driver here.";
+        two = "Install the system updates and restart the Zero.";
+      } else {
+        title = "Connect an ESP32 board";
+        one = h.host_mode ? "Plug it into the USB-A or USB-C port on the left side." : "Set the switch on the left side to Host.";
+        two = h.host_mode ? "Nothing happens? The cable must carry data, many charging cables don't." : "Plug the board into the USB-A or USB-C port on that side, with a data cable.";
+      }
     }
-    shown += text;
+    shown += title + one;
     if (shown == shown_) return;
     shown_ = shown;
     list_.set_rows(std::move(rows), true);
     list_.set_visible(!ports_.empty());
-    lv_label_set_text(help_, text.c_str());
-    lv_label_set_text(status_, ports_.empty() ? "S: settings   H: help" : "Enter: connect   M: serial monitor   S: settings");
+    if (ports_.empty()) lv_obj_remove_flag(guide_, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(guide_, LV_OBJ_FLAG_HIDDEN);
+    lv_label_set_text(title_, title.c_str());
+    lv_label_set_text(step_[0], one.c_str());
+    lv_label_set_text(step_[1], two.c_str());
+    if (ports_.empty()) keys_.set({{"S", "settings"}, {"H", "help"}, {"Esc", "quit"}});
+    else keys_.set({{"Enter", "connect"}, {"M", "monitor"}, {"S", "settings"}, {"H", "help"}});
   }
 
   void tick(uint32_t now) override {
     if (now - last_ < 1000) return;
     last_ = now;
+    lv_label_set_text(looking_, ("Looking for it" + std::string(1 + now / 1000 % 3, '.')).c_str());
     search();
   }
 
@@ -144,7 +162,8 @@ class HomeScreen : public Screen {
  private:
   Header header_;
   ListView list_;
-  lv_obj_t *help_, *status_;
+  KeyBar keys_;
+  lv_obj_t *guide_, *title_, *looking_, *number_[2], *step_[2];
   std::vector<UsbPort> ports_;
   std::string shown_ = "\x01";
   uint32_t last_ = 0;

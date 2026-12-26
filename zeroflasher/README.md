@@ -1,11 +1,26 @@
 # ZeroFlasher
 
-Writes firmware to ESP32 boards from the M5Stack Cardputer Zero, over USB. No computer and no internet needed.
-It also backs boards up, shows and edits their partitions, and has a serial monitor.
+![icon](assets/images/zeroflasher.png)
+
+**Version 0.1.1.** Writes firmware to ESP32 boards from the M5Stack Cardputer Zero, over USB. No computer and no
+internet needed. It also backs boards up, shows and edits their partitions, and has a serial monitor.
+
+| Choose what to do | Check before writing | Write |
+|---|---|---|
+| ![board page](screenshots/02-board.png) | ![check page](screenshots/06-plan.png) | ![writing](screenshots/08-writing.png) |
+| ![partitions](screenshots/10-partitions.png) | ![file for another chip](screenshots/04-wrong-chip.png) | ![serial monitor](screenshots/13-monitor.png) |
+
+[All screens](screenshots/sheet.png)
 
 Unofficial app, not affiliated with or endorsed by Espressif Systems. ESP32 is a trademark of Espressif Systems.
 
-![screens](screenshots/sheet.png)
+## Install
+
+On the Zero, in a terminal or by SSH:
+
+```sh
+curl -fLo /tmp/zeroflasher.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/main/dist/zeroflasher_0.1.1_arm64.deb && sudo apt install -y /tmp/zeroflasher.deb
+```
 
 ## Use
 
@@ -16,6 +31,9 @@ Unofficial app, not affiliated with or endorsed by Espressif Systems. ESP32 is a
 
 If the board doesn't answer: hold BOOT (IO0), press RESET, let go of BOOT, and try again. A write that was interrupted
 does not break the board. Connect and write again.
+
+The bar on the board, check and partition pages shows what is where in the flash: orange for programs, violet for
+settings, blue for the parts that start the board, green for files. In the file list, files for another chip are grey.
 
 ## Files
 

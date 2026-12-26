@@ -16,12 +16,8 @@ namespace {
 class FilesScreen : public Screen {
  public:
   FilesScreen(App& app, std::function<void(const std::string&)> chosen)
-      : Screen(app), header_(root_, app.fonts, "Choose a file"), list_(root_, app.fonts, 0, 20, 320, 132, 19), chosen_(std::move(chosen)) {
-    status_ = make_label(root_, app.fonts.small, color::kDim, "");
-    lv_obj_set_width(status_, platform::kScreenW - 10);
-    lv_label_set_long_mode(status_, LV_LABEL_LONG_MODE_DOTS);
-    lv_obj_set_height(status_, lv_font_get_line_height(app.fonts.small));
-    lv_obj_set_pos(status_, 5, platform::kScreenH - 16);
+      : Screen(app), header_(root_, app.fonts, "Choose a file"), list_(root_, app.fonts, 0, 23, 320, 128, 21), keys_(root_, app.fonts), chosen_(std::move(chosen)) {
+    header_.set_step(1);
     std::error_code ec;
     if (!app.settings.last_dir.empty() && fs::is_directory(app.settings.last_dir, ec)) open(app.settings.last_dir);
     else places();
@@ -35,15 +31,15 @@ class FilesScreen : public Screen {
     volumes_ = list_volumes(home_dir());
     for (size_t i = 0; i < volumes_.size(); ++i) {
       items_.push_back({"", static_cast<int>(i), true});
-      rows.push_back({volumes_[i].removable ? volumes_[i].label : "SD card: ZeroFlasher folder", ">"});
+      rows.push_back(place(volumes_[i].removable ? volumes_[i].label : "SD card: ZeroFlasher folder", volumes_[i].removable ? LV_SYMBOL_DRIVE : LV_SYMBOL_SD_CARD));
     }
     const std::string home = home_dir();
     std::error_code ec;
-    if (fs::is_directory(home + "/Downloads", ec)) add_place(rows, home + "/Downloads", "Downloads");
-    add_place(rows, home, "Home folder");
+    if (fs::is_directory(home + "/Downloads", ec)) add_place(rows, home + "/Downloads", "Downloads", LV_SYMBOL_DOWNLOAD);
+    add_place(rows, home, "Home folder", LV_SYMBOL_HOME);
     list_.set_rows(std::move(rows));
     header_.set_title("Choose a file");
-    lv_label_set_text(status_, "Copy .bin files to a USB drive, or by SSH to ~/ZeroFlasher");
+    keys_.set_text("Copy .bin files to a USB drive, or by SSH to ~/ZeroFlasher");
   }
 
   void open(const std::string& dir, const std::string& select = "") {
@@ -64,26 +60,42 @@ class FilesScreen : public Screen {
     items_.clear();
     std::vector<ListView::Row> rows;
     items_.push_back({"", -1, true});
-    rows.push_back({"..", "up"});
+    ListView::Row above = place("Folder above", LV_SYMBOL_UP);
+    above.right.clear();
+    above.dim = true;
+    rows.push_back(above);
     int sel = files.empty() ? (dirs.empty() ? 0 : 1) : static_cast<int>(dirs.size()) + 1;
     for (const auto& d : dirs) {
       if (d.path().string() == select) sel = static_cast<int>(rows.size());
       items_.push_back({d.path().string(), -1, true});
-      rows.push_back({d.path().filename().string() + "/", ">"});
+      rows.push_back(place(d.path().filename().string(), LV_SYMBOL_DIRECTORY));
     }
+    const Chip* mine = app_.board ? app_.board->target.chip : nullptr;
+    uintmax_t best = 0;  // start on the largest file for this chip, which is the program
     for (const auto& f : files) {
       std::error_code ec2;
       const bool build = f.path().extension() == ".json";
       if (f.path().string() == select) sel = static_cast<int>(rows.size());
       items_.push_back({f.path().string(), -1, false});
       ListView::Row r{build ? "ESP-IDF build (all files)" : f.path().filename().string(), build ? "" : size_text(f.file_size(ec2))};
-      r.fg = color::kAccent;
+      r.icon = build ? LV_SYMBOL_LIST : LV_SYMBOL_FILE;
+      r.icon_color = color::kAccent;
+      const Chip* c = build ? nullptr : peek_chip(f.path().string());
+      if (c) r.right = std::string(c->name) + "   " + r.right;
+      if (c && mine && c != mine) {
+        r.dim = true;  // for another chip
+        r.icon_color = color::kStopped;
+      } else if (const auto size = f.file_size(ec2); c && c == mine && select.empty() && size > best) {
+        best = size;
+        sel = static_cast<int>(rows.size());
+      }
       rows.push_back(std::move(r));
     }
     list_.set_rows(std::move(rows));
     list_.select(sel);
-    header_.set_title(fs::path(dir).filename().string());
-    lv_label_set_text(status_, files.empty() ? "No .bin files here" : "Enter: use this file   Esc: back");
+    header_.set_title("Choose a file in " + fs::path(dir).filename().string());
+    if (files.empty() && dirs.empty()) keys_.set_text("No .bin files here. Backspace goes to the folder above.");
+    else keys_.set({{"Enter", "open"}, {"Bksp", "folder above"}, {"Esc", "back"}});
   }
 
   bool on_key(const KeyEvent& k) override {
@@ -123,9 +135,15 @@ class FilesScreen : public Screen {
     for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     return s;
   }
-  void add_place(std::vector<ListView::Row>& rows, const std::string& path, const std::string& name) {
+  static ListView::Row place(const std::string& name, const char* icon) {
+    ListView::Row r{name, LV_SYMBOL_RIGHT};
+    r.icon = icon;
+    r.icon_color = color::kInfo;
+    return r;
+  }
+  void add_place(std::vector<ListView::Row>& rows, const std::string& path, const std::string& name, const char* icon) {
     items_.push_back({path, -1, true});
-    rows.push_back({name, ">"});
+    rows.push_back(place(name, icon));
   }
   void up() {
     // Above a drive or the home folder is the list of places.
@@ -138,7 +156,7 @@ class FilesScreen : public Screen {
 
   Header header_;
   ListView list_;
-  lv_obj_t* status_;
+  KeyBar keys_;
   std::function<void(const std::string&)> chosen_;
   std::string dir_;
   std::vector<Item> items_;

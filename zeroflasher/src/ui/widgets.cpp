@@ -76,6 +76,9 @@ Fonts load_fonts() {
   f.title = ft ? load("DejaVuSansCondensed-Bold.ttf", 18, &lv_font_montserrat_18) : &lv_font_montserrat_18;
   f.huge = ft ? load("DejaVuSansCondensed-Bold.ttf", 34, &lv_font_montserrat_32) : &lv_font_montserrat_32;
   f.mono = ft ? load("DejaVuSansMono.ttf", 11, &lv_font_montserrat_12) : &lv_font_montserrat_12;
+  f.icon = &lv_font_montserrat_14;
+  f.icon_big = &lv_font_montserrat_18;
+  f.icon_huge = &lv_font_montserrat_32;
   return f;
 }
 
@@ -98,23 +101,102 @@ lv_obj_t* make_label(lv_obj_t* parent, const lv_font_t* font, uint32_t c, const 
   return l;
 }
 
-void style_gradient(lv_obj_t* o, bool horizontal) {
-  lv_obj_set_style_bg_color(o, lv_color_hex(color::kAccent2), 0);
-  lv_obj_set_style_bg_grad_color(o, lv_color_hex(color::kAccent), 0);
-  lv_obj_set_style_bg_grad_dir(o, horizontal ? LV_GRAD_DIR_HOR : LV_GRAD_DIR_VER, 0);
+lv_obj_t* make_box(lv_obj_t* parent, int x, int y, int w, int h, uint32_t bg, int radius) {
+  lv_obj_t* o = lv_obj_create(parent);
+  lv_obj_remove_style_all(o);
+  lv_obj_set_pos(o, x, y);
+  lv_obj_set_size(o, w, h);
+  lv_obj_set_style_radius(o, radius, 0);
+  lv_obj_set_style_bg_color(o, lv_color_hex(bg), 0);
   lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
+  lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLLABLE);
+  return o;
 }
 
-lv_obj_t* make_badge(lv_obj_t* parent, const Fonts& f, int size) {
-  lv_obj_t* b = lv_obj_create(parent);
-  lv_obj_remove_style_all(b);
-  lv_obj_set_size(b, size, size);
-  lv_obj_set_style_radius(b, size / 4, 0);
-  style_gradient(b);
-  lv_obj_remove_flag(b, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_t* l = make_label(b, size >= 20 ? f.title : f.bold, 0xFFFFFF, "Z");
+lv_obj_t* make_chip(lv_obj_t* parent, const Fonts& f, int x, int y, int size, const std::string& text, uint32_t c) {
+  lv_obj_t* o = make_box(parent, x, y, size, size, 0, 0);
+  lv_obj_set_style_bg_opa(o, LV_OPA_TRANSP, 0);
+  const int pins = 4, step = (size - 8) / pins, first = 4 + (step - 3) / 2;
+  for (int i = 0; i < pins; ++i) {
+    const int at = first + i * step;
+    make_box(o, at, 0, 3, size, color::kStopped, 1);
+    make_box(o, 0, at, size, 3, color::kStopped, 1);
+  }
+  lv_obj_t* body = make_box(o, 3, 3, size - 6, size - 6, 0x262B35, 4);
+  lv_obj_set_style_border_width(body, 2, 0);
+  lv_obj_set_style_border_color(body, lv_color_hex(c), 0);
+  lv_obj_t* l = make_label(body, text.size() > 3 ? f.small : f.bold, color::kText, text);
   lv_obj_center(l);
-  return b;
+  return o;
+}
+
+// ---------- KeyBar ----------
+
+KeyBar::KeyBar(lv_obj_t* parent, const Fonts& f) : f_(f) {
+  root_ = make_box(parent, 0, platform::kScreenH - kKeyBarH, platform::kScreenW, kKeyBarH, color::kPanel, 0);
+}
+
+void KeyBar::set(const std::vector<Item>& keys) {
+  std::string id = "keys";
+  for (const auto& k : keys) id += std::string("\n") + k.key + "\t" + k.what;
+  if (id == shown_) return;
+  shown_ = id;
+  lv_obj_clean(root_);
+  int x = 5;
+  for (const auto& k : keys) {
+    lv_obj_t* key = make_label(root_, f_.small, color::kText, k.key);
+    lv_obj_set_style_bg_color(key, lv_color_hex(color::kBorder), 0);
+    lv_obj_set_style_bg_opa(key, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(key, 3, 0);
+    lv_obj_set_style_pad_hor(key, 4, 0);
+    lv_obj_align(key, LV_ALIGN_LEFT_MID, x, 0);
+    lv_obj_update_layout(key);
+    x += static_cast<int>(lv_obj_get_width(key)) + 4;
+    lv_obj_t* what = make_label(root_, f_.small, color::kDim, k.what);
+    lv_obj_align(what, LV_ALIGN_LEFT_MID, x, 0);
+    lv_obj_update_layout(what);
+    x += static_cast<int>(lv_obj_get_width(what)) + 9;
+  }
+}
+
+void KeyBar::set_text(const std::string& text, uint32_t c) {
+  const std::string id = "text" + std::to_string(c) + text;
+  if (id == shown_) return;
+  shown_ = id;
+  lv_obj_clean(root_);
+  lv_obj_t* l = make_label(root_, f_.small, c, text);
+  lv_obj_set_width(l, platform::kScreenW - 10);
+  lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_DOTS);
+  lv_obj_set_height(l, lv_font_get_line_height(f_.small));
+  lv_obj_align(l, LV_ALIGN_LEFT_MID, 5, 0);
+}
+
+// ---------- FlashMap ----------
+
+FlashMap::FlashMap(lv_obj_t* parent, int x, int y, int w, int h) {
+  root_ = make_box(parent, x, y, w, h, 0x262B35, 2);
+  lv_obj_set_style_clip_corner(root_, true, 0);
+}
+
+void FlashMap::set(const std::vector<Segment>& segments, uint64_t flash_size, int lit) {
+  lv_obj_clean(root_);
+  if (flash_size == 0) return;
+  lv_obj_update_layout(root_);
+  const int w = lv_obj_get_width(root_), h = lv_obj_get_height(root_);
+  int from = 0;
+  for (size_t i = 0; i < segments.size(); ++i) {
+    const auto& s = segments[i];
+    const int left = static_cast<int>(segments.size() - i - 1) * 4;  // room for the ones that follow
+    const int a = std::clamp(static_cast<int>(s.offset * static_cast<uint64_t>(w) / flash_size), from, std::max(from, w - left - 4));
+    const int b = std::clamp(static_cast<int>((s.offset + s.size) * static_cast<uint64_t>(w) / flash_size), a + 4, std::max(a + 4, w - left));
+    lv_obj_t* o = make_box(root_, a, 0, b - a - 1, h, s.color, 1);
+    if (lit >= 0 && static_cast<int>(i) != lit) lv_obj_set_style_bg_opa(o, LV_OPA_40, 0);
+    if (static_cast<int>(i) == lit) {
+      lv_obj_set_style_border_width(o, 1, 0);
+      lv_obj_set_style_border_color(o, lv_color_white(), 0);
+    }
+    from = b;
+  }
 }
 
 // ---------- Header ----------
@@ -122,8 +204,9 @@ lv_obj_t* make_badge(lv_obj_t* parent, const Fonts& f, int size) {
 Header::Header(lv_obj_t* parent, const Fonts& f, const std::string& title) {
   lv_obj_t* bar = lv_obj_create(parent);
   lv_obj_remove_style_all(bar);
-  lv_obj_set_size(bar, platform::kScreenW, 18);
+  lv_obj_set_size(bar, platform::kScreenW, kHeaderH);
   lv_obj_set_pos(bar, 0, 0);
+  bar_ = bar;
   lv_obj_set_style_bg_color(bar, lv_color_hex(color::kPanel), 0);
   lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
   lv_obj_remove_flag(bar, LV_OBJ_FLAG_SCROLLABLE);
@@ -154,6 +237,12 @@ void Header::set_hint(const std::string& h) {
   lv_obj_set_width(title_, std::max(90, platform::kScreenW - 11 - hint_w));
 }
 
+void Header::set_step(int step, int of) {
+  const int w = 14, x = platform::kScreenW - 5 - of * (w + 3);
+  for (int i = 0; i < of; ++i) make_box(bar_, x + i * (w + 3), kHeaderH / 2 - 2, w, 4, i < step ? color::kAccent : color::kBorder, 2);
+  lv_obj_set_width(title_, x - 14);
+}
+
 // ---------- ListView ----------
 
 ListView::ListView(lv_obj_t* parent, const Fonts& f, int x, int y, int w, int h, int row_h, bool mono)
@@ -169,12 +258,17 @@ ListView::ListView(lv_obj_t* parent, const Fonts& f, int x, int y, int w, int h,
     Slot s{};
     s.box = lv_obj_create(root_);
     lv_obj_remove_style_all(s.box);
-    lv_obj_set_pos(s.box, 0, i * row_h_);
-    lv_obj_set_size(s.box, w - 3, row_h_);
-    lv_obj_set_style_radius(s.box, 0, 0);
+    lv_obj_set_pos(s.box, mono ? 0 : 3, i * row_h_);
+    lv_obj_set_size(s.box, mono ? w - 3 : w - 8, mono ? row_h_ : row_h_ - 1);
+    lv_obj_set_style_radius(s.box, mono ? 0 : 4, 0);
     lv_obj_set_style_bg_color(s.box, lv_color_hex(color::kSelect), 0);
     lv_obj_set_style_bg_opa(s.box, LV_OPA_TRANSP, 0);
     lv_obj_remove_flag(s.box, LV_OBJ_FLAG_SCROLLABLE);
+
+    s.mark = make_box(s.box, 0, 2, 3, row_h_ - 5, color::kAccent, 1);
+    lv_obj_add_flag(s.mark, LV_OBJ_FLAG_HIDDEN);
+    s.icon = make_label(s.box, row_h_ >= 32 ? f.icon_big : f.icon, color::kDim, "");
+    s.sub = make_label(s.box, f.small, color::kDim, "");
 
     s.right = make_label(s.box, f.small, color::kDim, "");
     lv_obj_align(s.right, LV_ALIGN_RIGHT_MID, -4, 0);
@@ -192,7 +286,8 @@ ListView::ListView(lv_obj_t* parent, const Fonts& f, int x, int y, int w, int h,
     lv_label_set_long_mode(s.left, LV_LABEL_LONG_MODE_DOTS);
     lv_obj_set_width(s.left, w - 12);
     lv_obj_set_height(s.left, lv_font_get_line_height(font));  // one line: long names end in "..."
-    lv_obj_align(s.left, LV_ALIGN_LEFT_MID, 5, 0);
+    lv_obj_align(s.left, LV_ALIGN_LEFT_MID, 7, 0);
+    left_h_ = lv_font_get_line_height(font);
     slots_.push_back(s);
   }
 
@@ -311,19 +406,26 @@ void ListView::redraw() {
     const bool selected = idx == sel_;
     const bool hl = selected && focused_;
     lv_obj_set_style_text_color(s.right, lv_color_hex(hl ? color::kSelectText : r.right_color ? r.right_color : color::kDim), 0);
-    const int indent = (r.dot ? 11 : 0) + r.indent;
+    const int indent = (r.dot ? 11 : 0) + (r.icon ? row_h_ >= 32 ? 26 : 21 : 0) + r.indent;
+    lv_label_set_text(s.icon, r.icon ? r.icon : "");
+    lv_obj_set_style_text_color(s.icon, lv_color_hex(r.icon_color ? r.icon_color : color::kDim), 0);
+    lv_obj_align(s.icon, LV_ALIGN_LEFT_MID, 8 + r.indent, 0);
+    lv_label_set_text(s.sub, r.sub.c_str());
+    lv_obj_align(s.sub, LV_ALIGN_LEFT_MID, 7 + indent, left_h_ / 2);
+    if (hl) lv_obj_remove_flag(s.mark, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(s.mark, LV_OBJ_FLAG_HIDDEN);
     if (r.dot) {
       lv_obj_set_style_bg_color(s.dot, lv_color_hex(r.dot), 0);
-      lv_obj_align(s.dot, LV_ALIGN_LEFT_MID, 5 + r.indent, 0);
+      lv_obj_align(s.dot, LV_ALIGN_LEFT_MID, 8 + r.indent, 0);
       lv_obj_remove_flag(s.dot, LV_OBJ_FLAG_HIDDEN);
     } else {
       lv_obj_add_flag(s.dot, LV_OBJ_FLAG_HIDDEN);
     }
-    lv_obj_align(s.left, LV_ALIGN_LEFT_MID, 5 + indent, 0);
+    lv_obj_align(s.left, LV_ALIGN_LEFT_MID, 7 + indent, r.sub.empty() ? 0 : -left_h_ / 2 + 1);
     // Leave room for the right-hand text.
     lv_obj_update_layout(s.right);
     const int right_w = r.right.empty() ? 0 : lv_obj_get_width(s.right) + 8;
-    lv_obj_set_width(s.left, std::max(10, static_cast<int>(lv_obj_get_width(s.box)) - 10 - right_w - indent));
+    lv_obj_set_width(s.left, std::max(10, static_cast<int>(lv_obj_get_width(s.box)) - 12 - right_w - indent));
     if (selected) {
       lv_obj_set_style_bg_color(s.box, lv_color_hex(focused_ ? color::kSelect : color::kSelectIdle), 0);
       lv_obj_set_style_bg_opa(s.box, LV_OPA_COVER, 0);
@@ -445,50 +547,6 @@ void TextField::redraw() {
   lv_obj_set_style_border_color(box_, lv_color_hex(focused_ ? color::kAccent : color::kBorder), 0);
 }
 
-// ---------- Meter ----------
-
-Meter::Meter(lv_obj_t* parent, const Fonts& f, int x, int y, int w, const std::string& label) {
-  label_ = make_label(parent, f.small, color::kDim, label);
-  lv_obj_set_pos(label_, x, y);
-  // The value takes what the label leaves (labels are short: "CPU", "Memory").
-  lv_obj_update_layout(label_);
-  const int label_w = static_cast<int>(lv_obj_get_width(label_)) + 6;
-  value_ = make_label(parent, f.small, color::kText, "");
-  lv_obj_set_width(value_, std::max(40, w - label_w));
-  lv_obj_set_style_text_align(value_, LV_TEXT_ALIGN_RIGHT, 0);
-  lv_label_set_long_mode(value_, LV_LABEL_LONG_MODE_CLIP);
-  lv_obj_set_pos(value_, x + w - std::max(40, w - label_w), y);
-  bar_ = lv_bar_create(parent);
-  lv_obj_remove_style_all(bar_);
-  lv_obj_set_pos(bar_, x, y + 15);
-  lv_obj_set_size(bar_, w, 4);
-  lv_obj_set_style_radius(bar_, 2, LV_PART_MAIN);
-  lv_obj_set_style_radius(bar_, 2, LV_PART_INDICATOR);
-  lv_obj_set_style_bg_color(bar_, lv_color_hex(color::kBorder), LV_PART_MAIN);
-  lv_obj_set_style_bg_opa(bar_, LV_OPA_COVER, LV_PART_MAIN);
-  lv_obj_set_style_bg_opa(bar_, LV_OPA_COVER, LV_PART_INDICATOR);
-  lv_bar_set_range(bar_, 0, 1000);
-}
-
-void Meter::set(double ratio, const std::string& text) {
-  lv_label_set_text(value_, text.c_str());
-  if (!(ratio >= 0)) {
-    lv_bar_set_value(bar_, 0, LV_ANIM_OFF);
-    return;
-  }
-  const double r = std::min(1.0, ratio);
-  const uint32_t c = r > 0.9 ? color::kBad : r > 0.8 ? color::kWarn : color::kAccent;
-  lv_obj_set_style_bg_color(bar_, lv_color_hex(c), LV_PART_INDICATOR);
-  lv_bar_set_value(bar_, static_cast<int32_t>(r * 1000), LV_ANIM_OFF);
-}
-
-void Meter::set_visible(bool v) {
-  for (lv_obj_t* o : {label_, bar_, value_}) {
-    if (v) lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN);
-    else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
-  }
-}
-
 // ---------- Toast ----------
 
 Toast::Toast(lv_obj_t* layer, const Fonts& f) {
@@ -505,16 +563,16 @@ Toast::Toast(lv_obj_t* layer, const Fonts& f) {
   lv_label_set_long_mode(label_, LV_LABEL_LONG_MODE_WRAP);
   lv_obj_set_style_max_width(label_, 284, 0);
   lv_obj_set_width(label_, LV_SIZE_CONTENT);
-  lv_obj_align(box_, LV_ALIGN_BOTTOM_MID, 0, -6);
+  lv_obj_align(box_, LV_ALIGN_BOTTOM_MID, 0, -kKeyBarH - 3);
   lv_obj_add_flag(box_, LV_OBJ_FLAG_HIDDEN);
 }
 
 void Toast::show(const std::string& text, Kind kind, uint32_t ms) {
-  const uint32_t c = kind == Kind::Error ? 0x8B2B2B : kind == Kind::Warning ? 0x7A5512 : 0x2A3340;
+  const uint32_t c = kind == Kind::Error ? 0x8B2B2B : kind == Kind::Warning ? 0x7A5512 : 0x2F3A4C;
   lv_obj_set_style_bg_color(box_, lv_color_hex(c), 0);
   lv_label_set_text(label_, text.c_str());
   lv_obj_remove_flag(box_, LV_OBJ_FLAG_HIDDEN);
-  lv_obj_align(box_, LV_ALIGN_BOTTOM_MID, 0, -6);
+  lv_obj_align(box_, LV_ALIGN_BOTTOM_MID, 0, -kKeyBarH - 3);
   pending_start_ = true;
   duration_ = ms;
 }

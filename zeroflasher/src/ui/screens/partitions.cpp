@@ -10,10 +10,8 @@ namespace {
 
 class PartitionsScreen : public Screen {
  public:
-  explicit PartitionsScreen(App& app) : Screen(app), header_(root_, app.fonts, "Partitions"), list_(root_, app.fonts, 0, 20, 320, 133, 19) {
-    header_.set_hint("Enter: save, write or erase");
-    status_ = make_label(root_, app.fonts.small, color::kDim, "");
-    lv_obj_set_pos(status_, 5, platform::kScreenH - 16);
+  explicit PartitionsScreen(App& app) : Screen(app), header_(root_, app.fonts, "Partitions"), map_(root_, 7, 25, 306, 12), list_(root_, app.fonts, 0, 42, 320, 110, 18), keys_(root_, app.fonts) {
+    keys_.set({{"Enter", "save, write or erase"}, {"Esc", "back"}});
     list_.on_change = [this](int) { status(); };
   }
 
@@ -21,7 +19,7 @@ class PartitionsScreen : public Screen {
     std::vector<ListView::Row> rows;
     for (const auto& p : app_.board->target.table) {
       ListView::Row r{p.label, p.type_name() + ", " + size_text(p.size)};
-      r.dot = p.is_app() ? color::kAccent : p.is_ota_data() ? color::kInfo : color::kStopped;
+      r.dot = part_color(p);
       rows.push_back(std::move(r));
     }
     list_.set_rows(std::move(rows), true);
@@ -49,13 +47,19 @@ class PartitionsScreen : public Screen {
 
  private:
   void status() {
-    const auto& table = app_.board->target.table;
+    auto table = app_.board->target.table;
     const auto i = static_cast<size_t>(list_.selected());
-    if (i < table.size()) lv_label_set_text(status_, (hex(table[i].offset) + " to " + hex(table[i].offset + table[i].size - 1) + (table[i].encrypted ? "   encrypted" : "")).c_str());
+    if (i >= table.size()) return;
+    // The table is normally in the order of the flash, but doesn't have to be.
+    int lit = 0;
+    for (const auto& p : table) lit += p.offset < table[i].offset;
+    map_.set(flash_segments(table), app_.board->target.flash_size, lit);
+    header_.set_hint(hex(table[i].offset) + " to " + hex(table[i].offset + table[i].size - 1) + (table[i].encrypted ? "  encrypted" : ""));
   }
   Header header_;
+  FlashMap map_;
   ListView list_;
-  lv_obj_t* status_;
+  KeyBar keys_;
 };
 
 }  // namespace

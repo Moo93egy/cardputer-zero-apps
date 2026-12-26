@@ -16,6 +16,7 @@ namespace zeroflasher::esp {
 class Progress {
  public:
   std::atomic<uint64_t> done{0}, total{0};
+  std::atomic<uint64_t> before{0}, overall{0};  // several files: bytes in the finished ones, and in all
   std::atomic<bool> cancel{false};
   std::atomic<bool> writing{false};  // the flash is being changed: stopping leaves it incomplete
   void step(const std::string& text, uint64_t total_bytes = 0);
