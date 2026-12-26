@@ -19,8 +19,8 @@ Each app has its own folder, and its README explains the keys and features.
 | **PodShelf** | Podcasts and Audiobookshelf player with offline downloads | [`podshelf/`](podshelf/) | Store |
 | **Finch** | Jellyfin client for films, shows and music, on the screen or HDMI | [`jellyfin/`](jellyfin/) | Store |
 | **IPTV SmartZeros** | Live TV, guide, films and series from your own Xtream or M3U provider | [`iptv/`](iptv/) | Store |
-| **ZLC** | Media player with VLC's keys for files on the SD card or a USB drive, playlists, streams and free channels by country, on the screen or HDMI | [`zlc/`](zlc/) | [`dist/`](dist/) |
-| **CloudStream ZR** | Films and series from sources you choose; reads CloudStream repositories (unofficial) | [`cloudstream-zr/`](cloudstream-zr/) | [`dist/`](dist/) |
+| **ZLC** | Media player with VLC's keys for files on the SD card or a USB drive, playlists, streams and free channels by country, on the screen or HDMI | [`zlc/`](zlc/) | [`dist/`](dist/), store review pending |
+| **CloudStream ZR** | Films and series from sources you choose; reads CloudStream repositories (unofficial) | [`cloudstream-zr/`](cloudstream-zr/) | [`dist/`](dist/), store review pending |
 
 ### Games
 
@@ -45,12 +45,93 @@ Each app has its own folder, and its README explains the keys and features.
 
 **From the store:** open the store app on the Cardputer Zero and search for the app's name.
 
-**From here:** [`dist/`](dist/) has the newest package of every app. Open the file you want, copy the link of its
-*Download raw file* button, then on the device:
+**From here:** paste the app's command into a terminal on the Cardputer Zero. The same command updates an older version.
+
+**PodShelf** 0.4.0, also in the store
 
 ```sh
-curl -fLo /tmp/app.deb "<link>" && sudo apt install -y /tmp/app.deb
+curl -fLo /tmp/podshelf.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/podshelf_0.4.0_arm64.deb && sudo apt install -y /tmp/podshelf.deb
 ```
+
+**Finch** 0.3.1, also in the store
+
+```sh
+curl -fLo /tmp/finch-jellyfin.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/finch-jellyfin_0.3.1_arm64.deb && sudo apt install -y /tmp/finch-jellyfin.deb
+```
+
+**IPTV SmartZeros** 0.4.1, also in the store
+
+```sh
+curl -fLo /tmp/iptv-smartzeros.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/iptv-smartzeros_0.4.1_arm64.deb && sudo apt install -y /tmp/iptv-smartzeros.deb
+```
+
+**ZLC** 0.2.1, store review pending
+
+```sh
+curl -fLo /tmp/zlc.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/zlc_0.2.1_arm64.deb && sudo apt install -y /tmp/zlc.deb
+```
+
+**CloudStream ZR** 0.4.0, store review pending
+
+```sh
+curl -fLo /tmp/cloudstream-zr.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/cloudstream-zr_0.4.0_arm64.deb && sudo apt install -y /tmp/cloudstream-zr.deb
+```
+
+**CardPing** 0.4.0, also in the store
+
+```sh
+curl -fLo /tmp/cardping.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/cardping_0.4.0_arm64.deb && sudo apt install -y /tmp/cardping.deb
+```
+
+**Beyond Earth** 0.6.0, also in the store
+
+```sh
+curl -fLo /tmp/beyond-earth.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/beyond-earth_0.6.0_arm64.deb && sudo apt install -y /tmp/beyond-earth.deb
+```
+
+**Dirt Duel** 0.2.0, store review pending
+
+```sh
+curl -fLo /tmp/dirt-duel.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/dirt-duel_0.2.0_arm64.deb && sudo apt install -y /tmp/dirt-duel.deb
+```
+
+**ZeroKick** 0.8.4, store review pending
+
+```sh
+curl -fLo /tmp/zerokick.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/zerokick_0.8.4_arm64.deb && sudo apt install -y /tmp/zerokick.deb
+```
+
+**ProxZero** 0.1.0, also in the store
+
+```sh
+curl -fLo /tmp/proxzero.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/proxzero_0.1.0_arm64.deb && sudo apt install -y /tmp/proxzero.deb
+```
+
+**KeeZero** 0.2.0, also in the store
+
+```sh
+curl -fLo /tmp/keezero.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/KeeZero_0.2.0_rev1_arm64.deb && sudo apt install -y /tmp/keezero.deb
+```
+
+**ZeroShark** 0.1.0, also in the store
+
+```sh
+curl -fLo /tmp/zeroshark.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/zeroshark_0.1.0_arm64.deb && sudo apt install -y /tmp/zeroshark.deb
+```
+
+**LabDash** 0.2.0, only here
+
+```sh
+curl -fLo /tmp/labdash.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/labdash_0.2.0_arm64.deb && sudo apt install -y /tmp/labdash.deb
+```
+
+**ZeroLink** 0.6.0, store review pending
+
+```sh
+curl -fLo /tmp/zerolink.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/zerolink_0.6.0_arm64.deb && sudo apt install -y /tmp/zerolink.deb
+```
+
+ZeroLink also needs its [Android app](companion/#install) on the phone; an iPhone needs none.
 
 ## What else is in the repository
 
@@ -59,7 +140,7 @@ curl -fLo /tmp/app.deb "<link>" && sudo apt install -y /tmp/app.deb
 | [`dist/`](dist/) | The newest `.deb` of every app, the ZeroLink APK, a ZeroKick graphics test, and `SHA256SUMS` |
 | [`test-env/`](test-env/) | An emulated Cardputer Zero that installs, runs and checks the packages |
 | [`store/`](store/) | How the apps are published to the store, and the script that does it |
-| [`shared/`](shared/) | The Arabic keyboard code that several apps carry a copy of |
+| [`shared/`](shared/) | Code that several apps carry a copy of: the Arabic keyboard and the video player for the screen and HDMI |
 
 ## For developers
 
@@ -67,7 +148,9 @@ curl -fLo /tmp/app.deb "<link>" && sudo apt install -y /tmp/app.deb
   `screenshots/`, and `scripts/build-deb.sh`, which builds the arm64 `.deb` into `<app>/dist/`.
 - Most apps are C++ with CMake, and most of the non-game ones use LVGL 9.5. ZeroLink is Go and Kotlin.
 - Folder names stay as they are, also where they differ from the app's name, because the store and posts link to them.
-- When a new version goes into `dist/`, remove the old `.deb` and update `SHA256SUMS`.
+- When a new version goes into `dist/`, remove the old `.deb` and update `SHA256SUMS`. Then set the new version, store
+  status and install command in the app's README and in this one. The commands name a commit on `main` that holds the
+  package, so they keep working after the file is replaced.
 - `test-env/setup.sh` once, then `test-env/test-app.sh <folder>`, checks a package before publishing. CI does the same
   for every app.
 

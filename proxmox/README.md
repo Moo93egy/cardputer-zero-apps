@@ -1,5 +1,7 @@
 # ProxZero: a Proxmox VE client for the Cardputer Zero
 
+**Version 0.1.0**, in the Cardputer Zero store. [Install](#install)
+
 Manage your **Proxmox VE** servers and clusters from the M5Stack Cardputer Zero (320x170 screen, 46-key
 keyboard): see how nodes and guests are doing, start and stop VMs and containers, open a shell or a VM's
 screen, watch graphs and tasks, and take backups and snapshots. It covers the everyday parts of the Proxmox
@@ -12,6 +14,16 @@ web GUI and the Proxmox mobile app.
 </p>
 
 (Screenshots from the built-in demo cluster; names and numbers are made up.)
+
+## Install
+
+From the store app on the Cardputer Zero: search for **ProxZero**. Or paste this into a terminal on the device:
+
+```sh
+curl -fLo /tmp/proxzero.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/proxzero_0.1.0_arm64.deb && sudo apt install -y /tmp/proxzero.deb
+```
+
+The same command updates an older version.
 
 ## Not affiliated
 
@@ -121,7 +133,7 @@ scripts/build-deb.sh            # -> dist/proxzero_<version>_arm64.deb
 tools/screenshots.sh
 ```
 
-Install on the device: `sudo apt install ./proxzero_0.1.0_arm64.deb`. It appears in the launcher as ProxZero.
+To install your own build, copy it to the device and run `sudo apt install ./proxzero_0.1.0_arm64.deb`. It appears in the launcher as ProxZero.
 Settings, the saved sign-in and logs are in `~/.config/proxzero/` (files mode 0600). Passwords are only stored
 when you tick *Remember*; tokens and tickets are stored so the app can reconnect.
 

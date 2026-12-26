@@ -1,5 +1,7 @@
 # IPTV SmartZeros: an IPTV player for the Cardputer Zero
 
+**Version 0.4.1**, in the Cardputer Zero store. [Install](#install)
+
 Watch live TV, movies and series from **your own IPTV subscription** on the M5Stack Cardputer Zero
 (320x170 screen, 46-key keyboard), or on a monitor on its HDMI port. It works with **Xtream Codes** logins and
 **M3U / M3U8 playlist** links, like the popular IPTV player apps on phones and TV boxes.
@@ -14,6 +16,16 @@ are responsible for what you watch with it.
 </p>
 
 (Screenshots from the built-in demo provider; channel names, logos and posters are made up.)
+
+## Install
+
+From the store app on the Cardputer Zero: search for **IPTV SmartZeros**. Or paste this into a terminal on the device:
+
+```sh
+curl -fLo /tmp/iptv-smartzeros.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/iptv-smartzeros_0.4.1_arm64.deb && sudo apt install -y /tmp/iptv-smartzeros.deb
+```
+
+The same command updates an older version.
 
 ## Not affiliated
 
@@ -42,7 +54,7 @@ IPTV Smarters or any IPTV provider; IPTV Smarters is a trademark of its owners.
 - **Guide data**: Xtream `get_short_epg` / `get_simple_data_table`, or an XMLTV file (plain or `.gz`, read as it
   downloads, so even big guides fit in memory). A guide time offset in Settings for providers with the wrong zone.
 - **Video on the Cardputer screen** (scaled to 320x170) or **on an HDMI monitor** (full screen, sound on the monitor
-  or the Cardputer). See [HDMI output](#hdmi-output).
+  or the Cardputer). See [HDMI and speed](#hdmi-and-speed).
 - **Settings**: live stream format (MPEG-TS or HLS), buffer size, video decoding, hide adult categories, 12/24 h
   clock, guide offset, autoplay next episode, output and HDMI sound.
 - A **demo mode** with a built-in pretend provider: `SMARTZEROS_DEMO=1` (no network needed).

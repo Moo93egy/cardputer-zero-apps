@@ -1,9 +1,15 @@
 # ZeroKick
 
+**Version 0.8.4**, waiting for review in the Cardputer Zero store, available here now. [Install](#install)
+
 Six-a-side football in 3D for the M5Stack Cardputer Zero, drawn on its 3D chip at 60 frames per second.
 Package `zerokick`, share code `KICK`.
 
-![A match, a goal, its replay](screenshots/01-play.png) ![](screenshots/02-goal.png) ![](screenshots/03-replay.png)
+<p>
+<img src="screenshots/01-play.png" width="320" alt="A match"> <img src="screenshots/02-goal.png" width="320" alt="A goal">
+<img src="screenshots/03-replay.png" width="320" alt="The replay"> <img src="screenshots/04-teams.png" width="320" alt="Choosing teams">
+<img src="screenshots/05-night.png" width="320" alt="A night match"> <img src="screenshots/06-title.png" width="320" alt="The title screen">
+</p>
 
 - 30 countries, five from each continent, and 5 big clubs. All clubs and players are invented.
 - Two halves of two minutes against the computer (easy, normal, hard), with throw-ins, corners, free kicks,
@@ -12,6 +18,18 @@ Package `zerokick`, share code `KICK`.
 - A replay of every goal, day, night or rain, and sound that is computed, not recorded.
 - Game controllers by USB or Bluetooth, and picture and sound on an HDMI monitor, see below.
 - Planned: two against two.
+
+## Install
+
+Paste this into a terminal on the Cardputer Zero:
+
+```sh
+curl -fLo /tmp/zerokick.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/zerokick_0.8.4_arm64.deb && sudo apt install -y /tmp/zerokick.deb
+```
+
+The same command updates an older version.
+
+## Keys
 
 | Key | With the ball | Without |
 |---|---|---|
@@ -115,12 +133,6 @@ forward again (rollback). So one's own keys act at once, and a lost datagram doe
 one repeats what is missing. This needs the same result on both sides to the last bit: the rules use no maths
 from the system besides `sqrt` (`src/angles.h`), and both sides compare a fingerprint twice per second.
 
-## Install
-
-```sh
-curl -fLo /tmp/zerokick.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/main/dist/zerokick_0.8.4_arm64.deb && sudo apt install -y /tmp/zerokick.deb
-```
-
 ## How it is built
 
 | File | What it holds |
@@ -160,7 +172,7 @@ VideoCore IV through OpenGL ES 2.0, copies it to the built-in screen and prints 
 It takes about 30 seconds and puts the previous picture back at the end.
 
 ```sh
-curl -fLo /tmp/soccer-gputest https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/main/dist/soccer-gputest && chmod +x /tmp/soccer-gputest && /tmp/soccer-gputest
+curl -fLo /tmp/soccer-gputest https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/soccer-gputest && chmod +x /tmp/soccer-gputest && /tmp/soccer-gputest
 ```
 
 `gputest/build.sh` cross-builds it into `dist/`. `--seconds N` changes the length of each step,
