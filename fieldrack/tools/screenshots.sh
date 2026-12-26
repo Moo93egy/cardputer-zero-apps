@@ -7,26 +7,31 @@ BUILD="${1:-build/sim}"
 OUT="${2:-screenshots}"
 RUN="$BUILD/fieldrack_run"
 NS=fieldrack-shots
+PEER=fieldrack-peer
 T="$(mktemp -d)"
 PIDS=""
 clean() {
   for p in $PIDS; do kill "$p" 2>/dev/null || true; done
   ip netns del $NS 2>/dev/null || true
+  ip netns del $PEER 2>/dev/null || true
   rm -rf "$T"
 }
 trap clean EXIT INT TERM
 mkdir -p "$OUT" "$T/home/FieldRack/configs"
 ip netns add $NS
-ip link add frshots type veth peer name frpeer
-ip link set frpeer netns $NS
+ip netns add $PEER
+ip link add frshots netns $PEER type veth peer name frpeer netns $NS
+ip -n $PEER link set lo up
 ip -n $NS link set lo up
 ip -n $NS link set frpeer name eth0
 ip -n $NS link set eth0 up
-ip link set frshots up
+ip -n $PEER link set frshots up
 
 python3 tools/shot_configs.py "$RUN" "$T"
-sleep 60 | "$RUN" "$T/peer-device.json" >"$T/device.log" 2>&1 & PIDS="$PIDS $!"
-(sleep 1; echo "writes on"; sleep 60) | "$RUN" "$T/peer-client.json" >"$T/client.log" 2>&1 & PIDS="$PIDS $!"
+IN="ip netns exec $PEER"
+sleep 80 | $IN "$RUN" "$T/peer-device.json" >"$T/device.log" 2>&1 & PIDS="$PIDS $!"
+(sleep 1; echo "writes on"; sleep 80) | $IN "$RUN" "$T/peer-client.json" >"$T/client.log" 2>&1 & PIDS="$PIDS $!"
+sleep 80 | FIELDRACK_HOME="$T/ua" $IN "$RUN" "$T/peer-opcua.json" >"$T/opcua.log" 2>&1 & PIDS="$PIDS $!"
 
 rm -f "$OUT"/*.png
 ip netns exec $NS env HOME="$T/home" FIELDRACK_HEADLESS=1 \

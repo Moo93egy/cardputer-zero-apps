@@ -8,12 +8,20 @@
 
 namespace fieldrack::sim {
 
-enum class Role { TcpServer, TcpClient, RtuSlave, RtuMaster, PnDevice, PnController };
-constexpr int kRoles = 6;
-const char* role_name(Role r);    // "Modbus TCP server"
-const char* role_short(Role r);   // "TCP server"
-bool is_master(Role r);           // polls or controls other equipment
+enum class Role { TcpServer, TcpClient, RtuSlave, RtuMaster, PnDevice, PnController, UaServer, UaClient };
+constexpr int kRoles = 8;
+enum class Protocol { ModbusTcp, ModbusRtu, Profinet, OpcUa };
+constexpr int kProtocols = 4;
+Protocol protocol(Role r);
+Role role_of(Protocol p, bool master);
+const char* protocol_name(Protocol p);  // "Modbus TCP"
+const char* role_short(Role r);   // "Modbus TCP device": the name of a new configuration
+std::string role_name(Role r);    // "Modbus TCP, simulated device"
+bool is_master(Role r);           // asks or controls other equipment
 bool is_modbus(Role r);
+bool is_profinet(Role r);
+bool is_opc(Role r);
+bool fits(Role r, Area a);        // the role can have signals there
 bool uses_network(Role r);
 
 // What a PROFINET controller expects in a device: taken from its GSDML file.
@@ -71,8 +79,16 @@ struct Profile {
   PnStation expected;                 // controller: the device's modules
   std::vector<PnModule> plugged;      // device: modules the last PLC configured (kept for the next start)
 
+  // OPC
+  std::string endpoint = "opc.tcp://192.168.0.10:4840";  // client: the server's address
+  std::string user, password;         // "" = nobody signs in
+  bool encrypt = false;               // client: encrypted connection. Server: accept no other
+
   std::vector<Signal> signals;
 };
+
+// "192.168.0.5" -> "opc.tcp://192.168.0.5:4840". "" when it can't be an address.
+std::string endpoint_url(const std::string& text);
 
 // Ready-made starting points for each role.
 Profile sample(Role role);

@@ -137,10 +137,10 @@ bool make_dirs(const std::string& path) {
   return fs::is_directory(path, ec);
 }
 
-std::string write_file(const std::string& path, const std::string& text) {
+std::string write_file(const std::string& path, const std::string& text, bool secret) {
   if (!make_dirs(fs::path(path).parent_path().string())) return "Can't create the folder " + fs::path(path).parent_path().string();
   const std::string tmp = path + ".tmp";
-  const int fd = open(tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+  const int fd = open(tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, secret ? 0600 : 0644);
   if (fd < 0) return "Can't write there: " + std::string(strerror(errno));
   size_t done = 0;
   while (done < text.size()) {

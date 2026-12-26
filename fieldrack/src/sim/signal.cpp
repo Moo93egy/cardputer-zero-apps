@@ -10,6 +10,7 @@
 namespace fieldrack::sim {
 
 bool is_modbus(Area a) { return a <= Area::InputReg; }
+bool is_opc(Area a) { return a >= Area::OpcWrite; }
 bool is_bit_table(Area a) { return a == Area::Coil || a == Area::Discrete; }
 
 int type_bytes(Type t) {
@@ -31,7 +32,7 @@ int wire_bytes(const Signal& s) {
 int registers(const Signal& s) { return is_bit_table(s.area) ? 1 : wire_bytes(s) / 2; }
 
 const char* area_name(Area a) {
-  static const char* n[] = {"Coil", "Discrete input", "Holding register", "Input register", "Input (device > PLC)", "Output (PLC > device)"};
+  static const char* n[] = {"Coil", "Discrete input", "Holding register", "Input register", "Input (device > PLC)", "Output (PLC > device)", "Read and write", "Read only"};
   return n[static_cast<int>(a)];
 }
 const char* type_name(Type t) {
@@ -50,6 +51,7 @@ const char* wave_name(Wave w) {
 std::string address_text(const Signal& s, bool one_based) {
   char b[48];
   const bool bit = s.type == Type::Bool;
+  if (is_opc(s.area)) return s.node.empty() ? s.name : s.node;
   switch (s.area) {
     case Area::PnInput:
     case Area::PnOutput: {
@@ -77,7 +79,7 @@ std::string check(const Signal& s) {
   if (is_modbus(s.area)) {
     if (s.address < 0 || s.address + registers(s) > 65536) return "The address must be 0 to 65535";
     if (s.bit < 0 || s.bit > 15) return "The bit must be 0 to 15";
-  } else {
+  } else if (!is_opc(s.area)) {
     if (s.slot < 1 || s.slot > 16) return "The slot must be 1 to 16";
     if (s.address < 0 || s.address + wire_bytes(s) > 64) return "The value must fit in the slot's 64 bytes";
     if (s.bit < 0 || s.bit > 7) return "The bit must be 0 to 7";

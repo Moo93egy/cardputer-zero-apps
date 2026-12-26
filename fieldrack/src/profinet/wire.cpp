@@ -462,6 +462,7 @@ Bytes make_connect(const Connect& c) {
     }
     end_block(w, at);
   }
+  if (access_only(c)) return w.b;
   at = w.size();
   begin_block(w, 0x0103);
   w.u16(1).u16(kEtherType).u32(0).u16(c.rta_timeout).u16(c.rta_retries).u16(c.alarm_ref).u16(c.max_alarm).u16(0xc000).u16(0xa000);
@@ -554,7 +555,7 @@ uint32_t parse_connect(const Bytes& blocks, Connect& c) {
     }
   }
   if (r.left() || ars != 1) return reject(1, 0);
-  if (alarms != 1) return reject(4, 0);
+  if (alarms != 1 && !access_only(c)) return reject(4, 0);
   return 0;
 }
 

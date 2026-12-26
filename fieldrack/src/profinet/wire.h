@@ -155,6 +155,8 @@ struct Connect {
   std::vector<ExpectedSub> expected;
   uint16_t rta_timeout = 1, rta_retries = 3, alarm_ref = 0, max_alarm = 256;
 };
+// A supervisor that only reads and writes records.
+inline bool access_only(const Connect& c) { return c.ar_type == 6 && c.properties & 0x100; }
 Bytes make_connect(const Connect& c);
 // 0, or the PNIO status to refuse with.
 uint32_t parse_connect(const Bytes& blocks, Connect& c);

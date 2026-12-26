@@ -521,6 +521,15 @@ class Device : public Engine, private Runtime {
     Connect c;
     if (const uint32_t e = parse_connect(blocks, c)) return e;
     if (c.ar_type != 1 && c.ar_type != 6) return reject(1, 4);
+    if (access_only(c)) {
+      access_ = c.ar;
+      Writer w;
+      begin_block(w, 0x8101);
+      w.u16(c.ar_type).bytes(c.ar.data(), 16).u16(c.session).bytes(mac_.data(), 6).u16(kRpcPort);
+      end_block(w, 0);
+      out = w.b;
+      return 0;
+    }
     if (ar_.active && c.initiator != ar_.mac && c.ar != ar_.id) return 0xDB814004;  // one controller at a time
     const auto input = std::find_if(c.iocrs.begin(), c.iocrs.end(), [](const Iocr& i) { return i.type == 1; });
     const auto output = std::find_if(c.iocrs.begin(), c.iocrs.end(), [](const Iocr& i) { return i.type == 2; });
@@ -640,6 +649,11 @@ class Device : public Engine, private Runtime {
   uint32_t on_control(const Bytes& blocks, uint16_t op, Bytes& out) {
     Control c;
     if (!parse_control(blocks, c)) return op == kRelease ? 0xDC812800 : 0xDD811400;
+    if (op == kRelease && c.ar == access_ && access_ != Uuid{}) {
+      access_ = Uuid{};
+      out = make_control({static_cast<uint16_t>(c.type | 0x8000), c.ar, c.session, 8});
+      return 0;
+    }
     if (!ar_.active || c.ar != ar_.id || c.session != ar_.session) return op == kRelease ? 0xDC814005 : 0xDD814005;  // unknown connection
     if (op == kRelease) after_answer_ = 1;
     else if (c.type == 0x0110) after_answer_ = ar_.params_done ? 0 : 2;
@@ -671,7 +685,8 @@ class Device : public Engine, private Runtime {
     bool ok = false;
     const Record outer = one(r, ok);
     if (!ok) return 0xDF800800;
-    if (!ar_.active || outer.ar != ar_.id) return 0xDF814005;
+    const bool access = access_ != Uuid{} && outer.ar == access_;
+    if (!access && (!ar_.active || outer.ar != ar_.id)) return 0xDF814005;
     Record answer = outer;
     answer.length = 0;
     if (outer.index != 0xe040) {
@@ -700,6 +715,7 @@ class Device : public Engine, private Runtime {
       std::string& s = im_[rec.index - 0xaff1];
       if (data.size() != s.size() + 6) return 0xDF80B100;  // wrong length
       s.assign(data.begin() + 6, data.end());
+      log.add(std::string(rec.index == 0xaff1 ? "Tag and location" : rec.index == 0xaff2 ? "Installation date" : "Description") + " written");
       return 0;
     }
     if (rec.index >= 0x8000 && rec.index < 0x9000) return 0;  // port and interface settings: taken, no effect
@@ -724,6 +740,10 @@ class Device : public Engine, private Runtime {
 
   bool read_record(const Record& rec, Writer& d) {
     const auto modules = [&](Writer& w) {
+      if (p_.plugged.empty()) {  // no controller yet: the head alone
+        w.u16(1).u32(0).u16(1).u16(0).u32(kDapIdent).u16(1).u16(1).u32(kDapIdent);
+        return;
+      }
       w.u16(1).u32(0).u16(static_cast<unsigned>(p_.plugged.size()));
       for (const auto& m : p_.plugged) {
         w.u16(m.slot).u32(m.ident).u16(static_cast<unsigned>(m.subs.size()));
@@ -770,6 +790,15 @@ class Device : public Engine, private Runtime {
       case 0x800a: case 0x800b: case 0x800c: case 0xc00a: case 0xc00b: case 0xc00c: case 0xe00a: case 0xe00b: case 0xe00c: case 0xf00a: case 0xf00b: case 0xf00c:
       case 0xf80c:  // diagnosis: none
         return true;
+      case 0x8028: {  // the inputs as they are now
+        const auto m = std::find_if(p_.plugged.begin(), p_.plugged.end(), [&](const PnModule& x) { return x.slot == rec.slot; });
+        if (m == p_.plugged.end() || !rec.slot || rec.slot >= kSlots || rec.subslot != 1 || !in_size_[rec.slot]) return false;
+        begin_block(d, 0x0015);
+        d.u8(1).u8(0x80).u8(1).u8(0x80).u16(static_cast<unsigned>(in_size_[rec.slot]));
+        std::lock_guard<PiMutex> l(m_);
+        d.bytes(in_[rec.slot], static_cast<size_t>(in_size_[rec.slot]));
+        break;
+      }
       case 0x8080: interface_data(d); break;
       case 0x802a: port_data(d); break;
       case 0xf841:  // both of them, each in a wrapper
@@ -820,6 +849,7 @@ class Device : public Engine, private Runtime {
   Reassembly join_;
   Uuid done_activity_{};
   uint32_t done_seq_ = 0;
+  Uuid access_{};  // a supervisor that reads and writes records
   std::vector<Bytes> done_answer_;
   int after_answer_ = 0;
   std::string im_[3];

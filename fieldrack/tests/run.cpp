@@ -1,8 +1,9 @@
 // fieldrack_run config.json: runs a configuration and prints what happens once a second.
 // Commands on standard input: "set <signal> <value>", "writes on", "writes off", "fault <n>", "quit".
-//   fieldrack_run sample <role 0-5>     prints a sample configuration
+//   fieldrack_run sample <role 0-7>     prints a sample configuration
 //   fieldrack_run gsdml                 prints FieldRack's own GSDML file
 //   fieldrack_run import <config> <gsdml> <slot=module>...   puts a device into a controller configuration
+//   fieldrack_run browse <config> [node]  lists what an OPC server offers
 //   fieldrack_run discover <port>       lists PROFINET stations
 //   fieldrack_run name <port> <mac> <new name>
 #include <poll.h>
@@ -15,6 +16,8 @@
 #include "core/files.h"
 #include "profinet/engines.h"
 #include "profinet/gsdml.h"
+#include "profinet/service.h"
+#include "sim/browser.h"
 #include "sim/engine.h"
 
 using namespace fieldrack;
@@ -37,8 +40,54 @@ int main(int argc, char** argv) {
     error = profinet::configure(argv[2], m, profinet::set_name(0, argv[4], true));
     return printf("result: %s\n", error.c_str()), !error.empty();
   }
+  if (cmd == "service") {  // <port> <station name> [own address] [description to write]
+    std::vector<profinet::Station> found;
+    error = profinet::discover(argv[2], found);
+    for (const auto& s : found) {
+      if (s.name != argv[3]) continue;
+      profinet::Visit v(argv[2], s);
+      uint32_t own = 0;
+      if (!v.reachable()) {
+        if (argc > 4) sim::parse_ip(argv[4], own);
+        if (!own) own = v.free_address();
+        printf("borrows %s: %s\n", sim::ip_text(own).c_str(), v.borrow(own).c_str());
+      }
+      profinet::Service d;
+      error = v.read_all(d, [](const std::string& t) { return printf("... %s\n", t.c_str()), true; });
+      printf("%s\n%s\n", profinet::report(s, d).c_str(), error.c_str());
+      if (argc > 5) {
+        profinet::Identity n = d.id;
+        n.description = argv[5], n.tag = "TAG 1";
+        printf("write: %s\n", v.write_identity(d.id, n).c_str());
+        v.read_all(d, [](const std::string&) { return true; });
+        printf("now: %s / %s\n", d.id.tag.c_str(), d.id.description.c_str());
+      }
+    }
+    return 0;
+  }
+  if (cmd == "reset") {
+    std::vector<profinet::Station> found;
+    profinet::discover(argv[2], found);
+    for (const auto& s : found) if (s.name == argv[3]) printf("reset: %s\n", profinet::factory_reset(argv[2], s.mac).c_str());
+    return 0;
+  }
+  if (cmd == "web") {
+    uint32_t ip = 0;
+    sim::parse_ip(argv[3], ip);
+    std::string name;
+    error = profinet::web_gsdml(argv[2], ip, name, text);
+    return printf("%s %zu %s\n", name.c_str(), text.size(), error.c_str()), 0;
+  }
   sim::Profile p;
-  if (!read_file(cmd == "import" ? argv[2] : cmd, text) || !sim::from_json(text, p, error)) return fprintf(stderr, "%s\n", error.c_str()), 1;
+  if (!read_file(cmd == "import" || cmd == "browse" ? argv[2] : cmd, text) || !sim::from_json(text, p, error)) return fprintf(stderr, "%s\n", error.c_str()), 1;
+  if (cmd == "browse") {
+    std::vector<sim::BrowseItem> found;
+    auto b = sim::make_browser(p);
+    if (!b) return 1;
+    error = b->open(argc > 3 ? argv[3] : "", found);
+    for (const auto& i : found) printf("%s \"%s\"%s%s %s = %s\n", i.id.c_str(), i.name.c_str(), i.folder ? " folder" : "", i.writable ? " writable" : "", i.value ? sim::type_name(i.type) : "", i.text.c_str());
+    return printf("%s\n", error.c_str()), !error.empty();
+  }
   if (cmd == "import") {
     profinet::Gsdml g;
     if (!read_file(argv[3], text) || !profinet::parse_gsdml(text, g, error)) return fprintf(stderr, "%s\n", error.c_str()), 1;
@@ -91,7 +140,7 @@ int main(int argc, char** argv) {
     printf("[%d] %s |", static_cast<int>(s.level), s.text.c_str());
     const auto values = e->values();
     for (size_t i = 0; i < values.size(); ++i)
-      printf(" %s=%s%s", p.signals[i].name.c_str(), sim::value_text(p.signals[i], values[i].v).c_str(), values[i].good ? "" : ("(" + values[i].error + ")").c_str());
+      printf(" %s=%s%s", p.signals[i].name.c_str(), (values[i].text.empty() ? sim::value_text(p.signals[i], values[i].v) : values[i].text).c_str(), values[i].good ? "" : ("(" + values[i].error + ")").c_str());
     printf("\n");
     if (e->take_profile_change(p)) printf("changed: station \"%s\" ip %s, %zu modules\n", p.station.c_str(), p.ip.c_str(), p.plugged.size());
   }

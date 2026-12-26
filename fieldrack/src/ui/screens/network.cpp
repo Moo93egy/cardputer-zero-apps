@@ -1,4 +1,4 @@
-// Looking around: PROFINET stations, Modbus unit IDs, and the device a controller talks to.
+// Looking around: PROFINET devices, Modbus device IDs, and the device a controller talks to.
 #include <algorithm>
 #include <atomic>
 #include <filesystem>
@@ -12,6 +12,8 @@
 namespace fieldrack::ui {
 
 using namespace sim;
+
+std::string gsdml_dir() { return std::filesystem::path(store::config_dir()).parent_path().string() + "/gsdml"; }
 
 namespace {
 
@@ -29,9 +31,9 @@ lv_obj_t* status_line(lv_obj_t* root, App& app, const std::string& text) {
 class StationsScreen : public Screen {
  public:
   StationsScreen(App& app, std::string iface, std::function<void(const std::string&, uint32_t)> chosen)
-      : Screen(app), iface_(std::move(iface)), chosen_(std::move(chosen)), header_(root_, app.fonts, "PROFINET stations"), list_(root_, app.fonts, 0, 23, 320, 110, 22), keys_(root_, app.fonts) {
+      : Screen(app), iface_(std::move(iface)), chosen_(std::move(chosen)), header_(root_, app.fonts, "PROFINET devices"), list_(root_, app.fonts, 0, 23, 320, 110, 22), keys_(root_, app.fonts) {
     status_ = status_line(root_, app, "");
-    keys_.set({{"Enter", chosen_ ? "use this one" : "name, IP, LED"}, {"R", "search again"}, {"Esc", "back"}});
+    keys_.set({{"Enter", chosen_ ? "use this one" : "open"}, {"R", "search again"}, {"Esc", "back"}});
     search();
   }
 
@@ -49,7 +51,7 @@ class StationsScreen : public Screen {
       busy_ = false;
       found_ = std::move(r.found);
       if (!r.error.empty()) app_.error(r.error);
-      list_.set_empty_text(r.error.empty() ? "No station answered" : r.error);
+      list_.set_empty_text(r.error.empty() ? "No device answered" : r.error);
       std::vector<ListView::Row> rows;
       for (const auto& s : found_) {
         ListView::Row row;
@@ -75,52 +77,14 @@ class StationsScreen : public Screen {
     lv_label_set_text(status_, t.c_str());
   }
 
-  void send(const profinet::Station& s, const profinet::Dcp& request, const std::string& ok) {
-    busy_ = true;
-    app_.io->run(alive_, [iface = iface_, mac = s.mac, request] { return profinet::configure(iface, mac, request); }, [this, ok](const std::string& e) {
-      busy_ = false;
-      if (!e.empty()) return app_.error(e);
-      app_.info(ok);
-      search();
-    });
-  }
-
-  void actions(const profinet::Station& s) {
-    const std::string who = (s.name.empty() ? "(no name)" : "\"" + s.name + "\"") + ", " + net::mac_text(s.mac);
-    app_.pick(s.name.empty() ? net::mac_text(s.mac) : s.name, {"Flash its LED", "Set the station name", "Set the IP address"}, [this, s, who](int i) {
-      if (i == 0) return send(s, profinet::flash_led(0), "Its LED flashes for 3 seconds");
-      if (i == 1) {
-        app_.ask("Station name", "New name", s.name, "Small letters, digits, - and .", [this, s, who](const std::string& t) -> std::string {
-          if (const std::string e = check_station_name(t); !e.empty()) return e;
-          app_.nav->push(make_confirm_screen(app_, "Rename this station to \"" + t + "\"?", who + ". The device keeps the name. A PLC that uses the old name loses it.",
-                                             [this, s, t] { send(s, profinet::set_name(0, t, true), "The station is now \"" + t + "\""); }, true));
-          return "";
-        });
-        return;
-      }
-      app_.ask("IP address", "New address", s.ip ? ip_text(s.ip) + "/" + std::to_string(__builtin_popcount(s.mask)) : "192.168.0.20/24", "/24 is the subnet mask 255.255.255.0",
-               [this, s, who](const std::string& t) -> std::string {
-        uint32_t ip = 0;
-        const size_t slash = t.find('/');
-        double prefix = 24;
-        if (!parse_ip(t.substr(0, slash), ip) || !ip || (slash != std::string::npos && !parse_value(t.substr(slash + 1), prefix)) || prefix < 1 || prefix > 30)
-          return "It should look like 192.168.0.20/24";
-        const uint32_t mask = ~0u << (32 - static_cast<int>(prefix));
-        app_.nav->push(make_confirm_screen(app_, "Give this station " + ip_text(ip) + "?", who + ". The device keeps the address. Programs that use the old one lose it.",
-                                           [this, s, ip, mask] { send(s, profinet::set_ip(0, ip, mask, 0, true), "The station has the new address"); }, true));
-        return "";
-      });
-    });
-  }
-
   bool on_key(const KeyEvent& k) override {
     if (k.key == Key::Esc) return app_.nav->pop(), true;
     if (k.key == Key::Char && (k.ch == 'r' || k.ch == 'R')) return search(), true;
     if (k.key == Key::Enter) {
       if (busy_ || found_.empty()) return true;
       const profinet::Station s = found_[static_cast<size_t>(list_.selected())];
-      if (!chosen_) return actions(s), true;
-      if (s.name.empty()) return app_.error("This station has no name. Give it one on the first page's search."), true;
+      if (!chosen_) return app_.nav->push(make_device_screen(app_, iface_, s, [this] { search(); })), true;
+      if (s.name.empty()) return app_.error("It has no name yet. \"Find PROFINET devices\" on the first page can set one."), true;
       app_.nav->pop();
       chosen_(s.name, s.ip);
       return true;
@@ -141,12 +105,12 @@ class StationsScreen : public Screen {
   bool busy_ = false;
 };
 
-// ---------- Modbus unit IDs ----------
+// ---------- Modbus device IDs ----------
 
 class UnitsScreen : public Screen {
  public:
   UnitsScreen(App& app, const Profile& p, std::function<void(int)> chosen)
-      : Screen(app), header_(root_, app.fonts, "Unit IDs"), list_(root_, app.fonts, 0, 23, 320, 110, 22), keys_(root_, app.fonts), chosen_(std::move(chosen)) {
+      : Screen(app), header_(root_, app.fonts, "Device IDs"), list_(root_, app.fonts, 0, 23, 320, 110, 22), keys_(root_, app.fonts), chosen_(std::move(chosen)) {
     status_ = status_line(root_, app, "This only reads.");
     keys_.set({{"Enter", "use this ID"}, {"Esc", "back"}});
     list_.set_empty_text("Searching...");
@@ -206,8 +170,6 @@ class UnitsScreen : public Screen {
 // ---------- the controller's device ----------
 
 using DeviceDone = std::function<void(const PnStation&, const std::vector<Signal>&)>;
-
-std::string gsdml_dir() { return std::filesystem::path(store::config_dir()).parent_path().string() + "/gsdml"; }
 
 // Which module is in which slot.
 class ModulesScreen : public Screen {

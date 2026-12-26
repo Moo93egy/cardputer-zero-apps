@@ -179,12 +179,12 @@ void App::export_file(const std::string& name, const std::string& text) {
 }
 
 std::string role_badge(sim::Role r) {
-  return !sim::is_modbus(r) ? "PN" : sim::uses_network(r) ? "TCP" : "RTU";
+  return sim::is_opc(r) ? "UA" : !sim::is_modbus(r) ? "PN" : sim::uses_network(r) ? "TCP" : "RTU";
 }
-uint32_t role_color(sim::Role r) { return !sim::is_modbus(r) ? color::kGood : sim::uses_network(r) ? color::kInfo : color::kData; }
+uint32_t role_color(sim::Role r) { return sim::is_opc(r) ? color::kWarn : !sim::is_modbus(r) ? color::kGood : sim::uses_network(r) ? color::kInfo : color::kData; }
 
 bool simulated(sim::Role r, sim::Area a) {
-  if (sim::is_modbus(r)) return !sim::is_master(r);
+  if (!sim::is_profinet(r)) return !sim::is_master(r);
   return a == (r == sim::Role::PnDevice ? sim::Area::PnInput : sim::Area::PnOutput);
 }
 

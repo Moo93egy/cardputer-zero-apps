@@ -40,6 +40,21 @@ FetchContent_Declare(pugixml
   URL_HASH SHA256=655ade57fa703fb421c2eb9a0113b5064bddb145d415dd1f88c79353d90d511a)
 FetchContent_MakeAvailable(pugixml)
 
+# OPC UA (MPL-2.0), with OpenSSL for encrypted connections.
+find_package(OpenSSL REQUIRED)
+set(UA_ENABLE_ENCRYPTION OPENSSL CACHE STRING "" FORCE)
+set(UA_LOGLEVEL 400 CACHE STRING "" FORCE)
+set(UA_ENABLE_PUBSUB OFF CACHE BOOL "" FORCE)
+set(UA_ENABLE_HISTORIZING OFF CACHE BOOL "" FORCE)
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(open62541
+  GIT_REPOSITORY https://github.com/open62541/open62541.git
+  GIT_TAG v1.5.11
+  GIT_SHALLOW TRUE
+  GIT_SUBMODULES ""
+  EXCLUDE_FROM_ALL)
+FetchContent_MakeAvailable(open62541)
+
 # Core library: no LVGL, so the unit tests build fast and run anywhere.
 add_library(fieldrack_core STATIC
   src/core/log.cpp
@@ -55,16 +70,20 @@ add_library(fieldrack_core STATIC
   src/modbus/serial.cpp
   src/modbus/slave.cpp
   src/modbus/master.cpp
+  src/opcua/common.cpp
+  src/opcua/server.cpp
+  src/opcua/client.cpp
   src/profinet/wire.cpp
   src/profinet/gsdml.cpp
   src/profinet/runtime.cpp
+  src/profinet/service.cpp
   src/profinet/device.cpp
   src/profinet/controller.cpp
   src/profinet/discover.cpp
   src/platform/keys.cpp)
 target_include_directories(fieldrack_core PUBLIC src)
 target_compile_definitions(fieldrack_core PUBLIC FIELDRACK_VERSION="${PROJECT_VERSION}")
-target_link_libraries(fieldrack_core PUBLIC nlohmann_json::nlohmann_json pugixml::pugixml Threads::Threads)
+target_link_libraries(fieldrack_core PUBLIC nlohmann_json::nlohmann_json pugixml::pugixml open62541 OpenSSL::Crypto Threads::Threads)
 target_compile_options(fieldrack_core PRIVATE -Wall -Wextra)
 
 if(FIELDRACK_BUILD_APP)
@@ -90,7 +109,7 @@ if(FIELDRACK_BUILD_APP)
     src/ui/screens/config.cpp
     src/ui/screens/signals.cpp
     src/ui/signal_table.cpp
-    src/ui/screens/network.cpp)
+    src/ui/screens/network.cpp src/ui/screens/device.cpp src/ui/screens/browse.cpp)
   if(USE_DESKTOP)
     find_package(SDL2 REQUIRED)
     list(APPEND FIELDRACK_APP_SOURCES src/platform/platform_sdl.cpp)

@@ -81,7 +81,7 @@ class TcpLink : public Link {
         const Bytes pdu(in.begin() + 7, in.begin() + 6 + len);
         in.erase(in.begin(), in.begin() + 6 + len);
         if (got != tid) continue;  // a late answer to an earlier request
-        if (from != unit) return "The answer came from unit ID " + std::to_string(from);
+        if (from != unit) return "The answer came from device ID " + std::to_string(from);
         answer = pdu;
         return "";
       }
@@ -209,7 +209,7 @@ class Master : public Engine {
                                        : "Reading " + link_->name();
     char t[64];
     snprintf(t, sizeof t, "Answer time: %.1f ms average, %.1f ms longest", ok_ ? total_ms_ / static_cast<double>(ok_) : 0.0, max_ms_);
-    s.details = {"Slave " + link_->name() + ", ID " + std::to_string(p_.unit), "Rounds: " + std::to_string(polls_), "Requests: " + std::to_string(ok_ + failed_),
+    s.details = {"Device " + link_->name() + ", ID " + std::to_string(p_.unit), "Rounds: " + std::to_string(polls_), "Requests: " + std::to_string(ok_ + failed_),
                  "Failed: " + std::to_string(failed_), t, "Writes sent: " + std::to_string(writes_sent_), "Requests per round: " + std::to_string(blocks_.size())};
     return s;
   }

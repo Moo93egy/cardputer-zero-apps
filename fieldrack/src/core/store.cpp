@@ -46,11 +46,11 @@ std::string save(Entry& e) {
     if (base.size() > 60) base.resize(60);
     std::string path = config_dir() + "/" + base + ".json";
     for (int i = 2; access(path.c_str(), F_OK) == 0; ++i) path = config_dir() + "/" + base + "-" + std::to_string(i) + ".json";
-    const std::string error = write_file(path, sim::to_json(e.profile));
+    const std::string error = write_file(path, sim::to_json(e.profile), !e.profile.password.empty());
     if (error.empty()) e.path = path;
     return error;
   }
-  return write_file(e.path, sim::to_json(e.profile));
+  return write_file(e.path, sim::to_json(e.profile), !e.profile.password.empty());
 }
 
 bool remove(const Entry& e) { return !e.path.empty() && unlink(e.path.c_str()) == 0; }

@@ -6,9 +6,10 @@
 
 namespace fieldrack::sim {
 
-// Where a signal lives. The first four are the Modbus tables, the last two PROFINET process data
-// (named from the controller's side, as in a PLC: inputs come from the device).
-enum class Area { Coil, Discrete, Holding, InputReg, PnInput, PnOutput };
+// Where a signal lives. The first four are the Modbus tables, the next two PROFINET process data
+// (named from the controller's side, as in a PLC: inputs come from the device), the last two are OPC
+// values that the client may write, or only read.
+enum class Area { Coil, Discrete, Holding, InputReg, PnInput, PnOutput, OpcWrite, OpcRead };
 enum class Type { Bool, U8, I8, U16, I16, U32, I32, F32, F64 };
 // Order of the bytes of a value of 2 or more registers. A is the most significant byte.
 enum class Order { ABCD, CDAB, BADC, DCBA };
@@ -29,9 +30,11 @@ struct Signal {
   double period_s = 10; // one full cycle; Counter and Random: time per step
   double scale = 1;     // engineering value = raw value x scale
   std::string unit;
+  std::string node;     // OPC only: the node ID. "" = made from the name
 };
 
 bool is_modbus(Area a);
+bool is_opc(Area a);
 bool is_bit_table(Area a);          // Coil, Discrete
 int type_bytes(Type t);             // Bool: 1
 int registers(const Signal& s);     // Modbus registers (or bits) the signal covers
@@ -39,7 +42,7 @@ const char* area_name(Area a);      // "Coil", ...
 const char* type_name(Type t);      // "BOOL", "UINT16", ...
 const char* order_name(Order o);
 const char* wave_name(Wave w);
-constexpr int kAreas = 6, kTypes = 9, kOrders = 4, kWaves = 6;
+constexpr int kAreas = 8, kTypes = 9, kOrders = 4, kWaves = 6;
 
 // "HR 40001", "Coil 00001.", "IW slot 1 byte 2": the address as people write it.
 std::string address_text(const Signal& s, bool one_based);

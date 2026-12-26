@@ -23,14 +23,15 @@ std::string number(double v) {
 
 const Area kModbusAreas[] = {Area::Coil, Area::Discrete, Area::Holding, Area::InputReg};
 const Area kPnAreas[] = {Area::PnInput, Area::PnOutput};
+const Area kOpcAreas[] = {Area::OpcWrite, Area::OpcRead};
 
 using SignalDone = std::function<void(const Signal&)>;
 
 std::unique_ptr<Screen> make_signal_form(App& app, const Profile& p, const Signal& s, const std::string& title, bool is_new, SignalDone done) {
-  const bool modbus = is_modbus(p.role), one_based = modbus && p.one_based;
+  const bool modbus = is_modbus(p.role), opc = is_opc(p.role), one_based = modbus && p.one_based;
   std::vector<std::string> areas, types, orders, waves;
   int area = 0;
-  const Area* list = modbus ? kModbusAreas : kPnAreas;
+  const Area* list = modbus ? kModbusAreas : opc ? kOpcAreas : kPnAreas;
   for (int i = 0; i < (modbus ? 4 : 2); ++i) {
     areas.push_back(area_name(list[i]));
     if (list[i] == s.area) area = i;
@@ -47,7 +48,7 @@ std::unique_ptr<Screen> make_signal_form(App& app, const Profile& p, const Signa
   const auto type_now = [form_ptr, area_now] { return is_bit_table(area_now()) ? Type::Bool : static_cast<Type>((*form_ptr)->choice("type")); };
   const auto writable = [area_now, master] {
     const Area a = area_now();
-    return master ? a == Area::Coil || a == Area::Holding || a == Area::PnOutput : a != Area::PnOutput;
+    return master ? a == Area::Coil || a == Area::Holding || a == Area::PnOutput || a == Area::OpcWrite : a != Area::PnOutput;
   };
   // Values the other side sets have no value to type here.
   const auto ours = [area_now, role = p.role] { return simulated(role, area_now()); };
@@ -57,42 +58,54 @@ std::unique_ptr<Screen> make_signal_form(App& app, const Profile& p, const Signa
   std::vector<Field> f;
   f.push_back(text_field("name", "Name", s.name));
   f.back().preset = is_new;
-  f.push_back(choice_field("area", modbus ? "Table" : "Direction", areas, area, modbus ? "" : "Seen from the PLC: inputs come from the device"));
-  if (!modbus) f.push_back(text_field("slot", "Slot", std::to_string(s.slot), "1 to 16"));
-  f.push_back(text_field("address", modbus ? "Address" : "Byte", std::to_string(s.address + (one_based ? 1 : 0)),
-                         modbus ? (one_based ? "1 is the first one (40001 in the holding table)" : "0 is the first one, as in the protocol") : "Position in the slot, from 0"));
-  f.back().preset = is_new;
+  f.push_back(choice_field("area", modbus ? "Table" : opc ? "Access" : "Direction", areas, area, modbus ? "" : opc ? "For the programs that connect" : "Seen from the PLC: inputs come from the device"));
+  if (opc) {
+    f.push_back(text_field("node", "Node ID", s.node, master ? "Like ns=2;s=Tank.Level. Browse fills it in" : "Empty: made from the name"));
+  } else {
+    if (!modbus) f.push_back(text_field("slot", "Slot", std::to_string(s.slot), "1 to 16"));
+    f.push_back(text_field("address", modbus ? "Address" : "Byte", std::to_string(s.address + (one_based ? 1 : 0)),
+                           modbus ? (one_based ? "1 is the first one (40001 in the holding table)" : "0 is the first one, as in the protocol") : "Position in the slot, from 0"));
+    f.back().preset = is_new;
+  }
   f.push_back(choice_field("type", "Type", types, static_cast<int>(s.type)));
   f.back().visible = [area_now] { return !is_bit_table(area_now()); };
   f.push_back(text_field("bit", "Bit", std::to_string(s.bit), modbus ? "0 to 15" : "0 to 7"));
-  f.back().visible = [type_now, area_now] { return type_now() == Type::Bool && !is_bit_table(area_now()); };
+  f.back().visible = [type_now, area_now, opc] { return !opc && type_now() == Type::Bool && !is_bit_table(area_now()); };
   f.push_back(text_field("value", "Value", edit_text(as_number, s.value), "The value it has until you change it"));
   f.back().preset = true;
   f.back().visible = [fixed, type_now] { return fixed() && type_now() != Type::Bool; };
   f.push_back(toggle_field("value_on", "Value", s.value != 0, "The value it has until you change it"));
   f.back().on_text = LV_SYMBOL_OK "  ON", f.back().off_text = LV_SYMBOL_CLOSE "  OFF";
   f.back().visible = [fixed, type_now] { return fixed() && type_now() == Type::Bool; };
-  f.push_back(button_field("ok", "Save signal"));
-  f.back().hint = is_bit_table(s.area) ? "Below: let the value change by itself" : "Below: unit, scale, change by itself";
-  f.push_back(text_field("unit", "Unit", s.unit, "Optional: shown after the value"));
-  f.back().visible = [type_now] { return type_now() != Type::Bool; };
+  // The rest is seldom needed: it opens on request, or when it is in use.
+  auto more = std::make_shared<bool>(!s.unit.empty() || s.scale != 1 || s.order != Order::ABCD || s.wave != Wave::Manual);
+  f.push_back(button_field("more", "More options"));
+  f.back().hint = opc ? "Unit, and change by itself" : "Unit, scale, byte order, change by itself";
+  f.back().visible = [more, type_now, writable] { return !*more && (type_now() != Type::Bool || writable()); };
+  f.push_back(text_field("unit", "Unit", s.unit, "Shown after the value"));
+  f.back().visible = [more, type_now] { return *more && type_now() != Type::Bool; };
   f.push_back(text_field("scale", "Scale", number(s.scale), "0.1: the raw value 235 is shown as 23.5"));
-  f.back().visible = [type_now] { return type_now() != Type::Bool; };
+  f.back().visible = [more, opc, type_now] { return *more && !opc && type_now() != Type::Bool; };
   f.push_back(choice_field("order", "Byte order", orders, static_cast<int>(s.order), "ABCD: high byte first. CDAB: words swapped"));
-  f.back().visible = [type_now] { return type_bytes(type_now()) >= 2; };
-  f.push_back(choice_field("wave", "By itself", waves, static_cast<int>(s.wave), "Optional: lets the value move by itself"));
-  f.back().visible = writable;
+  f.back().visible = [more, opc, type_now] { return *more && !opc && type_bytes(type_now()) >= 2; };
+  f.push_back(choice_field("wave", "By itself", waves, static_cast<int>(s.wave), "Lets the value move by itself"));
+  f.back().visible = [more, writable] { return *more && writable(); };
   f.push_back(text_field("min", "From", number(s.min)));
   f.back().visible = [moving, type_now] { return moving() && type_now() != Type::Bool; };
   f.push_back(text_field("max", "To", number(s.max)));
   f.back().visible = [moving, type_now] { return moving() && type_now() != Type::Bool; };
   f.push_back(text_field("period", "Period (s)", number(s.period_s), "One full turn; Counter and Random: time per step"));
   f.back().visible = moving;
-  f.push_back(button_field("ok2", "Save signal"));
+  f.push_back(button_field("ok", "Save signal"));
   auto form = std::make_unique<FormScreen>(app, title, std::vector<Field>{}, nullptr);
   // The rows ask the form which rows to show, so it gets them after it exists.
   *form_ptr = form.get();
-  form->set_fields(std::move(f), [&app, s, one_based, modbus, area_now, type_now, fixed, done](FormScreen& form, const std::string&) {
+  form->set_fields(std::move(f), [&app, s, one_based, modbus, opc, master, more, area_now, type_now, fixed, done](FormScreen& form, const std::string& button) {
+    if (button == "more") {
+      *more = true;
+      form.redraw();
+      return form.focus(type_now() == Type::Bool ? "wave" : "unit");
+    }
     Signal n = s;
     double v = 0;
     const auto num = [&](const char* id, double& out) { return parse_value(form.value(id), v) ? (out = v, true) : false; };
@@ -104,8 +117,10 @@ std::unique_ptr<Screen> make_signal_form(App& app, const Profile& p, const Signa
     n.wave = static_cast<Wave>(form.choice("wave"));
     n.unit = form.value("unit");
     if (n.name.empty()) return form.set_status("The signal needs a name", true);
-    if (!modbus && !integer("slot", n.slot)) return form.set_status("The slot isn't a number", true);
-    if (!integer("address", n.address)) return form.set_status("The address isn't a number", true);
+    if (opc) n.node = form.value("node");
+    if (opc && master && n.node.empty()) return form.set_status("The server's node ID is missing", true);
+    if (!modbus && !opc && !integer("slot", n.slot)) return form.set_status("The slot isn't a number", true);
+    if (!opc && !integer("address", n.address)) return form.set_status("The address isn't a number", true);
     if (one_based) --n.address;
     if (!integer("bit", n.bit) || !num("min", n.min) || !num("max", n.max) || !num("period", n.period_s) || !num("scale", n.scale))
       return form.set_status("One of the values isn't a number", true);
@@ -189,11 +204,10 @@ class SignalsScreen : public Screen {
 
   void keys(bool on, bool master, bool writing) {
     if (box_.is_open()) return keys_.set({{"Enter", "save"}, {"Tab", "save, next one"}, {"Esc", "cancel"}});
-    if (page_ != 0) return keys_.set({{"Tab", "next page"}, {"Enter", "full line"}, {"S", "stop"}, {"Esc", "back"}});
-    if (p().signals.empty()) return keys_.set({{"N", "new signal"}, {"M", "more"}, {"S", on ? "stop" : "start"}, {"Esc", "back"}});
-    if (!on) return keys_.set({{"Enter", "set"}, {"N", "new"}, {"E", "edit"}, {"S", "start"}, {"M", "more"}});
-    if (master) return keys_.set({{"Enter", "set"}, {"W", writing ? "write off" : "write on"}, {"N", "new"}, {"E", "edit"}, {"M", "more"}});
-    keys_.set({{"Enter", "set"}, {"N", "new"}, {"E", "edit"}, {"S", "stop"}, {"M", "more"}});
+    if (page_ != 0) return keys_.set({{"Tab", "next page"}, {"Enter", "full line"}, {"Esc", "back"}});
+    if (p().signals.empty()) return keys_.set({{"N", "new signal"}, {"M", "more"}, {"Esc", "back"}});
+    if (on && master) return keys_.set({{"Enter", "set"}, {"W", writing ? "write off" : "write on"}, {"N", "new"}, {"E", "edit"}, {"M", "more"}});
+    keys_.set({{"Enter", "set"}, {"N", "new"}, {"E", "edit"}, {"M", "more"}, {"Esc", "back"}});
   }
 
   bool settable(size_t i) const { return live() ? app_.engine->can_set(i) : simulated(p().role, p().signals[i].area); }
@@ -206,14 +220,16 @@ class SignalsScreen : public Screen {
       const Signal& s = signals[i];
       SignalTable::Row r;
       r.name = s.name;
-      r.address = address_text(s, p().one_based) + "  " + type_name(s.type);
+      r.address = is_opc(s.area) ? type_name(s.type) : address_text(s, p().one_based) + "  " + type_name(s.type);
       r.on_off = s.type == Type::Bool;
       r.input = settable(i);
       r.moving = s.wave != Wave::Manual && r.input;
       const bool known = on ? i < v.size() : r.input;
       const double now = !known ? 0 : on ? v[i].v : s.value;
       r.on = now != 0;
-      r.value = known ? value_text(s, now) : "";
+      const bool words = on && known && !v[i].text.empty();  // an OPC server may have text there
+      if (words) r.on_off = false;
+      r.value = words ? v[i].text : known ? value_text(s, now) : "";
       // What is typed here is right also while nobody is connected. The other side's values aren't.
       r.dim = !known || (on && !v[i].good && !(r.input && simulated(p().role, s.area) && !is_master(p().role)));
       rows.push_back(std::move(r));
@@ -232,10 +248,10 @@ class SignalsScreen : public Screen {
   // "" when the value of this signal can be set now.
   std::string why_not(size_t i) const {
     const Role role = p().role;
-    if (settable(i)) return live() && is_modbus(role) && !app_.engine->writes_on() ? "Writing is off. W switches it on." : "";
+    if (settable(i)) return live() && is_master(role) && role != Role::PnController && !app_.engine->writes_on() ? "Writing is off. W switches it on." : "";
     if (role == Role::PnDevice) return "The PLC sets this value";
     if (role == Role::PnController) return "The device sets this value";
-    return live() ? "This address can only be read" : "The other side has the values. Start it first.";
+    return live() ? "This value can only be read" : "The other side has the values. Start it first.";
   }
 
   void set(char first = 0) {
@@ -298,8 +314,14 @@ class SignalsScreen : public Screen {
     return from;
   }
 
-  // A free address after this signal, in the same table.
+  // A free address after this signal, in the same table. With OPC, names take the place of addresses.
   Signal next_to(Signal s) const {
+    if (is_opc(s.area)) {
+      const std::string base = s.name;
+      s.node.clear();
+      for (int n = 2; std::any_of(p().signals.begin(), p().signals.end(), [&](const Signal& o) { return o.name == s.name; }); ++n) s.name = base + " " + std::to_string(n);
+      return s;
+    }
     const auto taken = [&](const Signal& n) {
       return std::any_of(p().signals.begin(), p().signals.end(), [&](const Signal& o) {
         if (o.area != n.area || (!is_modbus(n.area) && o.slot != n.slot)) return false;
@@ -336,6 +358,8 @@ class SignalsScreen : public Screen {
       s.area = o.area, s.slot = o.slot, s.address = o.address, s.bit = o.bit, s.type = o.type, s.order = o.order;
     } else if (is_modbus(p().role)) {
       s.area = Area::Holding, s.type = Type::U16;
+    } else if (is_opc(p().role)) {
+      s.area = Area::OpcWrite, s.type = Type::F64;
     } else {
       s.area = p().role == Role::PnDevice ? Area::PnInput : Area::PnOutput;
       s.type = Type::U8;
@@ -395,8 +419,7 @@ class SignalsScreen : public Screen {
     if (std::any_of(s.begin(), s.end(), [](const Signal& x) { return x.wave != Wave::Manual; })) item("Hold all values where they are", [this] { hold_all(); });
     if (!s.empty()) item("Export the list as CSV", [this] { app_.export_file(file_name(), to_csv(p().signals)); });
     item("Import a list from CSV", [this] { import(); });
-    if (live() && !app_.engine->faults().empty()) item("Simulate a fault (T)", [this] { fault(); });
-    if (live()) item("Stop", [this] { stop(); });
+    if (live() && !app_.engine->faults().empty()) item("Simulate a fault", [this] { fault(); });
     app_.pick("Signals", names, [todo](int n) { (*todo)[static_cast<size_t>(n)](); });
   }
 
@@ -417,7 +440,7 @@ class SignalsScreen : public Screen {
       if (!read_file(files[static_cast<size_t>(i)].path, text, 4u << 20)) return app_.error("The file can't be read");
       if (!from_csv(text, s, e)) return app_.error(e);
       for (const auto& x : s) {
-        if (is_modbus(x.area) != is_modbus(p().role)) return app_.error(x.name + ": the address type doesn't fit this role");
+        if (!fits(p().role, x.area)) return app_.error(x.name + ": this list is for another protocol");
         if (const std::string bad = check(x); !bad.empty()) return app_.error(x.name + ": " + bad);
       }
       app_.confirm("Replace the list with " + std::to_string(s.size()) + " signals?", "The " + std::to_string(p().signals.size()) + " signals here now are removed.", [this, s] {
@@ -427,13 +450,6 @@ class SignalsScreen : public Screen {
   }
 
   // ---------- running ----------
-
-  void stop() {
-    app_.confirm("Stop \"" + p().name + "\"?", "The other side loses the connection.", [this] {
-      app_.stop();
-      update(true);
-    });
-  }
 
   void fault() {
     app_.pick("Simulate a fault", app_.engine->faults(), [this](int f) { if (app_.engine) app_.engine->set_fault(f); }, app_.engine->fault());
@@ -479,11 +495,6 @@ class SignalsScreen : public Screen {
       return update(true), true;
     }
     const char c = k.key == Key::Char ? static_cast<char>(std::tolower(static_cast<unsigned char>(k.ch))) : 0;
-    if (c == 's') {
-      if (on) stop();
-      else start_config(app_, e_, [this] { update(true); });
-      return true;
-    }
     if (page_ != 0) {
       if (k.key == Key::Enter && lines_.size()) return app_.show_text("Line", {lines_.rows()[static_cast<size_t>(lines_.selected())].text}, false), true;
       return lines_.handle_key(k);

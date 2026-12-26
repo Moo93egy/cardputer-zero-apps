@@ -26,9 +26,11 @@ plc = json.loads(subprocess.check_output([run, "import", f"{out}/plc.json", f"{o
 
 write("home/FieldRack/configs/boiler-plc.json", plc)
 write("home/FieldRack/configs/burner-drive.json", sample(2, name="Burner drive", unit=7))
+write("home/FieldRack/configs/line-data.json", sample(7, name="Line data", endpoint="192.168.0.30:4840", signals=[]))
 write("home/FieldRack/configs/pump-station.json", sample(0, name="Pump station"))
 write("home/FieldRack/configs/remote-io.json", sample(4, name="Remote I/O", station="remote-io-1"))
 
 # The other end of the cable.
 write("peer-device.json", sample(4, interface="frshots"))
+write("peer-opcua.json", sample(6, interface="frshots", ip="192.168.0.30"))
 write("peer-client.json", sample(1, interface="frshots", ip="192.168.0.2"))

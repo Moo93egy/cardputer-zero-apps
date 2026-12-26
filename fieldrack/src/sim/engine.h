@@ -30,6 +30,7 @@ struct Value {
   double v = 0;
   bool good = false;       // the value is current
   std::string error;       // why not ("Illegal data address")
+  std::string text;        // OPC: a value that isn't a number, as it is
 };
 
 struct Status {

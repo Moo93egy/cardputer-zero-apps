@@ -8,7 +8,7 @@ namespace fieldrack {
 
 std::string home_dir();
 // "" when it worked. Writes to a temporary file first, so a file is never half written.
-std::string write_file(const std::string& path, const std::string& text);
+std::string write_file(const std::string& path, const std::string& text, bool secret = false);  // secret: only for its owner
 bool read_file(const std::string& path, std::string& text, size_t limit = 32u << 20);
 bool make_dirs(const std::string& path);
 

@@ -36,7 +36,8 @@ std::unique_ptr<Screen> make_settings_form(App& app, const Profile& p, std::func
   std::vector<Field> f;
   auto form_ptr = std::make_shared<FormScreen*>(nullptr);
   auto ports = std::make_shared<std::vector<std::string>>();  // what the port and serial choices stand for
-  const bool pn = !is_modbus(p.role), net = uses_network(p.role), master = is_master(p.role);
+  const bool pn = is_profinet(p.role), opc = is_opc(p.role), net = uses_network(p.role), master = is_master(p.role);
+  f.push_back(text_field("name", "Name", p.name, "In the list of configurations"));
   std::vector<std::string> names;
   int chosen = 0;
   const auto option = [&](const std::string& value, const std::string& label, const std::string& now) {
@@ -83,11 +84,24 @@ std::unique_ptr<Screen> make_settings_form(App& app, const Profile& p, std::func
     f.push_back(choice_field("cycle", "Update time", cycles, c));
   } else if (p.role == Role::PnDevice) {
     add_ip("Fixed IP", "No: the PLC or a tool gives the address");
+  } else if (opc) {
+    if (master) f.push_back(text_field("endpoint", "Server", p.endpoint, "Like 192.168.0.10:4840"));
+    add_ip("Set own IP", "While running, as a second address of the port");
+    if (!master) f.push_back(text_field("tcp_port", "TCP port", std::to_string(p.port), "4840 is the standard"));
+    f.push_back(text_field("user", "User name", p.user, master ? "Empty: without signing in" : "Empty: everybody may connect"));
+    f.push_back(password_field("password", "Password"));
+    f.back().value = p.password;
+    f.back().visible = [form_ptr] { return !(*form_ptr)->value("user").empty(); };
+    f.push_back(toggle_field("encrypt", "Encryption", p.encrypt, master ? "Yes: signed and encrypted" : "Yes: refuses connections in the clear"));
+    if (master) {
+      f.push_back(text_field("poll", "Read every (ms)", std::to_string(p.poll_ms)));
+      f.push_back(text_field("timeout", "Wait for answer", std::to_string(p.timeout_ms), "Milliseconds"));
+    }
   } else {
     if (net) add_ip("Set own IP", "While running, as a second address of the port");
-    if (p.role == Role::TcpClient) f.push_back(text_field("server_ip", "Server's IP", p.server_ip));
+    if (p.role == Role::TcpClient) f.push_back(text_field("server_ip", "Device's IP", p.server_ip));
     if (net) f.push_back(text_field("tcp_port", "TCP port", std::to_string(p.port), "502 is the standard"));
-    f.push_back(text_field("unit", net ? "Unit ID" : master ? "Slave ID" : "Own slave ID", std::to_string(p.unit), net ? "0 to 255" : "1 to 247"));
+    f.push_back(text_field("unit", master ? "Its device ID" : "Device ID", std::to_string(p.unit), net ? "0 to 255. Also called unit ID" : "1 to 247. Also called slave ID"));
     if (!net) {
       std::vector<std::string> bauds;
       int b = 0;
@@ -113,9 +127,10 @@ std::unique_ptr<Screen> make_settings_form(App& app, const Profile& p, std::func
 
   auto form = std::make_unique<FormScreen>(app, "Settings", std::vector<Field>{}, nullptr);
   *form_ptr = form.get();
-  form->set_fields(std::move(f), [&app, p, done, ports, wired, pn, net](FormScreen& form, const std::string&) {
+  form->set_fields(std::move(f), [&app, p, done, ports, wired, pn, opc, net](FormScreen& form, const std::string&) {
     Profile n = p;
     std::string bad;
+    n.name = form.value("name");
     const auto integer = [&](const char* id, int& out, const char* what) {
       double v = 0;
       if (!form.field(id) || !bad.empty()) return;
@@ -135,6 +150,14 @@ std::unique_ptr<Screen> make_settings_form(App& app, const Profile& p, std::func
         n.peer_ip = form.value("peer_ip");
         n.cycle_ms = 1 << form.choice("cycle");
       }
+    } else if (opc) {
+      if (form.field("endpoint")) n.endpoint = form.value("endpoint");
+      n.user = form.value("user");
+      n.password = n.user.empty() ? "" : form.value("password");
+      n.encrypt = form.on("encrypt");
+      integer("tcp_port", n.port, "The port");
+      integer("poll", n.poll_ms, "The time");
+      integer("timeout", n.timeout_ms, "The time");
     } else {
       if (form.field("server_ip")) n.server_ip = form.value("server_ip");
       integer("tcp_port", n.port, "The port");
@@ -169,9 +192,11 @@ std::string settings_summary(const Profile& p) {
   const std::string ip = p.set_ip ? p.ip : p.iface.empty() ? "" : p.iface;
   switch (p.role) {
     case Role::TcpServer: s = (ip.empty() ? "port " : ip + ":") + std::to_string(p.port) + ", ID " + (p.any_unit ? "any" : std::to_string(p.unit)); break;
-    case Role::TcpClient: s = "server " + p.server_ip + ", ID " + std::to_string(p.unit); break;
+    case Role::TcpClient: s = "device " + p.server_ip + ", ID " + std::to_string(p.unit); break;
     case Role::RtuSlave:
     case Role::RtuMaster: s = "ID " + std::to_string(p.unit) + ", " + std::to_string(p.baud) + " 8" + p.parity + std::to_string(p.stop_bits); break;
+    case Role::UaServer: s = (ip.empty() ? "port " : ip + ":") + std::to_string(p.port) + (p.encrypt ? ", encrypted" : "") + (p.user.empty() ? "" : ", user " + p.user); break;
+    case Role::UaClient: s = endpoint_url(p.endpoint).substr(std::min<size_t>(10, endpoint_url(p.endpoint).size())) + (p.encrypt ? ", encrypted" : ""); break;
     case Role::PnDevice: s = (p.station.empty() ? "no name yet" : p.station) + (p.set_ip ? ", " + p.ip : ""); break;
     case Role::PnController: s = p.peer_ip + ", " + std::to_string(p.cycle_ms) + " ms"; break;
   }
@@ -264,46 +289,50 @@ class ConfigScreen : public Screen {
     else add(LV_SYMBOL_PLAY, color::kGood, "Start", "", [this] {
       start_config(app_, e_, [this] { signals(); });
     });
-    add(LV_SYMBOL_LIST, color::kAccent, on ? "Live values" : "Signals", std::to_string(p.signals.size()), [this] { signals(); });
+    add(LV_SYMBOL_LIST, color::kAccent, "Signals", std::to_string(p.signals.size()), [this] { signals(); });
+    // The one thing that only this role has.
     if (p.role == Role::PnController) {
-      add(LV_SYMBOL_DRIVE, color::kInfo, "Device", p.expected.modules.empty() ? "choose" : "", [this] {
-        app_.pick("The device to control", {"Choose its type (GSDML file)", "Find it on the network"}, [this](int i) { i ? find_station() : device(); });
-      });
       const size_t n = p.expected.modules.size();
-      add(LV_SYMBOL_BARS, color::kInfo, "Modules", n ? std::to_string(n - 1) : "", [this] {
-        if (e_.profile.expected.modules.empty()) return app_.info("Choose the device first");
-        modules();
+      add(LV_SYMBOL_DRIVE, color::kInfo, "Device", n ? std::to_string(n - 1) + " modules" : "choose", [this] {
+        std::vector<std::string> what{"Its type (GSDML file)", "Find it on the network"};
+        if (!e_.profile.expected.modules.empty()) what.push_back("Its modules");
+        app_.pick("The device to control", what, [this](int i) { i == 0 ? device() : i == 1 ? find_station() : modules(); });
+      });
+    } else if (p.role == Role::PnDevice) {
+      add(LV_SYMBOL_DOWNLOAD, color::kInfo, "GSDML file", "for PLC", [this] { app_.export_file(profinet::own_gsdml_name(), profinet::own_gsdml()); });
+    } else if (p.role == Role::UaClient) {
+      add(LV_SYMBOL_EYE_OPEN, color::kInfo, "Browse", "server", [this] {
+        if (endpoint_url(e_.profile.endpoint).empty()) return app_.info("Settings: the server's address comes first");
+        app_.nav->push(make_browse_screen(app_, e_));
+      });
+    } else if (master) {
+      add(LV_SYMBOL_EYE_OPEN, color::kInfo, "Find IDs", "", [this] {
+        if (app_.runs(e_)) return app_.info("Stop it first");
+        scan_modbus_units(app_, e_.profile, [this](int unit) {
+          Profile n = e_.profile;
+          n.unit = unit;
+          keep(n);
+        });
       });
     }
     add(LV_SYMBOL_SETTINGS, color::kDim, "Settings", "", [this] {
       app_.nav->push(make_settings_form(app_, e_.profile, [this](const Profile& n) { keep(n); }));
     });
-    if (p.role == Role::PnDevice) add(LV_SYMBOL_DOWNLOAD, color::kInfo, "GSDML file", "for PLC", [this] { app_.export_file(profinet::own_gsdml_name(), profinet::own_gsdml()); });
-    if (is_modbus(p.role) && master) add(LV_SYMBOL_EYE_OPEN, color::kInfo, "Find IDs", "", [this] {
-      if (app_.runs(e_)) return app_.info("Stop it first");
-      scan_modbus_units(app_, e_.profile, [this](int unit) {
-        Profile n = e_.profile;
-        n.unit = unit;
-        keep(n);
-      });
-    });
-    if (p.role != Role::PnController) add(LV_SYMBOL_COPY, color::kDim, "Copy", "", [this] { copy(); });
-    if (is_modbus(p.role) && !master) {
-      add(LV_SYMBOL_EDIT, color::kDim, "Rename", "", [this] { rename(); });
-      add(LV_SYMBOL_TRASH, color::kBad, "Delete", "", [this] { remove(); });
-    } else {
-      add(LV_SYMBOL_EDIT, color::kDim, "More", "", [this] {
-        app_.pick(e_.profile.name, {"Rename", "Copy", "Delete"}, [this](int i) { i == 0 ? rename() : i == 1 ? copy() : remove(); });
-      });
-    }
+    add(LV_SYMBOL_COPY, color::kDim, "Copy", "", [this] { copy(); });
+    add(LV_SYMBOL_TRASH, color::kBad, "Delete", "", [this] { remove(); });
     redraw();
     show_state();
   }
 
   void redraw() {
     sel_ = std::clamp(sel_, 0, static_cast<int>(actions_.size()) - 1);
-    for (size_t i = 0; i < tiles_.size() && i < actions_.size(); ++i) {
+    for (size_t i = 0; i < tiles_.size(); ++i) {
       const Tile& t = tiles_[i];
+      if (i >= actions_.size()) {
+        lv_obj_add_flag(t.box, LV_OBJ_FLAG_HIDDEN);
+        continue;
+      }
+      lv_obj_remove_flag(t.box, LV_OBJ_FLAG_HIDDEN);
       const Action& a = actions_[i];
       const bool sel = static_cast<int>(i) == sel_;
       lv_obj_set_style_bg_color(t.box, lv_color_hex(sel ? color::kSelect : color::kCard), 0);
@@ -318,26 +347,18 @@ class ConfigScreen : public Screen {
   void signals() { app_.nav->push(make_signals_screen(app_, e_)); }
 
   void keep(const Profile& n) {
+    Profile named = e_.profile;  // a new name alone needs no restart
+    named.name = n.name;
+    const bool more = to_json(named) != to_json(n);
     e_.profile = n;
     if (!app_.save(e_)) return;
     if (app_.runs(e_)) {
       app_.running.profile = n;
-      app_.info("Saved. Stop and start to use the change.");
+      if (more) app_.info("Saved. Stop and start to use the change.");
     }
     refresh();
   }
 
-  void rename() {
-    app_.ask("Rename", "Name", e_.profile.name, "", [this](const std::string& t) -> std::string {
-      if (t.empty()) return "It needs a name";
-      Profile n = e_.profile;
-      n.name = t;
-      e_.profile = n;
-      if (app_.runs(e_)) app_.running.profile.name = t;
-      app_.save(e_);
-      return "";
-    });
-  }
   void copy() {
     store::Entry c = e_;
     c.path.clear();
@@ -383,7 +404,7 @@ class ConfigScreen : public Screen {
       case Key::Esc: app_.nav->pop(); return true;
       case Key::Left: sel_ = (sel_ + n - 1) % n; break;
       case Key::Right: case Key::Tab: sel_ = (sel_ + 1) % n; break;
-      case Key::Up: case Key::Down: sel_ = (sel_ + 3) % 6; break;
+      case Key::Up: case Key::Down: sel_ = std::min((sel_ + 3) % 6, n - 1); break;
       case Key::Enter: {
         const auto run = actions_[static_cast<size_t>(sel_)].run;  // a copy: refresh() replaces the list
         run();

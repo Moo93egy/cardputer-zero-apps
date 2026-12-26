@@ -17,7 +17,9 @@
 #include "modbus/pdu.h"
 #include "profinet/engines.h"
 #include "profinet/gsdml.h"
+#include "profinet/service.h"
 #include "profinet/wire.h"
+#include "sim/browser.h"
 #include "sim/engine.h"
 
 using namespace fieldrack;
@@ -148,6 +150,68 @@ static void running_signals() {
   e->set_signals(list, from);
   CHECK(e->values().size() == list.size() && value(0) == 7 && std::fabs(value(3) - 33.3) < 1e-6 && value(5) == 900);
   e->stop();
+}
+
+// The OPC UA server and client against each other, with a user, in the clear and encrypted.
+static void opc_ua() {
+  CHECK(endpoint_url("192.168.0.10") == "opc.tcp://192.168.0.10:4840" && endpoint_url("OPC.TCP://plc:4841/a") == "opc.tcp://plc:4841/a" && endpoint_url("").empty());
+  Profile twice = sample(Role::UaServer);
+  twice.signals.push_back(twice.signals[0]);
+  CHECK(!check(twice).empty());
+  twice.signals.back().node = "ns=1;i=7";
+  CHECK(check(twice).empty());
+  for (const bool secret : {false, true}) {
+    Profile s = sample(Role::UaServer), c = sample(Role::UaClient);
+    s.iface = c.iface = "lo";
+    s.set_ip = c.set_ip = false;
+    s.port = 15840;
+    s.user = c.user = "operator";
+    s.password = "right";
+    c.password = "wrong";
+    s.encrypt = c.encrypt = secret;
+    c.endpoint = "127.0.0.1:15840";
+    c.poll_ms = 50;
+    c.timeout_ms = 3000;
+    auto server = make_engine(s);
+    const std::string bad = server->start();
+    CHECK(bad.empty());
+    if (!bad.empty()) return;
+    std::vector<BrowseItem> found;
+    CHECK(!make_browser(c)->open("", found).empty());
+    c.password = "right";
+    auto browser = make_browser(c);
+    CHECK(browser->open("", found).empty() && !found.empty() && found[0].name == "Signals" && found[0].folder);
+    if (found.empty()) return;
+    const std::string folder = found[0].id;
+    CHECK(browser->open(folder, found).empty() && found.size() == s.signals.size());
+    for (size_t i = 0; i < std::min(found.size(), s.signals.size()); ++i)
+      CHECK(found[i].name == s.signals[i].name && found[i].type == s.signals[i].type && found[i].writable == (s.signals[i].area == Area::OpcWrite));
+    auto client = make_engine(c);
+    CHECK(client->start().empty());
+    const auto wait = [&](auto done) {
+      for (int i = 0; i < 300 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+      return done();
+    };
+    const auto all_read = [&] {
+      const auto v = client->values();
+      return std::all_of(v.begin(), v.end(), [](const Value& x) { return x.good; });
+    };
+    CHECK(wait(all_read));
+    size_t w = 0;
+    while (w + 1 < c.signals.size() && (c.signals[w].area != Area::OpcWrite || c.signals[w].type == Type::Bool)) ++w;
+    CHECK(!client->set_value(w, 42).empty());  // writing is off
+    client->set_writes(true);
+    CHECK(client->set_value(w, 42).empty() && wait([&] { return server->values()[w].v == 42 && client->values()[w].v == 42; }));
+    // Another list while connected: the first signal is gone.
+    std::vector<Signal> list(s.signals.begin() + 1, s.signals.end());
+    std::vector<int> from;
+    for (size_t i = 0; i < list.size(); ++i) from.push_back(static_cast<int>(i) + 1);
+    server->set_signals(list, from);
+    CHECK(wait([&] { return !client->values()[0].good && client->values()[1].good; }) && server->values()[w - 1].v == 42);
+    server->stop();
+    CHECK(wait([&] { return !all_read() && !client->writes_on(); }));
+    client->stop();
+  }
 }
 
 // A file written by 0.1.0, with a signal that moves by itself.
@@ -420,6 +484,54 @@ static void gsdml() {
 }
 
 // Damaged input must never crash a parser (the CI also runs this with the address sanitizer).
+// Service records as devices send them, with and without the API level, padding and several blocks.
+static void service_records() {
+  const auto block = [](unsigned type, unsigned minor, const Bytes& body) { return Writer().u16(type).u16(static_cast<unsigned>(body.size() + 2)).u8(1).u8(minor).bytes(body).b; };
+  pn::Identity id;
+  CHECK(pn::parse_identity(block(0x20, 0, Writer().u16(0x2a).padded("6ES7 155-6AU01", 20).padded("S C-123", 16).u16(5).u8('V').u8(4).u8(2).u8(1).zeros(8).u16(0x1e).b), id));
+  CHECK(id.known && id.vendor == 0x2a && id.order == "6ES7 155-6AU01" && id.serial == "S C-123" && id.software == "V4.2.1" && id.supported == 0x1e);
+  CHECK(pn::parse_identity(block(0x21, 0, Writer().padded("PUMP", 32).padded("Hall 2", 22).b), id) && id.tag == "PUMP" && id.location == "Hall 2");
+  std::vector<pn::Plugged> plugged;
+  CHECK(pn::parse_plugged(block(0x13, 1, Writer().u16(1).u32(0).u16(2).u16(0).u32(1).u16(1).u16(1).u32(1).u16(3).u32(0x32).u16(2).u16(1).u32(7).u16(2).u32(8).b), plugged));
+  CHECK(plugged.size() == 3 && plugged[2].slot == 3 && plugged[2].subslot == 2 && plugged[2].submodule == 8);
+  plugged.clear();
+  CHECK(pn::parse_plugged(block(0x13, 0, Writer().u16(1).u16(0).u32(9).u16(1).u16(1).u32(1).b), plugged) && plugged.size() == 1 && plugged[0].module == 9);
+  // Wire break in slot 3 channel 1, and an overload that has gone; then a block of the maker's own.
+  Bytes d = block(0x10, 1, Writer().u32(0).u16(3).u16(1).u16(0x8000).u16(0x0800).u16(0x8000).u16(1).u16(0x0800).u16(6).u16(2).u16(0x1000).u16(4).b);
+  const Bytes own = block(0x10, 1, Writer().u32(0).u16(4).u16(1).u16(0).u16(0).u16(0x10).u8(1).b);
+  d.insert(d.end(), 2, 0);
+  d.insert(d.end(), own.begin(), own.end());
+  std::vector<std::string> problems;
+  CHECK(pn::parse_problems(d, problems) && problems.size() == 2 && problems[0] == "Slot 3, channel 1: Wire break");
+  Writer w;
+  w.u16(0).u16(0).u16(0x8001).u8(8).text("port-001").u8(1);
+  while ((w.size() + 6) % 4) w.u8(0);
+  w.u8(8).text("port-002").u8(7).text("switch1");
+  while ((w.size() + 6) % 4) w.u8(0);
+  w.u32(0).zeros(6);
+  while ((w.size() + 6) % 4) w.u8(0);
+  w.u16(0x10).u16(0).u32(0).u32(0).u8(0).u8(1).u16(0).u32(1);
+  std::vector<pn::Neighbour> ports;
+  const Bytes port = block(0x20f, 0, w.b);
+  CHECK(pn::parse_ports(port, ports) && ports.size() == 1 && ports[0].station == "switch1" && ports[0].peer_port == "port-002" && ports[0].state == "link up, 100 Mb/s");
+  // Every damaged form of these is refused or read, never past the end.
+  std::mt19937 rnd(7);
+  for (const Bytes& good : {d, port, block(0x19, 0, Writer().zeros(8).u16(1).zeros(32).b)})
+    for (int i = 0; i < 3000; ++i) {
+      Bytes x = good;
+      x.resize(rnd() % (x.size() + 1));
+      for (int k = 0; k < 3 && !x.empty(); ++k) x[rnd() % x.size()] = static_cast<uint8_t>(rnd());
+      std::vector<std::string> t;
+      pn::parse_problems(x, t), pn::parse_log(x, t), pn::parse_ports(x, ports), pn::parse_plugged(x, plugged), pn::parse_identity(x, id);
+      Bytes data;
+      bool ok = false;
+      pn::parse_inputs(x, data, ok);
+      if (plugged.size() > 5000) plugged.clear();
+      if (ports.size() > 5000) ports.clear();
+    }
+  CHECK(pn::hex_lines({0x41, 0}) == "0000  41 00                    A.\n");
+}
+
 static void damaged_input() {
   std::mt19937 rnd(1);
   std::vector<Bytes> seeds;
@@ -469,6 +581,7 @@ int main() {
   typed_values();
   running_signals();
   old_files();
+  opc_ua();
   profiles();
   modbus_frames();
   store_files();
@@ -476,6 +589,7 @@ int main() {
   connection();
   cyclic_and_alarms();
   gsdml();
+  service_records();
   damaged_input();
   std::printf("%d checks, %d failed\n", g_checks, g_failed);
   return g_failed ? 1 : 0;

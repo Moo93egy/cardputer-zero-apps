@@ -10,6 +10,7 @@
 #include "core/worker.h"
 #include "lvgl.h"
 #include "platform/keys.h"
+#include "profinet/wire.h"
 #include "sim/engine.h"
 #include "ui/widgets.h"
 
@@ -114,14 +115,20 @@ std::unique_ptr<Screen> make_config_screen(App& app, store::Entry e);
 std::unique_ptr<Screen> make_signals_screen(App& app, const store::Entry& e);
 // Starts a configuration after the questions it takes, then calls `then`.
 void start_config(App& app, const store::Entry& e, std::function<void()> then);
-// With `chosen`, Enter gives the station to it; without, it offers to change the station.
+// With `chosen`, Enter gives the station to it; without, it opens the station's page.
 std::unique_ptr<Screen> make_stations_screen(App& app, const std::string& iface, std::function<void(const std::string& name, uint32_t ip)> chosen = nullptr);
 // Chooses the device a controller talks to, and its modules. `done` gets the result.
 void choose_device(App& app, const sim::Profile& p, std::function<void(const sim::PnStation&, const std::vector<sim::Signal>&)> done);
 void edit_modules(App& app, const sim::Profile& p, std::function<void(const sim::PnStation&, const std::vector<sim::Signal>&)> done);
 void scan_modbus_units(App& app, const sim::Profile& p, std::function<void(int unit)> chosen);
 
-// "TCP", "RTU" or "PN" in the colour of the protocol.
+// One PROFINET device: its service data and what can be changed. `changed`: it has a new name or address.
+std::unique_ptr<Screen> make_device_screen(App& app, const std::string& iface, const profinet::Station& s, std::function<void()> changed);
+// Looks through what a server offers and adds it to the signals.
+std::unique_ptr<Screen> make_browse_screen(App& app, const store::Entry& e);
+std::string gsdml_dir();  // copies of the GSDML files in use
+
+// "TCP", "RTU", "PN" or "UA" in the colour of the protocol.
 std::string role_badge(sim::Role r);
 uint32_t role_color(sim::Role r);
 // True when FieldRack itself gives this signal its value.

@@ -55,7 +55,7 @@ class Slave : public Engine {
   std::vector<Value> values() const override {
     std::lock_guard<std::mutex> l(m_);
     std::vector<Value> v;
-    for (const auto& s : p_.signals) v.push_back({mem_.read(s), true, ""});
+    for (const auto& s : p_.signals) v.push_back({mem_.read(s), true, "", ""});
     return v;
   }
 
@@ -149,10 +149,10 @@ class TcpServer : public Slave {
     Status s;
     const bool busy = last_ && now_ms() - last_ < 5000;
     s.level = clients_.empty() ? Status::Level::Waiting : busy ? Status::Level::Ok : Status::Level::Warning;
-    s.text = clients_.empty() ? "Waiting for a client" : std::to_string(clients_.size()) + (clients_.size() == 1 ? " client" : " clients") + (busy ? "" : ", no requests");
+    s.text = clients_.empty() ? "Waiting for a connection" : std::to_string(clients_.size()) + (clients_.size() == 1 ? " connection" : " connections") + (busy ? "" : ", no requests");
     s.details = {"Listening on " + where_, "Requests answered: " + std::to_string(requests_), "Error answers: " + std::to_string(exceptions_),
                  "Writes received: " + std::to_string(writes_)};
-    for (const auto& [fd, c] : clients_) s.details.push_back("Client " + c.name + ", " + std::to_string(c.requests) + " requests");
+    for (const auto& [fd, c] : clients_) s.details.push_back(c.name + ", " + std::to_string(c.requests) + " requests");
     return s;
   }
 
@@ -187,7 +187,7 @@ class TcpServer : public Slave {
     net::Interface i;
     if (shown.empty() && net::find(iface, i) && !i.addresses.empty()) shown = ip_text(i.addresses.front().ip);
     if (shown.empty()) shown = iface;
-    where_ = shown + ":" + std::to_string(p_.port) + (p_.any_unit ? ", any unit ID" : ", unit ID " + std::to_string(p_.unit));
+    where_ = shown + ":" + std::to_string(p_.port) + (p_.any_unit ? ", any device ID" : ", device ID " + std::to_string(p_.unit));
     log.add("Listening on " + where_);
     return "";
   }
@@ -236,7 +236,7 @@ class TcpServer : public Slave {
     if (fd < 0) return;
     if (clients_.size() >= 16) {
       ::close(fd);
-      log.add("Refused a 17th client");
+      log.add("Refused a 17th connection");
       return;
     }
     const int one = 1, idle = 30, every = 10, tries = 3;
@@ -247,13 +247,13 @@ class TcpServer : public Slave {
     setsockopt(fd, IPPROTO_TCP, TCP_KEEPCNT, &tries, sizeof tries);
     Client c;
     c.name = ip_text(ntohl(a.sin_addr.s_addr));
-    log.add("Client " + c.name + " connected");
+    log.add(c.name + " connected");
     std::lock_guard<std::mutex> l(m_);
     clients_[fd] = std::move(c);
   }
 
   void drop(int fd) {
-    log.add("Client " + clients_[fd].name + " disconnected");
+    log.add(clients_[fd].name + " disconnected");
     std::lock_guard<std::mutex> l(m_);
     ::close(fd);
     clients_.erase(fd);
@@ -271,7 +271,7 @@ class TcpServer : public Slave {
         const uint16_t tid = r.u16(), proto = r.u16(), len = r.u16();
         const uint8_t unit = r.u8();
         if (proto != 0 || len < 2 || len > kMaxPdu + 1) {
-          log.add("Client " + c.name + " sent something that isn't Modbus TCP");
+          log.add(c.name + " sent something that isn't Modbus TCP");
           return false;
         }
         if (c.in.size() < 6u + len) break;
@@ -284,7 +284,7 @@ class TcpServer : public Slave {
         // 255 (and 0) address the server itself when there is no gateway behind it.
         const bool mine = p_.any_unit || unit == p_.unit || unit == 255 || unit == 0;
         const Bytes out = mine ? reply(c.name, pdu) : exception(pdu[0], kGatewayTarget);
-        if (!mine && unit != last_foreign_) log.add(c.name + " asked for unit ID " + std::to_string(unit) + ", this is " + std::to_string(p_.unit));
+        if (!mine && unit != last_foreign_) log.add(c.name + " asked for device ID " + std::to_string(unit) + ", this is " + std::to_string(p_.unit));
         if (!mine) last_foreign_ = unit;
         if (!out.empty()) c.due.push_back({now_ms() + p_.delay_ms, tcp_frame(tid, unit, out)});
       }
@@ -321,7 +321,7 @@ class RtuSlave : public Slave {
     const int64_t now = now_ms();
     const bool busy = last_ && now - last_ < 5000, traffic = seen_ && now - seen_ < 5000;
     s.level = lost_ ? Status::Level::Error : busy ? Status::Level::Ok : traffic ? Status::Level::Warning : Status::Level::Waiting;
-    s.text = lost_ ? "The serial adapter is gone" : busy ? "Answering a master" : traffic ? "Traffic, but not for ID " + std::to_string(p_.unit) : "Waiting for a master";
+    s.text = lost_ ? "The serial adapter is gone" : busy ? "Answering requests" : traffic ? "Traffic, but not for ID " + std::to_string(p_.unit) : "Waiting for requests";
     s.details = {"Port " + where_, "Requests answered: " + std::to_string(requests_), "Error answers: " + std::to_string(exceptions_),
                  "Writes received: " + std::to_string(writes_), "Frames for other IDs: " + std::to_string(others_),
                  "Damaged bytes skipped: " + std::to_string(garbage_)};
@@ -334,7 +334,7 @@ class RtuSlave : public Slave {
     fd_ = open_serial(p_, path, error);
     if (fd_ < 0) return error;
     where_ = path + " " + std::to_string(p_.baud) + " 8" + p_.parity + std::to_string(p_.stop_bits);
-    log.add("Slave ID " + std::to_string(p_.unit) + " on " + where_);
+    log.add("Device ID " + std::to_string(p_.unit) + " on " + where_);
     return "";
   }
   void shut() override {
@@ -412,7 +412,7 @@ class RtuSlave : public Slave {
       return;
     }
     const Bytes pdu(frame.begin() + 1, frame.end() - 2);
-    const Bytes out = reply("Master", pdu);
+    const Bytes out = reply("PLC", pdu);
     if (unit == 0 || out.empty()) return;  // broadcasts are never answered
     const int wait_us = std::max(frame_gap_us(p_.baud), p_.delay_ms * 1000);
     usleep(static_cast<useconds_t>(wait_us));

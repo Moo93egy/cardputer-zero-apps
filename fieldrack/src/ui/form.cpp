@@ -159,6 +159,7 @@ void FormScreen::move(int delta) {
     if (fields_[static_cast<size_t>(vis[static_cast<size_t>(pos)])].type != Field::Type::Note) break;
   }
   sel_ = vis[static_cast<size_t>(pos)];
+  set_status("");  // the row before had its own hint
   redraw();
 }
 

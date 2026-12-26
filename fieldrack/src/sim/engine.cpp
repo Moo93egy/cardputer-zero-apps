@@ -4,6 +4,7 @@
 
 #include "core/log.h"
 #include "modbus/engines.h"
+#include "opcua/engines.h"
 #include "profinet/engines.h"
 
 namespace fieldrack::sim {
@@ -37,6 +38,8 @@ uint64_t EventLog::count() const {
   return count_;
 }
 
+std::unique_ptr<Browser> make_browser(const Profile& p) { return p.role == Role::UaClient ? opcua::make_browser(p) : nullptr; }
+
 std::unique_ptr<Engine> make_engine(const Profile& p) {
   switch (p.role) {
     case Role::TcpServer:
@@ -45,6 +48,8 @@ std::unique_ptr<Engine> make_engine(const Profile& p) {
     case Role::RtuMaster: return modbus::make_master(p);
     case Role::PnDevice: return profinet::make_device(p);
     case Role::PnController: return profinet::make_controller(p);
+    case Role::UaServer: return opcua::make_server(p);
+    case Role::UaClient: return opcua::make_client(p);
   }
   return nullptr;
 }

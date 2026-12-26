@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <map>
+#include <set>
 #include <nlohmann/json.hpp>
 #include <sstream>
 
@@ -12,17 +13,27 @@ namespace fieldrack::sim {
 
 using json = nlohmann::json;
 
-const char* role_name(Role r) {
-  static const char* n[] = {"Modbus TCP server (slave)", "Modbus TCP client (master)", "Modbus RTU slave", "Modbus RTU master",
-                            "PROFINET device (slave)", "PROFINET controller (master)"};
-  return n[static_cast<int>(r)];
+// Each protocol has two roles: first the simulated side, then the one that connects.
+Protocol protocol(Role r) { return static_cast<Protocol>(static_cast<int>(r) / 2); }
+Role role_of(Protocol p, bool master) { return static_cast<Role>(static_cast<int>(p) * 2 + master); }
+const char* protocol_name(Protocol p) {
+  static const char* n[] = {"Modbus TCP", "Modbus RTU", "PROFINET", "OPC UA"};
+  return n[static_cast<int>(p)];
+}
+std::string role_name(Role r) {
+  const char* other = is_opc(r) ? "server" : "device";
+  return std::string(protocol_name(protocol(r))) + (is_master(r) ? ", connects to a " : ", simulates a ") + other;
 }
 const char* role_short(Role r) {
-  static const char* n[] = {"TCP server", "TCP client", "RTU slave", "RTU master", "PN device", "PN controller"};
+  static const char* n[] = {"Modbus TCP device", "Modbus TCP reader", "Modbus RTU device", "Modbus RTU reader",
+                            "PROFINET device", "PROFINET controller", "OPC UA server", "OPC UA client"};
   return n[static_cast<int>(r)];
 }
-bool is_master(Role r) { return r == Role::TcpClient || r == Role::RtuMaster || r == Role::PnController; }
+bool is_master(Role r) { return static_cast<int>(r) % 2 == 1; }
 bool is_modbus(Role r) { return r <= Role::RtuMaster; }
+bool is_profinet(Role r) { return r == Role::PnDevice || r == Role::PnController; }
+bool is_opc(Role r) { return r >= Role::UaServer; }
+bool fits(Role r, Area a) { return is_modbus(r) ? is_modbus(a) : is_opc(r) ? is_opc(a) : !is_modbus(a) && !is_opc(a); }
 bool uses_network(Role r) { return r != Role::RtuSlave && r != Role::RtuMaster; }
 
 bool parse_ip(const std::string& text, uint32_t& out) {
@@ -30,6 +41,27 @@ bool parse_ip(const std::string& text, uint32_t& out) {
   if (inet_pton(AF_INET, text.c_str(), &a) != 1) return false;
   out = ntohl(a.s_addr);
   return true;
+}
+
+std::string endpoint_url(const std::string& text) {
+  std::string t = text;
+  while (!t.empty() && t.back() == ' ') t.pop_back();
+  while (!t.empty() && t.front() == ' ') t.erase(0, 1);
+  const std::string scheme = "opc.tcp://";
+  if (t.find("://") == std::string::npos) t = scheme + t;
+  for (size_t i = 0; i < std::min(t.size(), scheme.size()); ++i) if (t[i] >= 'A' && t[i] <= 'Z') t[i] = static_cast<char>(t[i] + 32);
+  if (t.rfind(scheme, 0) != 0 || t.find_first_of(" \t\"") != std::string::npos) return "";
+  const size_t path = std::min(t.find('/', scheme.size()), t.size());
+  std::string host = t.substr(scheme.size(), path - scheme.size());
+  const size_t bracket = host.rfind(']'), colon = host.rfind(':');
+  if (host.empty() || colon == 0) return "";
+  if (colon == std::string::npos || (bracket != std::string::npos && colon < bracket)) {
+    host += ":4840";
+  } else {
+    const std::string port = host.substr(colon + 1);
+    if (port.empty() || port.size() > 5 || port.find_first_not_of("0123456789") != std::string::npos || std::stoi(port) < 1 || std::stoi(port) > 65535) return "";
+  }
+  return scheme + host + t.substr(path);
 }
 
 std::string ip_text(uint32_t ip) {
@@ -111,6 +143,25 @@ Profile sample(Role role) {
     }
     return p;
   }
+  if (is_opc(role)) {
+    p.signals = {
+        make("Pump run", Area::OpcWrite, 0, Type::Bool, Wave::Manual, 0, 1, 10),
+        make("Level high", Area::OpcRead, 0, Type::Bool, Wave::Manual, 0, 1, 12),
+        make("Tank level", Area::OpcRead, 0, Type::F32, Wave::Manual, 0, 100, 30, "%"),
+        make("Temperature", Area::OpcRead, 0, Type::F64, Wave::Manual, 20, 65, 60, "\xC2\xB0" "C"),
+        make("Speed setpoint", Area::OpcWrite, 0, Type::U16, Wave::Manual, 0, 1500, 10, "rpm"),
+        make("Batch counter", Area::OpcRead, 0, Type::U32, Wave::Manual, 0, 1000000, 5),
+    };
+    p.signals[2].value = 55;
+    p.signals[3].value = 21.5;
+    p.signals[4].value = 750;
+    p.port = 4840;
+    if (master) {
+      p.ip = "192.168.0.1";
+      for (auto& s : p.signals) s.node = "ns=1;s=" + s.name;
+    }
+    return p;
+  }
   // PROFINET: slot 1 = 8 bytes in, slot 2 = 8 bytes out (see profinet/gsdml.cpp for the modules).
   p.signals = {
       make("Level high", Area::PnInput, 0, Type::Bool, Wave::Manual, 0, 1, 12),
@@ -147,10 +198,25 @@ std::string check(const Profile& p) {
   if (is_modbus(p.role)) {
     if (p.port < 1 || p.port > 65535) return "The port must be 1 to 65535";
     const bool rtu = !uses_network(p.role);
-    if (rtu ? p.unit < 1 || p.unit > 247 : p.unit < 0 || p.unit > 255) return rtu ? "The slave ID must be 1 to 247" : "The unit ID must be 0 to 255";
-    if (p.role == Role::TcpClient && (!parse_ip(p.server_ip, ip) || ip == 0)) return "The server's IP address isn't valid";
+    if (rtu ? p.unit < 1 || p.unit > 247 : p.unit < 0 || p.unit > 255) return rtu ? "The device ID must be 1 to 247" : "The device ID must be 0 to 255";
+    if (p.role == Role::TcpClient && (!parse_ip(p.server_ip, ip) || ip == 0)) return "The device's IP address isn't valid";
     if (is_master(p.role) && p.poll_ms < 10) return "The poll time must be 10 ms or more";
     if (is_master(p.role) && p.timeout_ms < 50) return "The timeout must be 50 ms or more";
+  } else if (is_opc(p.role)) {
+    if (p.port < 1 || p.port > 65535) return "The port must be 1 to 65535";
+    if (is_master(p.role) && endpoint_url(p.endpoint).empty()) return "The server's address should look like 192.168.0.10:4840";
+    if (is_master(p.role) && p.poll_ms < 50) return "The poll time must be 50 ms or more";
+    if (is_master(p.role) && p.timeout_ms < 50) return "The timeout must be 50 ms or more";
+    if (p.user.empty() && !p.password.empty()) return "A password needs a user name";
+    std::set<std::string> ids;
+    for (const auto& s : p.signals) {
+      if (is_master(p.role)) {
+        if (s.node.empty()) return s.name + ": needs the server's node ID";
+        continue;
+      }
+      if (!s.node.empty() && (s.node.rfind("ns=1;", 0) != 0 || s.node.size() < 8 || s.node[6] != '=')) return s.name + ": the node ID should look like ns=1;s=Name";
+      if (!ids.insert(s.node.empty() ? "ns=1;s=" + s.name : s.node).second) return s.name + ": another signal has the same name or node ID";
+    }
   } else {
     // A device may start without a name, like a new one from the box: the PLC or a tool names it.
     if (p.role != Role::PnDevice || !p.station.empty())
@@ -164,7 +230,7 @@ std::string check(const Profile& p) {
     }
   }
   for (const auto& s : p.signals) {
-    if (is_modbus(s.area) != is_modbus(p.role)) return s.name + ": the address type doesn't fit this role";
+    if (!fits(p.role, s.area)) return s.name + ": the address type doesn't fit this role";
     if (const std::string e = check(s); !e.empty()) return s.name + ": " + e;
   }
   return "";
@@ -174,11 +240,12 @@ std::string check(const Profile& p) {
 
 namespace {
 
-const char* const kAreaKeys[] = {"coil", "discrete", "holding", "input", "pn_input", "pn_output"};
+const char* const kAreaKeys[] = {"coil", "discrete", "holding", "input", "pn_input", "pn_output", "opc_write", "opc_read"};
 const char* const kTypeKeys[] = {"bool", "uint8", "int8", "uint16", "int16", "uint32", "int32", "float32", "float64"};
 const char* const kOrderKeys[] = {"abcd", "cdab", "badc", "dcba"};
 const char* const kWaveKeys[] = {"manual", "ramp", "sine", "square", "random", "counter"};
-const char* const kRoleKeys[] = {"modbus_tcp_server", "modbus_tcp_client", "modbus_rtu_slave", "modbus_rtu_master", "profinet_device", "profinet_controller"};
+const char* const kRoleKeys[] = {"modbus_tcp_server", "modbus_tcp_client", "modbus_rtu_slave", "modbus_rtu_master", "profinet_device", "profinet_controller",
+                                  "opcua_server", "opcua_client"};
 
 std::string lower(std::string s) {
   for (char& c : s) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c + 32);
@@ -220,7 +287,12 @@ Bytes unhex(const std::string& s) {
 json signal_json(const Signal& s) {
   json j{{"name", s.name}, {"area", kAreaKeys[static_cast<int>(s.area)]}, {"address", s.address}, {"type", kTypeKeys[static_cast<int>(s.type)]},
          {"wave", kWaveKeys[static_cast<int>(s.wave)]}, {"value", s.value}, {"min", s.min}, {"max", s.max}, {"period", s.period_s}, {"scale", s.scale}};
-  if (!is_modbus(s.area)) j["slot"] = s.slot;
+  if (is_opc(s.area)) {
+    j.erase("address"), j.erase("scale");
+    if (!s.node.empty()) j["node"] = s.node;
+  } else if (!is_modbus(s.area)) {
+    j["slot"] = s.slot;
+  }
   if (s.type == Type::Bool) j["bit"] = s.bit;
   if (type_bytes(s.type) >= 2) j["order"] = kOrderKeys[static_cast<int>(s.order)];
   if (!s.unit.empty()) j["unit"] = s.unit;
@@ -250,6 +322,7 @@ Signal signal_from(const json& j) {
   get(j, "period", s.period_s);
   get(j, "scale", s.scale);
   get(j, "unit", s.unit);
+  get(j, "node", s.node);
   return s;
 }
 
@@ -314,6 +387,10 @@ std::string to_json(const Profile& p) {
     if (is_master(p.role)) j.update({{"poll_ms", p.poll_ms}, {"timeout_ms", p.timeout_ms}});
     else j.update({{"any_unit", p.any_unit}, {"allow_unlisted", p.allow_unlisted}, {"delay_ms", p.delay_ms}});
     if (p.role == Role::TcpClient) j["server_ip"] = p.server_ip;
+  } else if (is_opc(p.role)) {
+    j.update({{"user", p.user}, {"password", p.password}, {"encrypt", p.encrypt}});
+    if (is_master(p.role)) j.update({{"endpoint", p.endpoint}, {"poll_ms", p.poll_ms}, {"timeout_ms", p.timeout_ms}});
+    else j["port"] = p.port;
   } else {
     j["station"] = p.station;
     if (p.role == Role::PnController) {
@@ -338,6 +415,7 @@ bool from_json(const std::string& text, Profile& p, std::string& error) {
   if (r < 0) return error = "The configuration has no known role", false;
   p = Profile{};
   p.role = static_cast<Role>(r);
+  if (is_opc(p.role)) p.port = 4840;
   get(j, "name", p.name);
   get(j, "interface", p.iface);
   get(j, "set_ip", p.set_ip);
@@ -346,6 +424,10 @@ bool from_json(const std::string& text, Profile& p, std::string& error) {
   get(j, "server_ip", p.server_ip);
   get(j, "port", p.port);
   get(j, "unit", p.unit);
+  get(j, "endpoint", p.endpoint);
+  get(j, "user", p.user);
+  get(j, "password", p.password);
+  get(j, "encrypt", p.encrypt);
   get(j, "any_unit", p.any_unit);
   get(j, "allow_unlisted", p.allow_unlisted);
   get(j, "delay_ms", p.delay_ms);
@@ -419,12 +501,12 @@ std::vector<std::string> split_csv(const std::string& line, char sep) {
 }  // namespace
 
 std::string to_csv(const std::vector<Signal>& signals) {
-  std::string out = "name,area,slot,address,bit,type,order,wave,value,min,max,period,scale,unit\n";
+  std::string out = "name,area,slot,address,bit,type,order,wave,value,min,max,period,scale,unit,node\n";
   for (const auto& s : signals) {
-    out += csv_field(s.name) + "," + kAreaKeys[static_cast<int>(s.area)] + "," + (is_modbus(s.area) ? "" : std::to_string(s.slot)) + "," +
+    out += csv_field(s.name) + "," + kAreaKeys[static_cast<int>(s.area)] + "," + (is_modbus(s.area) || is_opc(s.area) ? "" : std::to_string(s.slot)) + "," +
            std::to_string(s.address) + "," + std::to_string(s.bit) + "," + kTypeKeys[static_cast<int>(s.type)] + "," +
            kOrderKeys[static_cast<int>(s.order)] + "," + kWaveKeys[static_cast<int>(s.wave)] + "," + number(s.value) + "," + number(s.min) + "," +
-           number(s.max) + "," + number(s.period_s) + "," + number(s.scale) + "," + csv_field(s.unit) + "\n";
+           number(s.max) + "," + number(s.period_s) + "," + number(s.scale) + "," + csv_field(s.unit) + "," + csv_field(s.node) + "\n";
   }
   return out;
 }
@@ -437,8 +519,9 @@ bool from_csv(const std::string& text, std::vector<Signal>& signals, std::string
   std::map<std::string, size_t> col;
   const auto head = split_csv(line, sep);
   for (size_t i = 0; i < head.size(); ++i) col[lower(head[i])] = i;
-  for (const char* need : {"name", "area", "address", "type"})
+  for (const char* need : {"name", "area", "type"})
     if (!col.count(need)) return error = std::string("The first line has no column \"") + need + "\"", false;
+  if (!col.count("address") && !col.count("node")) return error = "The first line has no column \"address\" or \"node\"", false;
   std::vector<Signal> out;
   for (int n = 2; std::getline(in, line); ++n) {
     const auto f = split_csv(line, sep);
@@ -480,6 +563,7 @@ bool from_csv(const std::string& text, std::vector<Signal>& signals, std::string
     s.period_s = num("period", 10);
     s.scale = num("scale", 1);
     s.unit = at("unit");
+    s.node = at("node");
     if (!ok) return false;
     if (const std::string e = check(s); !e.empty()) return error = where + e, false;
     out.push_back(std::move(s));

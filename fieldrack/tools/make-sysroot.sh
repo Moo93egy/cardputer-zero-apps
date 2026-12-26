@@ -16,7 +16,7 @@ sudo apt-get install -y -qq g++-aarch64-linux-gnu
 TMP="$(mktemp -d)"
 (cd "$TMP" && apt-get download libc6:arm64 libc6-dev:arm64 linux-libc-dev:arm64 \
   libfreetype-dev:arm64 libfreetype6:arm64 zlib1g:arm64 zlib1g-dev:arm64 libpng16-16t64:arm64 libbrotli1:arm64 \
-  libbz2-1.0:arm64 libstdc++6:arm64 libgcc-s1:arm64)
+  libbz2-1.0:arm64 libssl3t64:arm64 libssl-dev:arm64 libstdc++6:arm64 libgcc-s1:arm64)
 mkdir -p "$SYSROOT"
 for d in "$TMP"/*.deb; do dpkg-deb -x "$d" "$SYSROOT"; done
 echo "sysroot ready: $SYSROOT"
