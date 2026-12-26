@@ -38,7 +38,7 @@ Each app has its own folder, and its README explains the keys and features.
 | **ProxZero** | Manage Proxmox VE: VMs, containers, consoles, backups and snapshots | [`proxmox/`](proxmox/) | Store |
 | **KeeZero** | KeePass password manager with editing, 2FA codes and a web console | [`keepass/`](keepass/) | Store |
 | **ZeroShark** | Wireshark-style packet capture that saves `.pcap` to SD card or USB | [`zeroshark/`](zeroshark/) | Store |
-| **FieldRack** | Modbus and PROFINET simulator: plays a device or a controller over Ethernet or RS-485, with your own signals and values | [`fieldrack/`](fieldrack/) | [`dist/`](dist/) |
+| **FieldRack** | Modbus, PROFINET and OPC UA simulator: plays a device or connects to one over Ethernet or RS-485, with your own signals and values | [`fieldrack/`](fieldrack/) | [`dist/`](dist/) |
 | **LabDash** | Homelab dashboard: Pi-hole, Proxmox, Docker, Home Assistant, TrueNAS and more | [`homelab-dashboard/`](homelab-dashboard/) | [`dist/`](dist/) |
 | **ZeroLink** | Phone companion for Android, and for iPhone in the browser: Wi-Fi setup, app installs, files and device info | [`companion/`](companion/) | [`dist/`](dist/), with the [Android app](https://github.com/Moo93egy/cardputer-zero-apps/raw/main/dist/ZeroLink.apk) |
 
@@ -120,10 +120,10 @@ curl -fLo /tmp/keezero.deb https://raw.githubusercontent.com/Moo93egy/cardputer-
 curl -fLo /tmp/zeroshark.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/zeroshark_0.1.0_arm64.deb && sudo apt install -y /tmp/zeroshark.deb
 ```
 
-**FieldRack** 0.2.0, only here
+**FieldRack** 0.3.0, only here
 
 ```sh
-curl -fLo /tmp/fieldrack.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/40af6ac7edb0e09cac84988d503551a6b3c19dc7/dist/fieldrack_0.2.0_arm64.deb && sudo apt install -y /tmp/fieldrack.deb
+curl -fLo /tmp/fieldrack.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/f8e1a07b9e9a2e6be4010affa53db8390e9d5527/dist/fieldrack_0.3.0_arm64.deb && sudo apt install -y /tmp/fieldrack.deb
 ```
 
 **LabDash** 0.2.0, only here
