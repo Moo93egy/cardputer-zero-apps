@@ -26,7 +26,7 @@ int main(void)
         CHECK(nav.depth >= 0 && nav.depth < BEV_DEPTH - 1);
         if (v.sel >= 0 && !v.is_map && (!v.is_scene || v.scene_menu)) CHECK(v.rows[v.sel].kind == BEV_ROW_ACTION);
         if (v.scene_menu) CHECK(v.n_rows <= 4);                 // fits under the town scene
-        if (!v.is_map && !(v.is_scene && !v.scene_menu) && v.screen != BEV_DECISION && v.screen != BEV_GAMEOVER) {
+        if (!v.is_map && !(v.is_scene && !v.scene_menu) && v.screen != BEV_DECISION && v.screen != BEV_GAMEOVER && v.screen != BEV_ENDING) {
             int back = 0;                                       // every menu can be left with a short press
             for (int r = 0; r < v.n_rows; r++) back |= !strcmp(v.rows[r].text, "Back") || !strncmp(v.rows[r].text, "No,", 3);
             CHECK(back);
@@ -123,9 +123,9 @@ int main(void)
     // list screens reached directly
     {
         static const int direct[] = { BEV_ACHIEVEMENTS, BEV_HEROES, BEV_CHRONICLE, BEV_SETTINGS, BEV_RIVAL,
-                                      BEV_RESEARCH, BEV_LAWS, BEV_WORKS, BEV_CHART, BEV_FAMILIES };
+                                      BEV_RESEARCH, BEV_LAWS, BEV_WORKS, BEV_CHART, BEV_FAMILIES, BEV_DEAL, BEV_WAYS };
         for (unsigned k = 0; k < sizeof(direct) / sizeof(direct[0]); k++) {
-            nav.depth = 1; nav.scr[1] = (bev_screen_t)direct[k]; nav.arg[1] = direct[k] == BEV_RIVAL ? 1 : 0; nav.sel[1] = 0;
+            nav.depth = 1; nav.scr[1] = (bev_screen_t)direct[k]; nav.arg[1] = direct[k] == BEV_RIVAL || direct[k] == BEV_DEAL ? 1 : 0; nav.sel[1] = 0;
             bev_build(&nav, &g, &v); seen[v.screen]++; CHECK(v.screen == direct[k] && v.n_rows > 0);
         }
     }
@@ -151,6 +151,39 @@ int main(void)
     }
     { char t[64] = "Launch a rocket to Mars, air for 3 months"; be_era_text(BE_ERA_DRAGONS, t, sizeof(t));
       printf("dragons: %s\n", t); CHECK(!strcmp(t, "Fly a dragon to Skyhold, wards for 3 months")); }
+    // a victory: its screen covers everything, the run is listed once, and the world can go on
+    for (int kind = 1; kind < BE_END_COUNT; kind++) {
+        be_init(&g, 21); bev_init(&nav); nav.help_seen = ~0u;
+        for (int k = 0; k < 12; k++) { g.decision = 0; be_step(&g); }
+        g.decision = 0; g.ext.ended = 1; g.ext2.ending = (uint8_t)kind; g.ext2.won = (uint8_t)(1u << (kind - 1));
+        CHECK(bev_check_run(&nav, &g) && !bev_check_run(&nav, &g) && nav.runs[0].score && nav.runs[0].won == g.ext2.won && !nav.runs[1].score);
+        bev_build(&nav, &g, &v); seen[v.screen]++;
+        CHECK(v.screen == BEV_ENDING && v.ending == kind && v.n_rows == 3 && v.sel == 0 && strstr(v.info[3], "#1") && v.body[0] && (v.is_map || v.picture));
+        uint32_t before = g.months;
+        be_step(&g); CHECK(g.months == before);                         // time waits
+        bev_key(&nav, &g, BEV_KEY_DOWN); bev_key(&nav, &g, BEV_KEY_OK); bev_build(&nav, &g, &v); seen[v.screen]++;
+        CHECK(v.screen == BEV_RUNS && v.n_rows == 2);
+        bev_key(&nav, &g, BEV_KEY_BACK); bev_build(&nav, &g, &v); CHECK(v.screen == BEV_ENDING);
+        bev_key(&nav, &g, BEV_KEY_UP); bev_build(&nav, &g, &v); CHECK(v.sel == 2);   // all three rows can be reached
+        bev_key(&nav, &g, BEV_KEY_DOWN); bev_key(&nav, &g, BEV_KEY_OK); bev_build(&nav, &g, &v);
+        CHECK(v.screen == BEV_WORLD && g.ext.ended == 2);
+        be_step(&g); CHECK(g.months == before + 1);
+        g.decision = 0; g.ext.ended = 1; nav.sel[BEV_DEPTH - 1] = 2;
+        bev_key(&nav, &g, BEV_KEY_OK); bev_build(&nav, &g, &v); CHECK(v.screen == BEV_CONFIRM_NEW);
+    }
+    // talks: a drastic step waits for a second Enter, and moving away calls it off
+    be_init(&g, 31); bev_init(&nav); nav.help_seen = ~0u;
+    nav.depth = 1; nav.scr[1] = BEV_DEAL; nav.arg[1] = (int16_t)(1 | be_deal_group(BE_X_WAR) << 2); nav.sel[1] = 0;
+    bev_build(&nav, &g, &v);
+    for (int i = 0; i < v.n_rows && v.rows[v.sel].arg != (1 | BE_X_WAR << 2); i++) { bev_key(&nav, &g, BEV_KEY_DOWN); bev_build(&nav, &g, &v); }
+    CHECK(v.ruler == 1 && v.rows[v.sel].arg == (1 | BE_X_WAR << 2));
+    bev_key(&nav, &g, BEV_KEY_OK); bev_build(&nav, &g, &v); CHECK(!g.nation[0].war && strstr(v.rows[v.sel].hint, "again"));
+    bev_key(&nav, &g, BEV_KEY_DOWN); bev_key(&nav, &g, BEV_KEY_UP); bev_key(&nav, &g, BEV_KEY_OK); CHECK(!g.nation[0].war);
+    bev_key(&nav, &g, BEV_KEY_OK); CHECK(g.nation[0].war == 2);
+    g.nation[1].alive = 0; bev_build(&nav, &g, &v); CHECK(v.screen == BEV_WORLD);       // that people is gone
+    // every question has a picture or a face
+    be_init(&g, 32); nav.depth = 0;
+    for (int d = 1; d < BE_D_COUNT; d++) { g.decision = (uint8_t)d; g.d_a = 1; g.d_b = 0; bev_build(&nav, &g, &v); CHECK(v.screen == BEV_DECISION && v.question && (v.picture || v.ruler) && v.n_rows == 2); }
     // nothing on any screen still talks about the Passport's three buttons, and help fits its popup
     for (int s = 0; s < BEV_SCREEN_COUNT; s++) {
         const char *h = bev_help_text(s);

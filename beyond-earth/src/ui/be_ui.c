@@ -4,6 +4,7 @@
 // Town menus cover the right half. Lists and charts use the full width.
 #include "be_ui.h"
 #include "be_art.h"
+#include "be_picture.h"
 
 #include "lvgl.h"
 #include <stdio.h>
@@ -20,6 +21,11 @@
 #define LIST_END (H - HINT_H - 1)
 #define ROW_H 17
 #define VIS 7
+#define PIC_W 124                       // the painting beside a question
+#define PIC_H 104
+#define FACE_W 80                       // a ruler beside a list
+#define SIGN 16                         // the sign of the age
+#define RICON 14                        // icons in the rows
 #define CHART_W 308
 #define CHART_H 100
 
@@ -60,6 +66,9 @@ static uint16_t s_chart_buf[CHART_W * CHART_H];
 static lv_obj_t *s_chart, *s_chart_top, *s_chart_from, *s_chart_to, *s_chart_name[BE_NATIONS];
 static uint16_t s_stat_buf[STAT_W * STAT_H], s_icon_buf[3][ICON_W * STAT_H];
 static uint16_t s_face_buf[ART_FACE * ART_FACE];
+static uint16_t s_pic_buf[ART_PIC_MAX_W * ART_PIC_MAX_H];
+static lv_obj_t *s_pic, *s_age, *s_row_icon[VIS];
+static uint8_t s_age_buf[SIGN * SIGN], s_ricon_buf[ART_I_COUNT][RICON * RICON];
 
 // where the followed person stands in the scene (town pixels), filled in by art_town
 static int s_focus = -1, s_focus_x;
@@ -109,6 +118,15 @@ static lv_obj_t *pixels(lv_obj_t *parent, uint16_t *buf, int w, int h, int x, in
         lv_image_set_inner_align(c, LV_IMAGE_ALIGN_STRETCH);
         lv_image_set_antialias(c, false);
     }
+    return c;
+}
+// a picture that only says how much of each point is covered; its colour comes from the style
+static lv_obj_t *stencil(lv_obj_t *parent, uint8_t *buf, int size, uint32_t color)
+{
+    lv_obj_t *c = lv_canvas_create(parent);
+    lv_canvas_set_buffer(c, buf, size, size, LV_COLOR_FORMAT_A8);
+    lv_obj_set_style_image_recolor(c, lv_color_hex(color), 0);
+    lv_obj_set_style_image_recolor_opa(c, LV_OPA_COVER, 0);
     return c;
 }
 static void show(lv_obj_t *o, bool on)
@@ -194,6 +212,11 @@ void be_ui_create(void)
     lv_label_set_long_mode(s_mtitle, LV_LABEL_LONG_DOT);
     s_mhint = label(s_menu, F12, k_col[5], 8, 100, MENU_W - 16);
     lv_label_set_long_mode(s_mhint, LV_LABEL_LONG_WRAP);
+    s_age = box(s_scene, 3, 3, SIGN + 4, SIGN + 4, PANEL, 5);
+    lv_obj_set_style_bg_opa(s_age, LV_OPA_70, 0);
+    lv_obj_set_pos(stencil(s_age, s_age_buf, SIGN, k_col[3]), 2, 2);
+    s_pic = pixels(scr, s_pic_buf, PIC_W, PIC_H, 6, HEAD_H + 2, 1);
+    for (int i = 1; i < ART_I_COUNT; i++) art_icon(s_ricon_buf[i], RICON, i);
     s_face = pixels(scr, s_face_buf, ART_FACE, ART_FACE, 4, 4, 1);
 
     s_chart = pixels(scr, s_chart_buf, CHART_W, CHART_H, 6, HEAD_H + 2, 1);
@@ -206,6 +229,8 @@ void be_ui_create(void)
         s_row_bg[i] = box(scr, 4, 0, W - 8, ROW_H, BG, 4);
         s_row_txt[i] = label(s_row_bg[i], F14, k_col[0], 6, 0, 120);
         lv_obj_set_height(s_row_txt[i], 17);
+        s_row_icon[i] = stencil(s_row_bg[i], s_ricon_buf[ART_I_COIN], RICON, k_col[3]);
+        lv_obj_set_pos(s_row_icon[i], 4, 1);
         s_row_val[i] = label(s_row_bg[i], F12, DIM, 0, 1, 92);
         lv_obj_set_height(s_row_val[i], 15);
         lv_obj_set_style_text_align(s_row_val[i], LV_TEXT_ALIGN_RIGHT, 0);
@@ -369,6 +394,7 @@ static int camera(const bev_view_t *v, uint32_t now)
 void be_ui_animate(const be_game_t *g, const bev_view_t *v)
 {
     uint32_t now = lv_tick_get();
+    art_victory = v->ending != 0;
     if (v->is_map) {
         int sel = -1;
         for (int i = 0; i < BE_CITIES && v->cur_kind == 0; i++)
@@ -384,11 +410,41 @@ void be_ui_animate(const be_game_t *g, const bev_view_t *v)
     lv_obj_invalidate(s_canvas);
 }
 
+// Paint the picture of this screen, once. Returns its width, 0 = none.
+static int render_picture(const be_game_t *g, const bev_view_t *v, int *height)
+{
+    static uint32_t key;
+    int w = v->ending ? W - MENU_W : v->ruler && !v->question ? FACE_W : PIC_W, h = v->ending ? SCENE_H : v->ruler ? w * 9 / 8 : PIC_H;
+    bool on = v->picture || v->ruler;
+    show(s_pic, on);
+    if (!on) return 0;
+    if (v->ruler && v->question) { w = 92; h = w * 9 / 8; }
+    uint32_t k = v->ruler ? g->map_seed * 31u + (uint32_t)(v->ruler << 24 | w << 16) + g->nation[v->ruler].leader_age * 8u + g->nation[v->ruler].leader_trait
+                          : (uint32_t)(v->picture << 16 | g->era << 12 | w) | 1u << 31;
+    if (v->ruler) for (const char *c = g->nation[v->ruler].leader; *c; c++) k = k * 33u + (uint8_t)*c;
+    if (k != key) {
+        key = k;
+        if (v->ruler) art_ruler(s_pic_buf, w, g, v->ruler);
+        else art_picture(s_pic_buf, w, w, h, v->picture, g->era);
+        lv_canvas_set_buffer(s_pic, s_pic_buf, w, h, LV_COLOR_FORMAT_RGB565);
+        lv_obj_set_size(s_pic, w, h);
+        lv_obj_invalidate(s_pic);
+    }
+    lv_obj_set_pos(s_pic, v->ending ? 0 : 6, v->ending ? 0 : HEAD_H + 2);
+    *height = h;
+    return w;
+}
+
 static void render_scene(const be_game_t *g, const bev_view_t *v, int speed)
 {
     if (v->is_map) render_stats(g);
     be_ui_animate(g, v);
+    static int age;
+    int now_age = v->is_map || v->is_scene ? g->ext4.age : 0;
+    if (now_age && now_age != age) { art_age_sign(s_age_buf, SIGN, now_age); lv_obj_invalidate(s_age); }
+    age = now_age ? now_age : age;
     bool face = v->is_scene && v->focus >= 0;
+    show(s_age, now_age && !v->ending && !(face && v->scene_menu));
     show(s_face, face);
     if (face) {
         art_face(s_face_buf, g, v->focus, lv_tick_get());
@@ -448,7 +504,12 @@ static void render_list(const bev_view_t *v, int x, int y, int w, int list_end, 
         lv_obj_set_style_outline_width(s_row_bg[i], sel ? 1 : 0, 0);
         lv_obj_set_style_outline_color(s_row_bg[i], lv_color_hex(k_col[3]), 0);
         if (sel) lv_obj_move_foreground(s_row_bg[i]);
-        int inner = w - 12;
+        int ix = r->icon && r->icon < ART_I_COUNT ? RICON + 5 : 0;             // room for the icon
+        show(s_row_icon[i], ix > 0);
+        if (ix && lv_canvas_get_buf(s_row_icon[i]) != s_ricon_buf[r->icon])
+            lv_canvas_set_buffer(s_row_icon[i], s_ricon_buf[r->icon], RICON, RICON, LV_COLOR_FORMAT_A8);
+        lv_obj_set_x(s_row_txt[i], 6 + ix);
+        int inner = w - 12 - ix;
         int vw = r->bar >= 0 ? 144 : r->value[0] ? (w > 200 ? 110 : 56) : 0;   // room for the value or the bar
         if (r->bar < 0 && r->value[0]) {                                       // no more than the value needs
             lv_point_t p;
@@ -482,14 +543,14 @@ static void render_chart(const be_game_t *g, int what)
     lv_obj_invalidate(s_chart);
     art_fmt_num(b, sizeof(b), top);
     set_text(s_chart_top, b);
-    snprintf(b, sizeof(b), "%d", g->hist_year0);
+    snprintf(b, sizeof(b), "%d", g->ext3.hist_year0);
     set_text(s_chart_from, b);
-    snprintf(b, sizeof(b), "%d", g->hist_year0 + (g->hist_n ? g->hist_n - 1 : 0) * g->hist_step);
+    snprintf(b, sizeof(b), "%d", g->ext3.hist_year0 + (g->ext3.hist_n ? g->ext3.hist_n - 1 : 0) * g->ext3.hist_step);
     set_text(s_chart_to, b);
     lv_obj_align(s_chart_to, LV_ALIGN_BOTTOM_RIGHT, -3, -2);
     for (int n = 0; n < BE_NATIONS; n++) {                      // two names on each line, with the latest value
         char num[12], t[40];
-        art_fmt_num(num, sizeof(num), be_hist(g, n, what, g->hist_n - 1));
+        art_fmt_num(num, sizeof(num), be_hist(g, n, what, g->ext3.hist_n - 1));
         snprintf(t, sizeof(t), g->nation[n].alive ? "%s  %s" : "%s  fallen", g->nation[n].name, num);
         set_text(s_chart_name[n], t);
         lv_obj_set_pos(s_chart_name[n], 10 + (n & 1) * 156, HEAD_H + CHART_H + 5 + (n >> 1) * 13);
@@ -498,7 +559,8 @@ static void render_chart(const be_game_t *g, int what)
 
 void be_ui_render(const be_game_t *g, const bev_view_t *v, int speed)
 {
-    bool scene = v->is_map || v->is_scene, list = !scene;
+    bool scene = v->is_map || v->is_scene || v->ending, list = !scene;
+    int ph = 0, pw = render_picture(g, v, &ph);
     const char *hint = (v->sel >= 0 && v->sel < v->n_rows) ? v->rows[v->sel].hint : "";
     show(s_scene, scene);
     show(s_menu, v->scene_menu);
@@ -513,14 +575,22 @@ void be_ui_render(const be_game_t *g, const bev_view_t *v, int speed)
 
     if (v->scene_menu) {
         set_text(s_mtitle, v->title);
-        render_list(v, W - MENU_W + 4, 23, MENU_W - 8, 23 + 4 * ROW_H, PANEL);
-        lv_obj_set_y(s_mhint, 23 + (v->n_rows < 4 ? v->n_rows : 4) * ROW_H + 6);
-        set_text(s_mhint, hint);
+        int vis = v->n_rows < 4 ? v->n_rows : 4, top = v->ending ? H - vis * ROW_H - 3 : 23;
+        const char *t = v->ending ? v->body : hint;                  // an ending: its story above the choices
+        render_list(v, W - MENU_W + 4, top, MENU_W - 8, top + vis * ROW_H, PANEL);
+        lv_obj_set_y(s_mhint, v->ending ? 23 : top + vis * ROW_H + 6);
+        lv_obj_set_style_text_color(s_mhint, lv_color_hex(k_col[v->ending ? 0 : 5]), 0);
+        lv_obj_set_style_text_font(s_mhint, v->ending && text_h(t, F12, MENU_W - 16) > top - 25 ? F10 : F12, 0);
+        set_text(s_mhint, t);
     } else if (scene) {
         for (int i = 0; i < VIS; i++) show(s_row_bg[i], false);
     } else {
         render_clock(g, speed, s_ldate, s_lspeed, 6);
         set_text(s_title, v->title);
+        lv_point_t tw;
+        lv_text_get_size(&tw, v->title, F14, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        lv_obj_set_style_text_font(s_title, tw.x > W - 124 ? F12 : F14, 0);
+        lv_obj_set_y(s_title, tw.x > W - 124 ? 2 : 1);
         int y = HEAD_H + 1;
         lv_obj_set_y(s_hint, v->chart ? H - 17 : H - HINT_H);
         if (v->chart) {
@@ -528,12 +598,23 @@ void be_ui_render(const be_game_t *g, const bev_view_t *v, int speed)
             for (int i = 0; i < VIS; i++) show(s_row_bg[i], false);
             set_text(s_hint, hint);
         } else {
+        int x = pw ? pw + 12 : 4, w = W - x - 4, end = LIST_END;
         if (v->body[0]) {
+            int room = v->question ? PIC_H : pw ? 36 : H;
+            const lv_font_t *f = text_h(v->body, F12, w - 8) <= room ? F12 : F10;
+            lv_obj_set_pos(s_body, x + 4, HEAD_H + 1);
+            lv_obj_set_width(s_body, w - 8);
+            lv_obj_set_style_text_font(s_body, f, 0);
             set_text(s_body, v->body);
-            y += text_h(v->body, F12, W - 16) + 4;
+            y += text_h(v->body, f, w - 8) + 4;
         }
-        render_list(v, 4, y, W - 8, LIST_END, BG);
-        set_text(s_hint, hint);
+        if (v->question) {                       // the choices use the full width, under the picture
+            end = H - 2;
+            y = end - v->n_rows * ROW_H;
+            x = 4; w = W - 8;
+        }
+        render_list(v, x, y, w, end, BG);
+        set_text(s_hint, v->question ? "" : hint);
         }
     }
     show(s_help, v->help[0] != 0);

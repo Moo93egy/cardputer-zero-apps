@@ -199,6 +199,13 @@ class Game {
     store_.save_settings(nav_);
   }
 
+  // A finished run goes into the list of best runs once.
+  void check_run() {
+    if (!bev_check_run(&nav_, &game_)) return;
+    if (!sleeping_) audio::play(game_.game_over ? BEV_SFX_WAR : BEV_SFX_FANFARE);
+    apply_settings();
+  }
+
   // The world clock: slow while the screen sleeps, stopped while a popup or a decision waits.
   void step_world() {
     if (nav_.scr[nav_.depth] == BEV_CONFIRM_NEW) {  // time stands still while a new world is chosen
@@ -210,6 +217,7 @@ class Game {
       last_month_ = now_;
       be_step(&game_);
       dirty_ = true;
+      check_run();
       if (!sleeping_ && game_.log_total != last_log_) {
         const be_log_t* l = be_log_get(&game_, 0);
         if (l && l->kind == BE_LOG_SPACE) audio::play(BEV_SFX_SPACE);

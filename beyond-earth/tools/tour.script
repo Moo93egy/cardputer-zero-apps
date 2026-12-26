@@ -67,6 +67,20 @@ key down
 key enter
 wait 300
 shot 13-rival
+key down
+key down
+key enter
+wait 300
+shot 37-treaties
+key r
+key 1
+key down
+key down
+key down
+key down
+key enter
+wait 300
+shot 38-ways
 key r
 key 4
 wait 300
@@ -97,6 +111,7 @@ key esc
 key down
 key down
 key down
+key down
 key enter
 wait 300
 shot 17-settings
@@ -118,9 +133,38 @@ key m
 key esc
 wait 300
 shot 21-esc
+wait 1900
+key r
+wait 100
+stage ask 7
+wait 1200
+shot 40-question
+stage ask 40 1
+wait 1200
+shot 41-news
+stage ask 0
+stage ending 7
+wait 1200
+shot 42-ending
+key down
+key enter
+wait 300
+shot 43-runs
+key esc
+key up
+key enter
+stage age 1
+key m
+key down
+wait 1500
+shot 44-winter
+key enter
+wait 300
+shot 45-winter-town
 new 1 1 0 5
 play 500
-wait 3500
+stage ask 0
+wait 1500
 key down
 wait 300
 shot 22-dragons
@@ -132,6 +176,7 @@ wait 700
 shot 24-dragon-goal
 new 2 1 0 3
 play 500
+stage ask 0
 key down
 wait 300
 shot 25-sail
@@ -140,6 +185,7 @@ wait 300
 shot 26-sail-town
 new 3 3 0 4
 play 300
+stage ask 0
 key down
 wait 300
 shot 27-fall
