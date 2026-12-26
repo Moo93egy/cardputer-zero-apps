@@ -1,12 +1,28 @@
 # FieldRack
 
+**Version 0.1.0**, not in the Cardputer Zero store yet, available here now. [Install](#install)
+
 A Modbus and PROFINET simulator for the M5Stack Cardputer Zero. Connect the Zero to a PLC, an HMI, a gateway or a
 field device, choose which side it plays, and test the other side without the real machine.
 
 Unofficial app, not affiliated with, certified or endorsed by Schneider Electric, the Modbus Organization or
 PROFIBUS & PROFINET International. **For tests on a bench, never to control a machine people work at.**
 
-![screens](screenshots/sheet.png)
+<p>
+<img src="screenshots/01-start.png" width="320" alt="Saved configurations"> <img src="screenshots/02-roles.png" width="320" alt="Choosing a role">
+<img src="screenshots/05-modbus-server.png" width="320" alt="A Modbus TCP server with live values"> <img src="screenshots/04-signal.png" width="320" alt="Editing a signal">
+<img src="screenshots/09-profinet-controller.png" width="320" alt="A PROFINET controller reading a device"> <img src="screenshots/07-modules.png" width="320" alt="The modules of a PROFINET device">
+</p>
+
+## Install
+
+Paste this into a terminal on the Cardputer Zero:
+
+```sh
+curl -fLo /tmp/fieldrack.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/65a147fe8b62ec886c04f942774ea2ca310e12fe/dist/fieldrack_0.1.0_arm64.deb && sudo apt install -y /tmp/fieldrack.deb
+```
+
+The same command updates an older version.
 
 ## Roles
 

@@ -16,7 +16,7 @@
 | CloudStream ZR | `cloudstream-zr/` | cloudstream-zr | CSZR | not submitted |
 | LabDash | `homelab-dashboard/` | labdash | LDSH | not submitted |
 | FieldRack | `fieldrack/` | fieldrack | FRCK | not submitted |
-| ZeroLink | `companion/` | zerolink | ZLNK | not yet: 0.6.0, which cannot remove other apps, is the version to submit |
+| ZeroLink | `companion/` | zerolink | ZLNK | in review (0.6.0, which cannot remove other apps) |
 
 The version of each app is in its `app-builder.json`. Every listing has English, Simplified Chinese (zh-CN) and
 Arabic (ar) titles and summaries.
