@@ -1,26 +1,28 @@
 # ZeroFlasher
 
-![icon](assets/images/zeroflasher.png)
+**Version 0.1.1**, not in the Cardputer Zero store yet, available here now. [Install](#install)
 
-**Version 0.1.1.** Writes firmware to ESP32 boards from the M5Stack Cardputer Zero, over USB. No computer and no
-internet needed. It also backs boards up, shows and edits their partitions, and has a serial monitor.
+Writes firmware to ESP32 boards from the M5Stack Cardputer Zero, over USB. No computer and no internet needed.
+It also backs boards up, shows and edits their partitions, and has a serial monitor.
+Package `zeroflasher`, share code `ZFLS`.
 
-| Choose what to do | Check before writing | Write |
-|---|---|---|
-| ![board page](screenshots/02-board.png) | ![check page](screenshots/06-plan.png) | ![writing](screenshots/08-writing.png) |
-| ![partitions](screenshots/10-partitions.png) | ![file for another chip](screenshots/04-wrong-chip.png) | ![serial monitor](screenshots/13-monitor.png) |
-
-[All screens](screenshots/sheet.png)
+<p>
+<img src="screenshots/02-board.png" width="320" alt="The board page"> <img src="screenshots/06-plan.png" width="320" alt="The check before writing">
+<img src="screenshots/08-writing.png" width="320" alt="Writing"> <img src="screenshots/10-partitions.png" width="320" alt="The partitions">
+<img src="screenshots/04-wrong-chip.png" width="320" alt="A file for another chip"> <img src="screenshots/13-monitor.png" width="320" alt="The serial monitor">
+</p>
 
 Unofficial app, not affiliated with or endorsed by Espressif Systems. ESP32 is a trademark of Espressif Systems.
 
 ## Install
 
-On the Zero, in a terminal or by SSH:
+Paste this into a terminal on the Cardputer Zero:
 
 ```sh
-curl -fLo /tmp/zeroflasher.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/main/dist/zeroflasher_0.1.1_arm64.deb && sudo apt install -y /tmp/zeroflasher.deb
+curl -fLo /tmp/zeroflasher.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/c66e4bf1cdd5695001dae44963b8abdcb9deb578/dist/zeroflasher_0.1.1_arm64.deb && sudo apt install -y /tmp/zeroflasher.deb
 ```
+
+The same command updates an older version.
 
 ## Use
 
