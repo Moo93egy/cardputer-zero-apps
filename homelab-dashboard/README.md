@@ -9,6 +9,16 @@ Open a tile for everything behind it: every monitor, container, guest, download 
 
 Not an official app of any of the services below.
 
+## Install
+
+**Version 0.2.0**, not in the Cardputer Zero store, available here. Paste this into a terminal on the device:
+
+```sh
+curl -fLo /tmp/labdash.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/labdash_0.2.0_arm64.deb && sudo apt install -y /tmp/labdash.deb
+```
+
+The same command updates an older version.
+
 ## Widgets
 
 | `type` | Service | Tile shows | Detail | Keys |
