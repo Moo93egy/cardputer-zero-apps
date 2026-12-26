@@ -19,7 +19,7 @@ PROFIBUS & PROFINET International. **For tests on a bench, never to control a ma
 Paste this into a terminal on the Cardputer Zero:
 
 ```sh
-curl -fLo /tmp/fieldrack.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/65a147fe8b62ec886c04f942774ea2ca310e12fe/dist/fieldrack_0.1.0_arm64.deb && sudo apt install -y /tmp/fieldrack.deb
+curl -fLo /tmp/fieldrack.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/40af6ac7edb0e09cac84988d503551a6b3c19dc7/dist/fieldrack_0.2.0_arm64.deb && sudo apt install -y /tmp/fieldrack.deb
 ```
 
 The same command updates an older version.
