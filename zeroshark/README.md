@@ -1,5 +1,7 @@
 # ZeroShark
 
+**Version 0.1.0**, in the Cardputer Zero store. [Install](#install)
+
 A pocket network analyzer for the M5Stack Cardputer Zero, in the style of Wireshark: capture
 packets on the Ethernet port (or a USB Ethernet adapter, Wi-Fi, any interface), watch them
 decoded live, and save them as `.pcap` files on the SD card or a USB drive / SSD to open in
@@ -8,6 +10,16 @@ Wireshark on a computer.
 Unofficial app, not affiliated with or endorsed by the Wireshark Foundation.
 
 ![screens](screenshots/sheet.png)
+
+## Install
+
+From the store app on the Cardputer Zero: search for **ZeroShark**. Or paste this into a terminal on the device:
+
+```sh
+curl -fLo /tmp/zeroshark.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/zeroshark_0.1.0_arm64.deb && sudo apt install -y /tmp/zeroshark.deb
+```
+
+The same command updates an older version.
 
 ## Features
 
@@ -82,7 +94,7 @@ shows the `mount` command to run over SSH.
 Environment: `ZEROSHARK_IFACE` (interface to use), `ZEROSHARK_HOME` (settings), `ZEROSHARK_SCRIPT`
 (drive the UI from a script), `ZEROSHARK_HEADLESS` (simulator without a window).
 
-## Install on the device
+## Install your own build
 
     scp dist/zeroshark_0.1.0_arm64.deb pi@<cardputer>:/tmp/
     ssh pi@<cardputer> sudo apt install -y /tmp/zeroshark_0.1.0_arm64.deb

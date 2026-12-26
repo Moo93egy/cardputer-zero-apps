@@ -1,10 +1,25 @@
 # Dirt Duel
 
+**Version 0.2.0**, waiting for review in the Cardputer Zero store, available here now. [Install](#install)
+
 Turn-based tank battles for two on the M5Stack Cardputer Zero, in the tradition of the classic artillery games:
 pick weapons in turn, set angle and power, fire. The ground blasts away, tanks never break, and the most points
 after ten shots each win.
 
-![A battle](screenshots/01-battle.png)
+<p>
+<img src="screenshots/01-battle.png" width="320" alt="A battle"> <img src="screenshots/03-blast.png" width="320" alt="A hit">
+<img src="screenshots/02-pick.png" width="320" alt="Picking weapons"> <img src="screenshots/05-result.png" width="320" alt="The result">
+</p>
+
+## Install
+
+Paste this into a terminal on the Cardputer Zero:
+
+```sh
+curl -fLo /tmp/dirt-duel.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/dirt-duel_0.2.0_arm64.deb && sudo apt install -y /tmp/dirt-duel.deb
+```
+
+The same command updates an older version.
 
 ## Play
 
