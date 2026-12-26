@@ -13,7 +13,7 @@ reTerminal Sticky, with full-resolution graphics in colour for the Zero.
 Paste this into a terminal on the Cardputer Zero. The store app has the version before it: search for **Beyond Earth**.
 
 ```sh
-curl -fLo /tmp/beyond-earth.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/beyond-earth_0.7.0_arm64.deb && sudo apt install -y /tmp/beyond-earth.deb
+curl -fLo /tmp/beyond-earth.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/c3b7a8be273133330a19f7e19e9cb0cc349f44fa/dist/beyond-earth_0.7.0_arm64.deb && sudo apt install -y /tmp/beyond-earth.deb
 ```
 
 The same command updates an older version.
