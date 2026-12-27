@@ -10,8 +10,8 @@
 | ZeroShark | `zeroshark/` | zeroshark | ZSHK | yes |
 | CardPing | `cardping/` | cardping | PING | yes |
 | Beyond Earth | `beyond-earth/` | beyond-earth | BYND | yes |
-| Dirt Duel | `dirt-duel/` | dirt-duel | DIRT | in review |
-| ZeroKick | `soccer/` | zerokick | KICK | in review |
+| Dirt Duel | `dirt-duel/` | dirt-duel | DIRT | yes |
+| ZeroKick | `soccer/` | zerokick | KICK | yes |
 | ZLC | `zlc/` | zlc | ZLCP | in review |
 | CloudStream ZR | `cloudstream-zr/` | cloudstream-zr | CSZR | in review |
 | LabDash | `homelab-dashboard/` | labdash | LDSH | not submitted |

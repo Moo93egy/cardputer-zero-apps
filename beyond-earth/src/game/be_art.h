@@ -43,6 +43,7 @@ const char *art_daytime_name(const be_game_t *g, int city, uint32_t ms);
 
 // Optional: called for each citizen drawn by art_town with the position of their feet (town pixels).
 extern void (*art_person_hook)(int citizen, int x, int y);
+extern bool art_victory;                // an ending is on the screen: fireworks without end
 
 #ifdef __cplusplus
 }
