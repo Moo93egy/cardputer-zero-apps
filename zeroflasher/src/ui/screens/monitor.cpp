@@ -143,8 +143,14 @@ class MonitorScreen : public Screen {
   void end_line() {
     // An erased board says this again and again, without saying what it means.
     const bool empty = !told_ && line_.rfind("invalid header: 0xffffffff", 0) == 0;
+    // After a start with the BOOT button, chips on their own USB port can stay in boot mode until the power is cut.
+    const bool stuck = line_ == "waiting for download";
     lines_.push_back(line_);
     line_.clear();
+    if (stuck) {
+      lines_.push_back("-- still in flashing mode: unplug the  --");
+      lines_.push_back("-- board and plug it in without BOOT.  --");
+    }
     if (empty) {
       told_ = true;
       lines_.push_back("-- the flash is empty: write firmware or --");
@@ -153,7 +159,7 @@ class MonitorScreen : public Screen {
       paused_ = true;  // else it scrolls away at once
       show(app_.now);
     }
-    if (lines_.size() > kMaxLines) lines_.pop_front();
+    while (lines_.size() > kMaxLines) lines_.pop_front();
   }
 
   void note(const std::string& s) {

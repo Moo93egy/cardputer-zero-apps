@@ -1,6 +1,6 @@
 # ZeroFlasher
 
-**Version 0.1.2**, not in the Cardputer Zero store yet, available here now. [Install](#install)
+**Version 0.1.3**, not in the Cardputer Zero store yet, available here now. [Install](#install)
 
 Writes firmware to ESP32 boards from the M5Stack Cardputer Zero, over USB. No computer and no internet needed.
 It also backs boards up and restores them, shows and edits their partitions, and has a serial monitor.
@@ -42,6 +42,9 @@ other folder. A backup can hold passwords, such as the one of your Wi-Fi.
 
 After "Erase all" the serial monitor shows `invalid header: 0xffffffff`. That only means that the flash is empty: write
 firmware or restore a backup.
+
+If the monitor shows `waiting for download` after writing, the board is still in its flashing mode. Unplug it and plug it
+in again without holding BOOT. Chips on their built-in USB port can stay in that mode when it was entered with the button.
 
 The bar on the board, check and partition pages shows what is where in the flash: orange for programs, violet for
 settings, blue for the parts that start the board, green for files. In the file list, files for another chip are grey.
