@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Retro-Zero TV
+Comment=Retro-Zero with HDMI and controllers
+Exec=/usr/share/APPLaunch/bin/retro-zero-tv
+Terminal=false
+Icon=share/images/retro-zero-tv.png
+Type=Application
+Categories=Game;Emulator;

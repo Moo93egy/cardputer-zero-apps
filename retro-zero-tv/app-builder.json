@@ -1,0 +1,36 @@
+{
+  "package_name": "retro-zero-tv",
+  "version": "0.1.0",
+  "app_name": "Retro-Zero TV",
+  "bin_name": "retro-zero-tv",
+  "description": "Unofficial version of geo-tp's Retro-Zero with HDMI picture and sound and game controllers. Not submitted to the store.",
+  "store": {
+    "summary": "Retro-Zero by geo-tp, with HDMI and controllers (unofficial).",
+    "description": "An unofficial changed version of Retro-Zero by geo-tp, the launcher for libretro emulators. It shows the menus and games on an HDMI monitor, with sound, and adds game controllers for two players. Games and system files are not included.",
+    "categories": [
+      "Games"
+    ],
+    "screenshots": [
+      "screenshots/01-menu.png",
+      "screenshots/02-game.png",
+      "screenshots/03-settings.png"
+    ],
+    "icon": "assets/images/retro-zero-tv-256.png",
+    "license": "NOASSERTION",
+    "source_repo": "https://github.com/Moo93egy/cardputer-zero-apps",
+    "author": {
+      "github": "Moo93egy",
+      "display_name": "Osama"
+    },
+    "share_code": "RZTV",
+    "permissions": {
+      "camera": false,
+      "microphone": false,
+      "imu": false,
+      "network": true,
+      "additional_hardware": false,
+      "background_service": false,
+      "external_display": true
+    }
+  }
+}

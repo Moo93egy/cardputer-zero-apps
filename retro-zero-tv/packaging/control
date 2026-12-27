@@ -1,0 +1,15 @@
+Package: retro-zero-tv
+Version: @VERSION@
+Architecture: arm64
+Maintainer: Moo93egy <218486756+Moo93egy@users.noreply.github.com>
+Section: games
+Priority: optional
+Homepage: https://github.com/Moo93egy/cardputer-zero-apps
+Installed-Size: @SIZE@
+Depends: libc6 (>= 2.38), libstdc++6 (>= 13.1), libgcc-s1, libasound2t64 | libasound2, libpulse0, libegl1, libgles2, libgbm1, libgl1-mesa-dri, wget, unzip, ca-certificates
+Recommends: alsa-utils
+Description: Retro-Zero with HDMI and controllers (unofficial)
+ A changed version of geo-tp's Retro-Zero, a launcher for libretro emulators.
+ It shows the menus and games on an HDMI monitor with sound, and adds game
+ controllers. It is installed next to the original and shares its games, saves
+ and emulator cores. Cores are downloaded on demand. No games are included.

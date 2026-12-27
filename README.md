@@ -30,6 +30,7 @@ Each app has its own folder, and its README explains the keys and features.
 | **Beyond Earth** | A living civilization, from the first towns to Mars, in four eras | [`beyond-earth/`](beyond-earth/) | Store |
 | **Dirt Duel** | Turn-based tank battles with 20 weapons: over Wi-Fi, on one device or solo | [`dirt-duel/`](dirt-duel/) | Store |
 | **ZeroKick** | Six-a-side football in 3D, solo, two on one Zero or over Wi-Fi, with controllers and HDMI | [`soccer/`](soccer/) | Store |
+| **Retro-Zero TV** | Unofficial version of geo-tp's Retro-Zero, a launcher for emulators, with HDMI and controllers | [`retro-zero-tv/`](retro-zero-tv/) | Build it, see its README |
 
 ### Tools
 

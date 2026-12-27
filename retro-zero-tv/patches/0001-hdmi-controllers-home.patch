@@ -1,0 +1,1205 @@
+diff --git a/Makefile b/Makefile
+index 6ee1311d8b..0ba44e7edd 100644
+--- a/Makefile
++++ b/Makefile
+@@ -28,14 +28,17 @@ CPPFLAGS := \
+ 	-DCP0_HAVE_ALSA=1 \
+ 	-DCP0_WITH_LVGL=1
+ 
++RETRO_ZERO_TV_VERSION ?= 0.0.0
++CPPFLAGS += -DRETRO_ZERO_TV_VERSION=\"$(RETRO_ZERO_TV_VERSION)\"
++
+ CP0_WITH_EGL_FBDEV ?= 1
+ CPPFLAGS += -DCP0_WITH_EGL_FBDEV=$(CP0_WITH_EGL_FBDEV)
+ 
+-CXXFLAGS ?= -std=c++17 -O2 -Wall -Wextra
++CXXFLAGS ?= -std=c++20 -O2 -Wall -Wextra
+ CFLAGS ?= -O2 -Wall -Wextra
+ LDFLAGS ?=
+ 
+-LDLIBS := -ldl -lasound
++LDLIBS := -ldl -lasound -lpulse-simple -lpulse
+ 
+ ifeq ($(CP0_WITH_EGL_FBDEV),1)
+ LDLIBS += -lEGL -lGLESv2
+diff --git a/src/Audio/alsa_audio.cpp b/src/Audio/alsa_audio.cpp
+index e3bbf7a39a..a991caa2b3 100644
+--- a/src/Audio/alsa_audio.cpp
++++ b/src/Audio/alsa_audio.cpp
+@@ -166,7 +166,7 @@ bool env_enabled(const char *name)
+ }
+ 
+ // Connects to the stock audio server first; explicit ALSA overrides take priority.
+-bool AlsaAudio::init(double sample_rate, bool use_ring_buffer)
++bool AlsaAudio::init(double sample_rate, bool use_ring_buffer, const std::string &output)
+ {
+     shutdown();
+     output_failed_ = false;
+@@ -182,7 +182,14 @@ bool AlsaAudio::init(double sample_rate, bool use_ring_buffer)
+ 
+     use_ring_buffer_ = use_ring_buffer;
+     const char *alsa_override = std::getenv("CP0_ALSA_DEVICE");
+-    if ((!alsa_override || !alsa_override[0]) && open_pulse(requested_rate)) {
++    const bool chosen = alsa_override && alsa_override[0];
++    const bool direct = output.compare(0, 5, "alsa:") == 0;
++    if (!chosen && !output.empty() &&
++        (direct ? open_device(output.c_str() + 5, requested_rate) : open_pulse(requested_rate, output.c_str()))) {
++        if (use_ring_buffer_) start_audio_thread();
++        return true;
++    }
++    if (!chosen && open_pulse(requested_rate, nullptr)) {
+         if (use_ring_buffer_) start_audio_thread();
+         return true;
+     }
+@@ -208,7 +215,7 @@ bool AlsaAudio::init(double sample_rate, bool use_ring_buffer)
+     return false;
+ }
+ 
+-bool AlsaAudio::open_pulse(unsigned requested_rate)
++bool AlsaAudio::open_pulse(unsigned requested_rate, const char *sink)
+ {
+     const pa_sample_spec format {PA_SAMPLE_S16LE, requested_rate, 2};
+     // Match the previous ALSA target: 100 ms of server buffering, 20 ms writes.
+@@ -220,7 +227,7 @@ bool AlsaAudio::open_pulse(unsigned requested_rate)
+         UINT32_MAX,
+     };
+     int error = 0;
+-    pulse_ = pa_simple_new(nullptr, "Retro-Zero", PA_STREAM_PLAYBACK, nullptr,
++    pulse_ = pa_simple_new(nullptr, "Retro-Zero TV", PA_STREAM_PLAYBACK, sink,
+                            "Emulation", &format, nullptr, &buffering, &error);
+     if (!pulse_) {
+         std::cerr << "pulse: connection failed: " << pa_strerror(error)
+@@ -230,7 +237,7 @@ bool AlsaAudio::open_pulse(unsigned requested_rate)
+     rate_ = requested_rate;
+     channels_ = 2;
+     std::cout << "pulse: connected to audio server S16_LE 2ch " << rate_
+-              << " Hz gain=" << gain_ << " (native client, no ALSA plugin)\n";
++              << " Hz gain=" << gain_ << " output=" << (sink ? sink : "default") << " (native client, no ALSA plugin)\n";
+     return true;
+ }
+ 
+diff --git a/src/Audio/alsa_audio.h b/src/Audio/alsa_audio.h
+index c9ab05a70c..d04f2fee61 100644
+--- a/src/Audio/alsa_audio.h
++++ b/src/Audio/alsa_audio.h
+@@ -5,6 +5,7 @@
+ #include <cstddef>
+ #include <cstdint>
+ #include <memory>
++#include <string>
+ #include <thread>
+ #include <vector>
+ 
+@@ -22,7 +23,8 @@ void apply_boot_audio_mixer();
+ class AlsaAudio {
+ public:
+     // Opens the audio server or ALSA and prepares optional threaded playback.
+-    bool init(double sample_rate, bool use_ring_buffer = true);
++    // `output`: "" for the default one, "alsa:<device>", or the name of a sound server output.
++    bool init(double sample_rate, bool use_ring_buffer = true, const std::string &output = "");
+ 
+     // Stops the audio thread and closes the server stream or ALSA PCM device.
+     void shutdown();
+@@ -46,7 +48,7 @@ private:
+     bool use_ring_buffer_ = true;
+ 
+     bool open_device(const char *device, unsigned requested_rate);
+-    bool open_pulse(unsigned requested_rate);
++    bool open_pulse(unsigned requested_rate, const char *sink);
+     bool configure(unsigned requested_rate);
+     bool write_output(const int16_t *data, size_t frames);
+ 
+diff --git a/src/Core/core_downloader.cpp b/src/Core/core_downloader.cpp
+index 6b18bd195d..60687f1598 100644
+--- a/src/Core/core_downloader.cpp
++++ b/src/Core/core_downloader.cpp
+@@ -13,7 +13,7 @@
+ namespace {
+ 
+ constexpr const char *kPspAssetsArchiveName = "ppsspp_assets.zip";
+-constexpr const char *kPspAssetsDir = "/home/pi/retrozero/system/PPSSPP";
++const std::string kPspAssetsDir = home_path("/home/pi/retrozero/system/PPSSPP");
+ constexpr const char *kPspAssetsUrl =
+     "https://raw.githubusercontent.com/geo-tp/Retro-Zero/main/emulators/ppsspp_assets.zip";
+ 
+@@ -172,7 +172,7 @@ std::string resolveInstalledCore(const CoreConfig &console)
+     if (console.envCore && std::strcmp(console.envCore, "CP0_CORE_NEOGEO") == 0) {
+         candidates.push_back("/usr/lib/libretro/fbneo_libretro.so");
+         candidates.push_back("/opt/retropie/libretrocores/lr-fbneo/fbneo_libretro.so");
+-        candidates.push_back("/home/pi/RetroPie/roms/ports/fbneo_libretro.so");
++        candidates.push_back(home_path("/home/pi/RetroPie/roms/ports/fbneo_libretro.so"));
+     }
+ 
+     for (const std::string &path : candidates) {
+diff --git a/src/Core/core_registry.cpp b/src/Core/core_registry.cpp
+index 71206e3629..5d6615a8e6 100644
+--- a/src/Core/core_registry.cpp
++++ b/src/Core/core_registry.cpp
+@@ -3,12 +3,14 @@
+ #include "../Utils/file_utils.h"
+ 
+ #include <cstring>
++#include <list>
+ 
+ 
+ // Returns the static list of consoles, tools, paths, and core metadata.
+ const std::vector<CoreConfig>& CoreRegistry::all()
+ {
+-    static const std::vector<CoreConfig> cores = {
++    static std::list<std::string> paths; // the text of the paths below, for the user who runs this
++    static std::vector<CoreConfig> cores = {
+         {
+             "nes", "Nintendo", "NES", "CP0_CORE_NES",
+             "/home/pi/retrozero/cores/quicknes_libretro.so",
+@@ -235,6 +237,12 @@ const std::vector<CoreConfig>& CoreRegistry::all()
+             "", false, false
+         },
+     };
++    if (paths.empty()) {
++        for (CoreConfig &core : cores) {
++            core.corePath = paths.emplace_back(home_path(core.corePath)).c_str();
++            core.romDirDefault = paths.emplace_back(home_path(core.romDirDefault)).c_str();
++        }
++    }
+ 
+     return cores;
+ }
+diff --git a/src/Core/frame_pacer.h b/src/Core/frame_pacer.h
+index 11289549b2..5544c78325 100644
+--- a/src/Core/frame_pacer.h
++++ b/src/Core/frame_pacer.h
+@@ -12,6 +12,9 @@ public:
+     // Sleeps/spins until the next frame slot when pacing is enabled.
+     void wait_for_next_frame();
+ 
++    // Forgets lost time, after something that took long.
++    void restart() { next_time_ = Clock::now(); }
++
+     bool enabled() const { return enabled_; }
+     double limit_hz() const { return limit_hz_; }
+ 
+diff --git a/src/Core/retro_callbacks.cpp b/src/Core/retro_callbacks.cpp
+index 6e6fd6263c..2f1d0a8529 100644
+--- a/src/Core/retro_callbacks.cpp
++++ b/src/Core/retro_callbacks.cpp
+@@ -1,6 +1,7 @@
+ #include "retro_frontend.h"
+ 
+ #include "core_registry.h"
++#include "../Tv/picture.h"
+ #include "../Utils/bios_utils.h"
+ #include "../Utils/env_utils.h"
+ 
+@@ -45,6 +46,8 @@ size_t audio_batch_cb(const int16_t *data, size_t frames)
+ 
+ unsigned rotated_dpad_id(unsigned id)
+ {
++    // The monitor shows upright games upright; on the LCD they lie on their side and the player turns the Zero.
++    if (tv::on()) return id;
+     switch (retro_frontend_context().video_rotation & 3u) {
+     case 1: // 90 degrees
+         switch (id) {
+@@ -76,9 +79,9 @@ unsigned rotated_dpad_id(unsigned id)
+ }
+ 
+ 
+-int16_t rotated_joypad_state(unsigned id)
++int16_t rotated_joypad_state(unsigned port, unsigned id)
+ {
+-    return retro_frontend_context().input.joypad_state(rotated_dpad_id(id));
++    return retro_frontend_context().input.joypad_state(port, rotated_dpad_id(id));
+ }
+ 
+ // --- Keyboard → left analog stick, activé par défaut pour N64/DC/PSP ---
+@@ -127,8 +130,14 @@ int16_t keyboard_analog_strength()
+     return 32767;
+ }
+ 
+-int16_t keyboard_left_analog_state(unsigned index, unsigned id)
++int16_t keyboard_left_analog_state(unsigned port, unsigned index, unsigned id)
+ {
++    if (const int16_t stick = retro_frontend_context().input.stick_state(port, index, id)) {
++        return stick;
++    }
++    if (port != 0) {
++        return 0;
++    }
+     if (!keyboard_to_left_analog_enabled()) {
+         return 0;
+     }
+@@ -144,6 +153,8 @@ int16_t keyboard_left_analog_state(unsigned index, unsigned id)
+ // Polls evdev input once per Libretro frame.
+ void input_poll_cb()
+ {
++    // Where the game reads the left stick itself, it must not press the direction pad as well.
++    retro_frontend_context().input.set_stick_moves(!keyboard_to_left_analog_enabled());
+     retro_frontend_context().input.poll();
+ }
+ 
+@@ -172,16 +183,17 @@ int16_t input_state_cb(unsigned port, unsigned device, unsigned index, unsigned
+         }
+     }
+ 
+-    if (port != 0) {
++    if (port > 1) {
+         return 0;
+     }
+ 
+     if (base_device == RETRO_DEVICE_KEYBOARD) {
++        if (port != 0) return 0;
+         return retro_frontend_context().input.keyboard_state(id);
+     }
+ 
+     if (base_device == RETRO_DEVICE_ANALOG) {
+-        const int16_t value = keyboard_left_analog_state(index, id);
++        const int16_t value = keyboard_left_analog_state(port, index, id);
+ 
+         if (value != 0 && std::getenv("CP0_INPUT_DEBUG")) {
+             static int analog_nonzero_log_count = 0;
+@@ -213,7 +225,7 @@ int16_t input_state_cb(unsigned port, unsigned device, unsigned index, unsigned
+         for (unsigned b = RETRO_DEVICE_ID_JOYPAD_B;
+              b <= RETRO_DEVICE_ID_JOYPAD_R3;
+              ++b) {
+-            if (rotated_joypad_state(b)) {
++            if (rotated_joypad_state(port, b)) {
+                 mask |= static_cast<uint16_t>(1u << b);
+             }
+         }
+@@ -221,5 +233,5 @@ int16_t input_state_cb(unsigned port, unsigned device, unsigned index, unsigned
+         return static_cast<int16_t>(mask);
+     }
+ 
+-    return rotated_joypad_state(id);
++    return rotated_joypad_state(port, id);
+ }
+diff --git a/src/Core/retro_environment.cpp b/src/Core/retro_environment.cpp
+index a839398172..b3bbf913e8 100644
+--- a/src/Core/retro_environment.cpp
++++ b/src/Core/retro_environment.cpp
+@@ -399,9 +399,9 @@ bool environment_cb(unsigned cmd, void *data)
+         auto *out = static_cast<const char **>(data);
+         if (!out) return false;
+         if (retro_frontend_context().active_env_core == "CP0_CORE_DC") {
+-            static const char *dc_save_dir = "/home/pi/retrozero/saves/dc";
++            static const std::string dc_save_dir = home_path("/home/pi/retrozero/saves/dc");
+             ensure_dir_exists(dc_save_dir);
+-            *out = dc_save_dir;
++            *out = dc_save_dir.c_str();
+         } else {
+             *out = retro_frontend_context().save_dir.empty() ? (retro_frontend_context().content_dir.empty()
+                                              ? (retro_frontend_context().system_dir.empty() ? nullptr : retro_frontend_context().system_dir.c_str())
+@@ -543,8 +543,13 @@ bool environment_cb(unsigned cmd, void *data)
+         return false;
+ #endif
+ #ifdef RETRO_ENVIRONMENT_SET_GEOMETRY
+-    case RETRO_ENVIRONMENT_SET_GEOMETRY:
++    case RETRO_ENVIRONMENT_SET_GEOMETRY: {
++        const auto *geometry = static_cast<const retro_game_geometry *>(data);
++        if (geometry) {
++            retro_frontend_context().video.set_shape(geometry->aspect_ratio, retro_frontend_context().video_rotation);
++        }
+         return true;
++    }
+ #endif
+ #ifdef RETRO_ENVIRONMENT_SHUTDOWN
+     case RETRO_ENVIRONMENT_SHUTDOWN:
+diff --git a/src/Core/retro_runtime.cpp b/src/Core/retro_runtime.cpp
+index 3525fc15c9..6ebfc2c40f 100644
+--- a/src/Core/retro_runtime.cpp
++++ b/src/Core/retro_runtime.cpp
+@@ -16,6 +16,7 @@
+ #include <string>
+ 
+ #include "../Audio/alsa_audio.h"
++#include "../Tv/picture.h"
+ #include "../Utils/bios_utils.h"
+ #include "../Utils/env_utils.h"
+ #include "../Utils/file_utils.h"
+@@ -109,6 +110,10 @@ int run_retro_runtime(int argc, char **argv)
+     const bool ui_mode = (argc == 1);
+     init_frontend_interfaces();
+     apply_boot_audio_mixer();
++    struct Monitor {
++        Monitor() { tv::start(); }
++        ~Monitor() { tv::stop(); }
++    } monitor;
+ 
+     while (true) {
+         RetroFrontendContext &frontend = retro_frontend_context();
+@@ -204,8 +209,10 @@ int run_retro_runtime(int argc, char **argv)
+             }
+         }
+ 
+-        std::cout << "runtime: opening game framebuffer /dev/fb0\n";
+-        if (!frontend.video.init("/dev/fb0")) {
++        const std::string lcd = lcd_device();
++        std::cout << "runtime: opening game framebuffer " << lcd << "\n";
++        frontend.video.set_shape(0, 0);
++        if (!frontend.video.init(lcd.c_str())) {
+             return 1;
+         }
+         if (std::getenv("CP0_FBDEV_CPU_MIRE")) {
+@@ -304,7 +311,7 @@ int run_retro_runtime(int argc, char **argv)
+                       << selected_env_core << "\n";
+ 
+             core.retro_set_controller_port_device(0, RETRO_DEVICE_JOYPAD);
+-            core.retro_set_controller_port_device(1, RETRO_DEVICE_NONE);
++            core.retro_set_controller_port_device(1, frontend.input.controllers() > 1 ? RETRO_DEVICE_JOYPAD : RETRO_DEVICE_NONE);
+             core.retro_set_controller_port_device(2, RETRO_DEVICE_NONE);
+             core.retro_set_controller_port_device(3, RETRO_DEVICE_NONE);
+         }
+@@ -320,6 +327,8 @@ int run_retro_runtime(int argc, char **argv)
+                   << "x" << av.geometry.max_height << "\n";
+         std::cout << "timing: fps=" << av.timing.fps
+                   << " sample_rate=" << av.timing.sample_rate << "\n";
++        frontend.video.set_shape(av.geometry.aspect_ratio, frontend.video_rotation);
++        if (frontend.hw_render_requested) tv::save_memory();
+         reset_hw_render_context_if_needed();
+ 
+         const bool is_neogeo_core = CoreRegistry::isNeoGeoCore(selected_env_core);
+@@ -335,7 +344,8 @@ int run_retro_runtime(int argc, char **argv)
+         const bool use_ring_buffer = !is_neogeo_core;
+ 
+         std::cout << "runtime: initializing game audio\n";
+-        if (!frontend.audio.init(av.timing.sample_rate, use_ring_buffer)) {
++        std::string sound = tv::sound_output();
++        if (!frontend.audio.init(av.timing.sample_rate, use_ring_buffer, sound)) {
+             std::cerr << "audio: disabled; video/input will continue\n";
+         } else if (std::getenv("CP0_AUDIO_TEST")) {
+             frontend.audio.play_test_tone();
+@@ -385,6 +395,15 @@ int run_retro_runtime(int argc, char **argv)
+                 }
+             }
+ 
++            // A monitor was connected or unplugged: the sound goes along.
++            if (const std::string now = tv::sound_output(); now != sound) {
++                const double gain = frontend.audio.gain();
++                sound = now;
++                frontend.audio.init(av.timing.sample_rate, use_ring_buffer, sound);
++                frontend.audio.adjust_gain(gain - frontend.audio.gain());
++                frame_pacer.restart();
++            }
++
+             int volume_steps = frontend.input.consume_volume_steps();
+             if (volume_steps != 0 && frontend.audio.enabled()) {
+                 frontend.audio.adjust_gain(0.03 * static_cast<double>(volume_steps));
+diff --git a/src/Core/retro_save.cpp b/src/Core/retro_save.cpp
+index 55900fc5b2..8200dfda6c 100644
+--- a/src/Core/retro_save.cpp
++++ b/src/Core/retro_save.cpp
+@@ -105,7 +105,7 @@ std::string default_save_dir_for_core(const char *env_core, const char *rom_path
+         subdir = "misc";
+     }
+ 
+-    return std::string("/home/pi/retrozero/saves/") + subdir;
++    return home_path("/home/pi/retrozero/saves/") + subdir;
+ }
+ 
+ // Registers SRAM/RTC memory regions that should be mirrored to disk.
+diff --git a/src/Core/retro_shutdown.cpp b/src/Core/retro_shutdown.cpp
+index 96f4e162f4..e1769e0038 100644
+--- a/src/Core/retro_shutdown.cpp
++++ b/src/Core/retro_shutdown.cpp
+@@ -1,6 +1,7 @@
+ #include "retro_shutdown.h"
+ 
+ #include "retro_frontend.h"
++#include "../Tv/picture.h"
+ #include "../Utils/bios_utils.h"
+ 
+ #include <iostream>
+@@ -27,6 +28,7 @@ void shutdown_retro_session(
+         std::cerr.flush();
+         frontend.audio.shutdown();
+         frontend.input.shutdown();
++        tv::stop();
+         sync();
+         _Exit(0);
+     }
+diff --git a/src/Input/evdev_input.cpp b/src/Input/evdev_input.cpp
+index 1ee40c9fd0..296f9d9660 100644
+--- a/src/Input/evdev_input.cpp
++++ b/src/Input/evdev_input.cpp
+@@ -203,6 +203,15 @@ bool EvdevInput::init()
+         }
+     }
+ 
++    std::vector<int> bound;
++    for (size_t code = BTN_MISC; code < key_to_joypad_.size(); ++code) {
++        if (key_to_joypad_[code] >= 0 || key_to_left_analog_[code] >= 0) bound.push_back(static_cast<int>(code));
++    }
++    pads_.close_all();
++    pads_.set_bound_codes(std::move(bound));
++    pads_.poll(monotonic_ms());
++    pad_buttons_.fill(0);
++
+     if (fds_.empty()) {
+         std::cerr << "input: no /dev/input/event* devices opened\n";
+         return false;
+@@ -217,6 +226,8 @@ void EvdevInput::shutdown()
+         close(fd);
+     }
+     fds_.clear();
++    pads_.close_all();
++    pad_buttons_.fill(0);
+     escape_hold_.reset();
+     return_to_ui_requests_ = 0;
+ }
+@@ -346,6 +357,9 @@ void EvdevInput::poll()
+     }
+ 
+     const uint64_t now_ms = monotonic_ms();
++    pads_.poll(now_ms);
++    for (int i = 0; i < Gamepads::kPlayers; ++i) pad_buttons_[static_cast<size_t>(i)] = pads_.buttons(i, stick_moves_);
++    if (pads_.leave(now_ms)) ++return_to_ui_requests_;
+     if (escape_hold_.active() && escape_hold_.elapsed(static_cast<uint32_t>(now_ms)) >= kExitHoldMs) {
+         ++return_to_ui_requests_;
+         escape_hold_.cancel(); // Only one exit request until ESC is released.
+@@ -390,7 +404,21 @@ int EvdevInput::consume_return_to_ui_requests()
+     return n;
+ }
+ 
+-int16_t EvdevInput::joypad_state(unsigned id) const
++int16_t EvdevInput::joypad_state(unsigned port, unsigned id) const
++{
++    if (port < pad_buttons_.size() && id < 16) {
++        const auto pressed = [&](unsigned b) { return (pad_buttons_[port] >> b & 1) != 0; };
++        if (pressed(id)) return 1;
++        if (trigger_alias_mode_ &&
++            ((id == RETRO_DEVICE_ID_JOYPAD_R2 && pressed(RETRO_DEVICE_ID_JOYPAD_R)) ||
++             (id == RETRO_DEVICE_ID_JOYPAD_L2 && pressed(RETRO_DEVICE_ID_JOYPAD_L)))) {
++            return 1;
++        }
++    }
++    return port == 0 ? keyboard_joypad_state(id) : 0;
++}
++
++int16_t EvdevInput::keyboard_joypad_state(unsigned id) const
+ {
+     if (id >= joypad_.size()) {
+         return 0;
+diff --git a/src/Input/evdev_input.h b/src/Input/evdev_input.h
+index a8e0a3cdf2..7f05af5737 100644
+--- a/src/Input/evdev_input.h
++++ b/src/Input/evdev_input.h
+@@ -6,6 +6,7 @@
+ #include <vector>
+ 
+ #include "escape_hold.h"
++#include "gamepads.h"
+ 
+ // Reads Linux evdev devices and exposes Libretro-friendly input state.
+ class EvdevInput {
+@@ -20,7 +21,13 @@ public:
+     void poll();
+ 
+     // Returns the current Libretro joypad state for one button id.
+-    int16_t joypad_state(unsigned id) const;
++    // Port 0: the keyboard and the first controller; port 1: the second controller.
++    int16_t joypad_state(unsigned port, unsigned id) const;
++
++    // The sticks of a controller, 0 near the middle.
++    int16_t stick_state(unsigned port, unsigned index, unsigned id) const { return pads_.analog(static_cast<int>(port), index, id); }
++    void set_stick_moves(bool moves) { stick_moves_ = moves; }
++    int controllers() const { return pads_.count(); }
+ 
+     // Returns the current virtual left analog state from dedicated analog binds.
+     int16_t left_analog_state(unsigned index, unsigned id, int16_t analog_max) const;
+@@ -48,6 +55,11 @@ private:
+     void init_key_bindings();
+     void handle_keyboard_event(int code, int value);
+ 
++    int16_t keyboard_joypad_state(unsigned id) const;
++
++    Gamepads pads_;
++    std::array<uint32_t, Gamepads::kPlayers> pad_buttons_ {};
++    bool stick_moves_ = true;
+     std::vector<int> fds_;
+     std::array<int, 1024> key_to_joypad_ {};
+     std::array<int, 1024> key_to_left_analog_ {};
+diff --git a/src/UI/app_platform.cpp b/src/UI/app_platform.cpp
+index 95a4924576..505ac7b90c 100644
+--- a/src/UI/app_platform.cpp
++++ b/src/UI/app_platform.cpp
+@@ -7,10 +7,16 @@
+ #include <algorithm>
+ #include <dirent.h>
+ #include <fcntl.h>
++#include <linux/fb.h>
+ #include <string>
++#include <sys/ioctl.h>
++#include <sys/mman.h>
+ #include <sys/stat.h>
+ #include <unistd.h>
+ 
++#include "../Tv/picture.h"
++#include "../Utils/home_path.h"
++
+ // Registers evdev descriptors as LVGL input devices.
+ void init_ui_input_devices(std::vector<int> &input_fds)
+ {
+@@ -106,21 +112,48 @@ bool ensure_battery_dir()
+     return false;
+ }
+ 
+-int get_st7789v_fbdev(char *dev_path, size_t buf_size)
+-{
+-    FILE *fp = fopen("/proc/fb", "r");
+-    if (!fp) return -1;
++// Shows the menu on the monitor too: whenever LVGL has drawn something, the finished screen is read back from the LCD.
++struct LcdCopy {
++    int fd = -1;
++    const uint8_t *map = nullptr;
++    size_t size = 0;
++    fb_var_screeninfo var {};
++    fb_fix_screeninfo fix {};
++
++    void open_lcd(const char *path)
++    {
++        close_lcd();
++        fd = open(path, O_RDONLY | O_CLOEXEC);
++        if (fd < 0 || ioctl(fd, FBIOGET_VSCREENINFO, &var) < 0 || ioctl(fd, FBIOGET_FSCREENINFO, &fix) < 0 ||
++            (var.bits_per_pixel != 16 && var.bits_per_pixel != 32)) {
++            close_lcd();
++            return;
++        }
++        size = static_cast<size_t>(fix.line_length) * (var.yoffset + var.yres);
++        void *at = mmap(nullptr, size, PROT_READ, MAP_SHARED, fd, 0);
++        if (at == MAP_FAILED) close_lcd();
++        else map = static_cast<const uint8_t *>(at);
++    }
+ 
+-    char line[256];
+-    int fb_num = -1;
+-    while (fgets(line, sizeof(line), fp)) {
+-        if (strstr(line, "fb_st7789v") && sscanf(line, "%d", &fb_num) == 1) break;
++    void close_lcd()
++    {
++        if (map) munmap(const_cast<uint8_t *>(map), size);
++        if (fd >= 0) close(fd);
++        map = nullptr;
++        fd = -1;
+     }
+-    fclose(fp);
++} g_lcd;
+ 
+-    if (fb_num < 0) return -1;
+-    snprintf(dev_path, buf_size, "/dev/fb%d", fb_num);
+-    return 0;
++void copy_to_monitor(lv_event_t *)
++{
++    if (!g_lcd.map) return;
++    tv::Source picture;
++    picture.data = g_lcd.map + static_cast<size_t>(g_lcd.fix.line_length) * g_lcd.var.yoffset;
++    picture.w = static_cast<int>(g_lcd.var.xres);
++    picture.h = static_cast<int>(g_lcd.var.yres);
++    picture.stride = g_lcd.fix.line_length;
++    picture.pixels = g_lcd.var.bits_per_pixel == 32 ? tv::Pixels::Xrgb8888 : tv::Pixels::Rgb565;
++    tv::offer(picture);
+ }
+ 
+ } // namespace
+@@ -128,12 +161,8 @@ int get_st7789v_fbdev(char *dev_path, size_t buf_size)
+ // Creates the LVGL framebuffer display backend.
+ lv_display_t *init_ui_display()
+ {
+-    const char *device = std::getenv("LV_LINUX_FBDEV_DEVICE");
+-    char fbdev[64] {};
+-    if ((!device || !device[0]) && get_st7789v_fbdev(fbdev, sizeof(fbdev)) == 0) {
+-        device = fbdev;
+-    }
+-    if (!device || !device[0]) device = "/dev/fb0";
++    const std::string path = lcd_device();
++    const char *device = path.c_str();
+ 
+     lv_display_t *disp = lv_linux_fbdev_create();
+     if (!disp) {
+@@ -143,6 +172,8 @@ lv_display_t *init_ui_display()
+ 
+     lv_linux_fbdev_set_file(disp, device);
+     fprintf(stderr, "cp0-retro: framebuffer %s\n", device);
++    g_lcd.open_lcd(device);
++    lv_display_add_event_cb(disp, copy_to_monitor, LV_EVENT_RENDER_READY, nullptr);
+     return disp;
+ }
+ 
+diff --git a/src/UI/app_settings.cpp b/src/UI/app_settings.cpp
+index e379f36f15..22e81afb87 100644
+--- a/src/UI/app_settings.cpp
++++ b/src/UI/app_settings.cpp
+@@ -8,6 +8,9 @@
+ #include <string>
+ #include <sys/stat.h>
+ 
++#include "../Tv/picture.h"
++#include "../Utils/home_path.h"
++
+ const std::array<BindAction, kBindActionCount> kBindActions = {{
+     {"Up", "CP0_BIND_UP", "bind_up", KEY_F},
+     {"Down", "CP0_BIND_DOWN", "bind_down", KEY_X},
+@@ -31,7 +34,9 @@ const std::array<BindAction, kBindActionCount> kBindActions = {{
+ 
+ namespace {
+ 
+-const char *kAppConfigPath = "/home/pi/.cp0-libretro.cfg";
++const std::string kAppConfigPath = home_path("/home/pi/.retro-zero-tv.cfg");
++// The settings of the original Retro-Zero, read on the first start and never written.
++const std::string kOriginalConfigPath = home_path("/home/pi/.cp0-libretro.cfg");
+ 
+ bool read_int_file(const std::string &path, int &out)
+ {
+@@ -62,6 +67,8 @@ void reset_app_config_defaults(AppConfig &config)
+     config.default_4x3 = false;
+     config.volume_percent = 30;
+     config.brightness_percent = 70;
++    config.tv_mode = 1;
++    config.tv_sound = true;
+     for (size_t i = 0; i < config.binds.size(); ++i) {
+         config.binds[i] = kBindActions[i].default_key;
+     }
+@@ -122,6 +129,8 @@ std::string key_name_for_code(int code)
+ // Exports launcher settings to CP0_* variables consumed by the runtime.
+ void apply_app_config_env(const AppConfig &config)
+ {
++    tv::set_mode(config.tv_mode == 0 ? tv::Mode::Off : config.tv_mode == 2 ? tv::Mode::Fill : tv::Mode::Original);
++    tv::set_sound(config.tv_sound);
+     setenv("CP0_DEFAULT_VIEW_MODE", config.default_4x3 ? "4:3" : "fullscreen", 1);
+ 
+     double gain = static_cast<double>(config.volume_percent) / 100.0;
+@@ -207,6 +216,8 @@ void save_app_config_file(const AppConfig &config)
+     out << "default_view_mode=" << (config.default_4x3 ? "4:3" : "fullscreen") << "\n";
+     out << "audio_volume=" << config.volume_percent << "\n";
+     out << "display_brightness=" << config.brightness_percent << "\n";
++    out << "tv_mode=" << config.tv_mode << "\n";
++    out << "tv_sound=" << (config.tv_sound ? 1 : 0) << "\n";
+     for (size_t i = 0; i < config.binds.size(); ++i) {
+         out << kBindActions[i].cfg_key << "=" << config.binds[i] << "\n";
+     }
+@@ -217,6 +228,7 @@ void load_app_config_file(AppConfig &config)
+ {
+     reset_app_config_defaults(config);
+     std::ifstream in(kAppConfigPath);
++    if (!in.is_open()) in.open(kOriginalConfigPath);
+     if (!in.is_open()) return;
+ 
+     bool loaded_audio_volume = false;
+@@ -238,6 +250,14 @@ void load_app_config_file(AppConfig &config)
+             loaded_audio_volume = true;
+             continue;
+         }
++        if (key == "tv_mode") {
++            config.tv_mode = std::max(0, std::min(2, std::atoi(value.c_str())));
++            continue;
++        }
++        if (key == "tv_sound") {
++            config.tv_sound = value != "0";
++            continue;
++        }
+         if (key == "display_brightness") {
+             int v = std::atoi(value.c_str());
+             config.brightness_percent = std::max(0, std::min(100, v));
+diff --git a/src/UI/app_settings.h b/src/UI/app_settings.h
+index f6a5c61cc7..25698bc7a4 100644
+--- a/src/UI/app_settings.h
++++ b/src/UI/app_settings.h
+@@ -23,16 +23,18 @@ struct AppConfig {
+     bool default_4x3 = false;
+     int volume_percent = 30;
+     int brightness_percent = 70;
++    int tv_mode = 1;       // 0 off, 1 original shape, 2 fill the screen
++    bool tv_sound = true;  // on the monitor while the picture is there
+     std::array<int, kBindActionCount> binds {};
+ };
+ 
+ // Restores built-in defaults for settings and key bindings.
+ void reset_app_config_defaults(AppConfig &config);
+ 
+-// Loads ~/.cp0-libretro.cfg when present.
++// Loads ~/.retro-zero-tv.cfg when present.
+ void load_app_config_file(AppConfig &config);
+ 
+-// Saves the current launcher settings to ~/.cp0-libretro.cfg.
++// Saves the current launcher settings to ~/.retro-zero-tv.cfg.
+ void save_app_config_file(const AppConfig &config);
+ 
+ // Publishes settings as CP0_* environment variables for the runtime/backend.
+diff --git a/src/UI/app_ui.cpp b/src/UI/app_ui.cpp
+index bdd43c2406..4d9ac6f038 100644
+--- a/src/UI/app_ui.cpp
++++ b/src/UI/app_ui.cpp
+@@ -12,6 +12,8 @@ LV_FONT_DECLARE(lv_font_montserrat_16)
+ #include "../Core/core_registry.h"
+ #include "../Core/core_downloader.h"
+ #include "../Input/escape_hold.h"
++#include "../Input/gamepads.h"
++#include "../Tv/picture.h"
+ #include "../Upload/rom_upload_server.h"
+ #include "console_art_renderer.h"
+ #include "../Utils/file_utils.h"
+@@ -94,6 +96,7 @@ std::string g_selected_core;
+ std::string g_selected_rom;
+ std::vector<FileEntry> g_files;
+ std::vector<int> g_input_fds;
++Gamepads g_pads;
+ 
+ struct FilePickerState {
+     std::string directory;
+@@ -235,6 +238,8 @@ void render_settings_rows()
+         rows.push_back("Sound: Default volume = " + std::to_string(g_app_config.volume_percent) + "%");
+         rows.push_back("Display: Brightness = " + std::to_string(g_app_config.brightness_percent) + "%");
+         rows.push_back("Input: Remap buttons...");
++        rows.push_back(std::string("TV: Picture = ") + (g_app_config.tv_mode == 0 ? "Off" : g_app_config.tv_mode == 2 ? "Fill the screen" : "Original shape"));
++        rows.push_back(std::string("TV: Sound = ") + (g_app_config.tv_sound ? "On the TV" : "On the Zero"));
+         rows.push_back("Back");
+     } else {
+         for (size_t i = 0; i < g_app_config.binds.size(); ++i) {
+@@ -280,6 +285,9 @@ void render_settings_rows()
+     if (g_filter_label) {
+         if (g_capture_bind_index >= 0) {
+             lv_label_set_text(g_filter_label, "Press a key to bind, ESC to cancel");
++        } else if (g_settings_page == SettingsPage::Main && (g_settings_index == 5 || g_settings_index == 6)) {
++            const std::string status = tv::status();
++            lv_label_set_text(g_filter_label, status.empty() ? "No monitor connected" : status.c_str());
+         } else if (g_settings_page == SettingsPage::Main) {
+             lv_label_set_text(g_filter_label, "Left/Right: adjust | ESC: back");
+         } else {
+@@ -512,6 +520,8 @@ void wait_for_any_key()
+                 }
+             }
+         }
++        g_pads.poll(lv_tick_get());
++        if (g_pads.menu_key(lv_tick_get())) return;
+         lv_timer_handler();
+         usleep(step_us);
+     }
+@@ -785,7 +795,7 @@ void build_header()
+     lv_obj_set_style_pad_all(header, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
+ 
+     lv_obj_t *brand = lv_label_create(header);
+-    lv_label_set_text(brand, "CARDPUTER RETRO ZERO");
++    lv_label_set_text(brand, "RETRO-ZERO TV");
+     lv_obj_set_pos(brand, 8, 8);
+     lv_obj_set_width(brand, 156);
+     lv_obj_set_style_text_align(brand, LV_TEXT_ALIGN_LEFT, LV_PART_MAIN | LV_STATE_DEFAULT);
+@@ -804,7 +814,7 @@ void build_header()
+     lv_obj_set_style_pad_all(ver_badge, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
+ 
+     lv_obj_t *ver_txt = lv_label_create(ver_badge);
+-    lv_label_set_text(ver_txt, "v0.1");
++    lv_label_set_text(ver_txt, "v" RETRO_ZERO_TV_VERSION);
+     lv_obj_center(ver_txt);
+     lv_obj_set_style_text_color(ver_txt, lv_color_hex(0xBFD8F5), LV_PART_MAIN | LV_STATE_DEFAULT);
+     lv_obj_set_style_text_font(ver_txt, &lv_font_montserrat_10, LV_PART_MAIN | LV_STATE_DEFAULT);
+@@ -1606,7 +1616,7 @@ void handle_key(unsigned raw_code)
+     }
+ 
+     if (g_view == View::Settings) {
+-        const int main_count = 6;
++        const int main_count = 8;
+         const int remap_count = static_cast<int>(g_app_config.binds.size()) + 1;
+         const int item_count = (g_settings_page == SettingsPage::Main) ? main_count : remap_count;
+ 
+@@ -1628,6 +1638,14 @@ void handle_key(unsigned raw_code)
+         }
+ 
+         if (g_settings_page == SettingsPage::Main) {
++            if ((g_settings_index == 5 || g_settings_index == 6) &&
++                (code == KEY_LEFT || code == KEY_RIGHT || code == KEY_ENTER)) {
++                if (g_settings_index == 5) g_app_config.tv_mode = (g_app_config.tv_mode + (code == KEY_LEFT ? 2 : 1)) % 3;
++                else g_app_config.tv_sound = !g_app_config.tv_sound;
++                persist_and_apply_app_config(g_app_config);
++                render_settings_rows();
++                return;
++            }
+             if (code == KEY_LEFT) {
+                 if (g_settings_index == 1) {
+                     g_app_config.default_4x3 = !g_app_config.default_4x3;
+@@ -1701,7 +1719,7 @@ void handle_key(unsigned raw_code)
+                     build_settings_menu(SettingsPage::InputRemap);
+                     return;
+                 }
+-                if (g_settings_index == 5) {
++                if (g_settings_index == 7) {
+                     build_console_picker();
+                     return;
+                 }
+@@ -1771,6 +1789,7 @@ void poll_input()
+     if (g_launching) {
+         return;
+     }
++    const bool binding = g_view == View::Settings && g_capture_bind_index >= 0;
+ 
+     auto is_nav_repeat_key = [](unsigned code) {
+         switch (code) {
+@@ -1802,6 +1821,9 @@ void poll_input()
+                 continue;
+             }
+             if (ev.type != EV_KEY || ev.code > KEY_MAX) continue;
++            // Controllers have their own meaning in the menus, see below, except while a button is being chosen.
++            const bool controller = (ev.code >= BTN_MISC && ev.code < KEY_OK) || ev.code >= BTN_DPAD_UP;
++            if (controller && !binding) continue;
+ 
+             if (ev.value == 0) {
+                 if (is_nav_repeat_key(ev.code)) g_nav_key_down[ev.code] = 0;
+@@ -1837,6 +1859,13 @@ void poll_input()
+     }
+ 
+     uint32_t now = lv_tick_get();
++    g_pads.poll(now);
++    if (const unsigned key = g_pads.menu_key(now); key && !binding) {
++        // To the right, the list of games jumps ahead; as a letter it would start a search.
++        const bool jump = g_view == View::FilePicker && key == KEY_C;
++        for (int i = 0; i < (jump ? 5 : 1); ++i) handle_key(jump ? KEY_X : key);
++        if (!g_running || g_launching) return;
++    }
+     for (unsigned code : kRepeatNavKeys) {
+         if (!g_nav_key_down[code]) continue;
+         if (static_cast<int32_t>(now - g_nav_key_next_ms[code]) < 0) continue;
+@@ -1911,6 +1940,12 @@ bool run_app_ui(std::string &core_path, std::string &rom_path)
+             update_time();
+             last_time_update = now;
+         }
++        static uint32_t last_tv_status = 0;
++        if (g_view == View::Settings && g_settings_page == SettingsPage::Main &&
++            (g_settings_index == 5 || g_settings_index == 6) && now - last_tv_status > 1000) {
++            render_settings_rows(); // the monitor's state, which changes by itself
++            last_tv_status = now;
++        }
+         lv_timer_handler();
+         usleep(1000);
+     }
+@@ -1918,6 +1953,7 @@ bool run_app_ui(std::string &core_path, std::string &rom_path)
+ 
+     for (int fd : g_input_fds) close(fd);
+     g_input_fds.clear();
++    g_pads.close_all();
+ 
+     cancel_exit_hold();
+     g_escape_hold.reset();
+diff --git a/src/UI/rom_browser.cpp b/src/UI/rom_browser.cpp
+index 0e904e4505..67775557a5 100644
+--- a/src/UI/rom_browser.cpp
++++ b/src/UI/rom_browser.cpp
+@@ -27,7 +27,7 @@ std::string find_rom_dir_for_console(const CoreConfig &console)
+     const char *generic = std::getenv("CP0_ROM_DIR");
+     if (generic && generic[0]) return generic;
+ 
+-    return console.romDirDefault ? console.romDirDefault : "/home/pi";
++    return console.romDirDefault ? console.romDirDefault : home_path("/home/pi");
+ }
+ 
+ bool is_rom_upload_console(const CoreConfig &console)
+diff --git a/src/Upload/rom_upload_server.cpp b/src/Upload/rom_upload_server.cpp
+index c8b612d3f4..73bd13734c 100644
+--- a/src/Upload/rom_upload_server.cpp
++++ b/src/Upload/rom_upload_server.cpp
+@@ -294,7 +294,7 @@ void handle_rom_upload_client(int client_fd)
+         return;
+     }
+ 
+-    const std::string dst_dir = "/home/pi/roms/" + sys;
++    const std::string dst_dir = home_path("/home/pi/roms/") + sys;
+     if (!ensure_dir_exists(dst_dir)) {
+         send_http_response(client_fd, "500 Internal Server Error", "text/plain", "Cannot create destination dir");
+         return;
+@@ -437,7 +437,7 @@ StartResult start(const std::vector<CoreConfig> &consoles)
+     result.port = g_server_port;
+     result.message = "Open from phone/PC:\nhttp://" + wifi_ip +
+         (g_server_port == 80 ? "" : (":" + std::to_string(g_server_port))) +
+-        "\n\nUpload one or multiple ROMs by system\n/home/pi/roms/<sys>";
++        "\n\nUpload one or multiple ROMs by system\n" + home_path("/home/pi/roms/<sys>");
+     return result;
+ }
+ 
+diff --git a/src/Upload/rom_upload_webui.cpp b/src/Upload/rom_upload_webui.cpp
+index 1b41917234..721bb233bd 100644
+--- a/src/Upload/rom_upload_webui.cpp
++++ b/src/Upload/rom_upload_webui.cpp
+@@ -137,7 +137,7 @@ std::string build_rom_upload_webui_html(
+         "</style></head><body>"
+         "<div class=\"box\">"
+         "<h2>Retro Zero Upload</h2>"
+-        "<p class=\"muted\">Destination: /home/pi/roms/&lt;system&gt;. You can upload multiple files in one go.</p>"
++        "<p class=\"muted\">Destination: ~/roms/&lt;system&gt;. You can upload multiple files in one go.</p>"
+         "<div class=\"notes\"><strong>Format notes</strong><ul>"
+         "<li>Some systems, especially arcade cores, can load zipped ROMs directly, but as a general rule it is recommended to unzip your ROMs.</li>"
+         "<li>For FBNeo (arcade), use an <strong>FBNeo-compatible ROM set.</strong></li>"
+diff --git a/src/Utils/bios_utils.cpp b/src/Utils/bios_utils.cpp
+index a74786f092..49e50c2a43 100644
+--- a/src/Utils/bios_utils.cpp
++++ b/src/Utils/bios_utils.cpp
+@@ -14,12 +14,12 @@
+ 
+ namespace {
+ 
+-constexpr const char *kRetroZeroSystemRoot = "/home/pi/retrozero/system";
+-constexpr const char *kMsxSystemDir = "/home/pi/retrozero/system/bluemsx";
++const std::string kRetroZeroSystemRoot = home_path("/home/pi/retrozero/system");
++const std::string kMsxSystemDir = home_path("/home/pi/retrozero/system/bluemsx");
+ 
+-constexpr const char *kNaomiRomDir = "/home/pi/roms/naomi";
+-constexpr const char *kNaomi2RomDir = "/home/pi/roms/naomi2";
+-constexpr const char *kAtomiswaveRomDir = "/home/pi/roms/atomiswave";
++const std::string kNaomiRomDir = home_path("/home/pi/roms/naomi");
++const std::string kNaomi2RomDir = home_path("/home/pi/roms/naomi2");
++const std::string kAtomiswaveRomDir = home_path("/home/pi/roms/atomiswave");
+ 
+ std::string lower_string(std::string value)
+ {
+@@ -451,21 +451,21 @@ bool prepare_runtime_bios_for_core(
+ 
+         if ((is_naomi2_core(env_core) || content_seems_naomi2) && !flycast_bios.naomi2_ok) {
+             error_message =
+-                "Naomi 2 BIOS missing: expected naomi2.zip in /home/pi/roms/naomi2, "
++                "Naomi 2 BIOS missing: expected naomi2.zip in ~/roms/naomi2, "
+                 "the ROM folder, or " + system_dir + "/dc";
+             return false;
+         }
+ 
+         if ((is_naomi_core(env_core) || content_seems_naomi) && !flycast_bios.naomi_ok) {
+             error_message =
+-                "Naomi BIOS missing: expected naomi.zip in /home/pi/roms/naomi, "
++                "Naomi BIOS missing: expected naomi.zip in ~/roms/naomi, "
+                 "the ROM folder, or " + system_dir + "/dc";
+             return false;
+         }
+ 
+         if ((is_atomiswave_core(env_core) || content_seems_atomiswave) && !flycast_bios.atomiswave_ok) {
+             error_message =
+-                "Atomiswave BIOS missing: expected awbios.zip in /home/pi/roms/atomiswave, "
++                "Atomiswave BIOS missing: expected awbios.zip in ~/roms/atomiswave, "
+                 "the ROM folder, or " + system_dir + "/dc";
+             return false;
+         }
+diff --git a/src/Utils/file_utils.h b/src/Utils/file_utils.h
+index 54d3c9798d..c05e398309 100644
+--- a/src/Utils/file_utils.h
++++ b/src/Utils/file_utils.h
+@@ -6,6 +6,8 @@
+ #include <string>
+ #include <vector>
+ 
++#include "home_path.h"
++
+ // Generic filesystem helpers shared by the runtime, UI, downloader, and BIOS code.
+ std::string parent_dir(const std::string &path);
+ std::string file_name_from_path(const std::string &path);
+diff --git a/src/Video/eglfbdev_video.cpp b/src/Video/eglfbdev_video.cpp
+index e45c58acd1..3c8441d63f 100644
+--- a/src/Video/eglfbdev_video.cpp
++++ b/src/Video/eglfbdev_video.cpp
+@@ -1,6 +1,7 @@
+ #include "eglfbdev_video.h"
+ 
+ #include "fbdev_video.h"
++#include "../Tv/picture.h"
+ 
+ #include <algorithm>
+ #include <cstdio>
+@@ -828,6 +829,11 @@ void EglFbdevVideo::present(unsigned width, unsigned height)
+         return;
+     }
+ 
++    if (!fbdev_->show_on_monitor(readback_rgba8888_.data(), width, height, static_cast<size_t>(width) * 4,
++                                 static_cast<int>(tv::Pixels::Rgba8888), true)) {
++        return;
++    }
++
+     const size_t pixels = static_cast<size_t>(width) * height;
+ 
+     // Fast fullscreen path for 320x240 hardware-rendered cores on 320x170 panel.
+diff --git a/src/Video/fbdev_video.cpp b/src/Video/fbdev_video.cpp
+index b4bde31377..ff1ade1caa 100644
+--- a/src/Video/fbdev_video.cpp
++++ b/src/Video/fbdev_video.cpp
+@@ -13,6 +13,8 @@
+ #include <cstring>
+ #include <iostream>
+ 
++#include "../Tv/picture.h"
++
+ namespace {
+ uint16_t xrgb8888_to_rgb565(uint32_t p)
+ {
+@@ -79,8 +81,8 @@ bool FbdevVideo::init(const char *path)
+     }
+     std::cout << "fb0 vsync: " << (vsync_enabled_ ? "enabled" : "disabled") << "\n";
+ 
+-    if (bpp_ != 16) {
+-        std::cerr << "Only 16bpp framebuffers are supported in this prototype\n";
++    if (bpp_ != 16 && bpp_ != 32) {
++        std::cerr << "Only 16 and 32bpp framebuffers are supported in this prototype\n";
+         shutdown();
+         return false;
+     }
+@@ -119,7 +121,7 @@ void FbdevVideo::set_pixel_format(retro_pixel_format format)
+ 
+ void FbdevVideo::wait_for_vsync()
+ {
+-    if (!vsync_enabled_ || !vsync_supported_ || fd_ < 0) {
++    if (!vsync_enabled_ || !vsync_supported_ || fd_ < 0 || tv::on()) {
+         return;
+     }
+ 
+@@ -138,6 +140,41 @@ void FbdevVideo::wait_for_vsync()
+ #endif
+ }
+ 
++// Hands the picture to the monitor. False: the LCD can leave this one out, so that the time goes to the game.
++bool FbdevVideo::show_on_monitor(const void *data, unsigned width, unsigned height, size_t pitch, int pixels, bool bottom_up)
++{
++    tv::Source picture;
++    picture.data = data;
++    picture.w = static_cast<int>(width);
++    picture.h = static_cast<int>(height);
++    picture.stride = pitch;
++    picture.pixels = static_cast<tv::Pixels>(pixels);
++    picture.bottom_up = bottom_up;
++    picture.aspect = aspect_;
++    picture.turns = turns_;
++    if (!tv::on()) return true;
++    tv::offer(picture);
++    return (++skipped_ & 1) == 0;
++}
++
++// Rows are written as RGB565 and widened at the end where the screen has 32 bits per pixel.
++uint16_t *FbdevVideo::line(unsigned y)
++{
++    if (bpp_ == 16) return reinterpret_cast<uint16_t *>(fb_ + y * line_length_);
++    line_.assign(width_, 0);
++    return line_.data();
++}
++
++void FbdevVideo::end_line(unsigned y)
++{
++    if (bpp_ == 16) return;
++    uint32_t *to = reinterpret_cast<uint32_t *>(fb_ + y * line_length_);
++    for (unsigned x = 0; x < width_; ++x) {
++        const uint32_t p = line_[x];
++        to[x] = 0xff000000u | (p & 0xf800u) << 8 | (p & 0x07e0u) << 5 | (p & 0x001fu) << 3;
++    }
++}
++
+ void FbdevVideo::compute_destination(unsigned &dst_x, unsigned &dst_y,
+                                      unsigned &dst_w, unsigned &dst_h)
+ {
+@@ -190,6 +227,10 @@ void FbdevVideo::render(const void *data, unsigned src_w, unsigned src_h, size_t
+         return;
+     }
+ 
++    const tv::Pixels pixels = core_format_ == RETRO_PIXEL_FORMAT_RGB565 ? tv::Pixels::Rgb565
++        : core_format_ == RETRO_PIXEL_FORMAT_XRGB8888 ? tv::Pixels::Xrgb8888 : tv::Pixels::Rgb555;
++    if (!show_on_monitor(data, src_w, src_h, pitch, static_cast<int>(pixels), false)) return;
++
+     wait_for_vsync();
+ 
+     unsigned dst_x = 0;
+@@ -198,7 +239,7 @@ void FbdevVideo::render(const void *data, unsigned src_w, unsigned src_h, size_t
+     unsigned dst_h = height_;
+     compute_destination(dst_x, dst_y, dst_w, dst_h);
+ 
+-    if (core_format_ == RETRO_PIXEL_FORMAT_RGB565 &&
++    if (bpp_ == 16 && core_format_ == RETRO_PIXEL_FORMAT_RGB565 &&
+         src_w == dst_w && src_h == dst_h && pitch >= dst_w * 2u) {
+         for (unsigned y = 0; y < dst_h; ++y) {
+             const uint8_t *src_row = static_cast<const uint8_t *>(data) + y * pitch;
+@@ -212,7 +253,7 @@ void FbdevVideo::render(const void *data, unsigned src_w, unsigned src_h, size_t
+ 
+     for (unsigned y = 0; y < dst_h; ++y) {
+         unsigned sy = y_lut_[y];
+-        uint16_t *dst = reinterpret_cast<uint16_t *>(fb_ + (y + dst_y) * line_length_) + dst_x;
++        uint16_t *dst = line(y + dst_y) + dst_x;
+ 
+         if (core_format_ == RETRO_PIXEL_FORMAT_RGB565) {
+             const uint8_t *row = static_cast<const uint8_t *>(data) + sy * pitch;
+@@ -233,6 +274,7 @@ void FbdevVideo::render(const void *data, unsigned src_w, unsigned src_h, size_t
+                 dst[x] = rgb1555_to_rgb565(src[x_lut_[x]]);
+             }
+         }
++        end_line(y + dst_y);
+     }
+ }
+ 
+@@ -252,7 +294,7 @@ void FbdevVideo::render_rgb565(const uint16_t *data, unsigned src_w, unsigned sr
+     unsigned dst_h = height_;
+     compute_destination(dst_x, dst_y, dst_w, dst_h);
+ 
+-    if (!bottom_up && src_w == dst_w && src_h == dst_h && pitch_pixels >= dst_w) {
++    if (bpp_ == 16 && !bottom_up && src_w == dst_w && src_h == dst_h && pitch_pixels >= dst_w) {
+         for (unsigned y = 0; y < dst_h; ++y) {
+             const uint16_t *src_row = data + y * pitch_pixels;
+             uint8_t *dst_row = fb_ + (y + dst_y) * line_length_ + dst_x * 2u;
+@@ -267,10 +309,11 @@ void FbdevVideo::render_rgb565(const uint16_t *data, unsigned src_w, unsigned sr
+         unsigned sy = y_lut_[y];
+         if (bottom_up) sy = src_h - 1u - sy;
+         const uint16_t *src = data + sy * pitch_pixels;
+-        uint16_t *dst = reinterpret_cast<uint16_t *>(fb_ + (y + dst_y) * line_length_) + dst_x;
++        uint16_t *dst = line(y + dst_y) + dst_x;
+         for (unsigned x = 0; x < dst_w; ++x) {
+             dst[x] = src[x_lut_[x]];
+         }
++        end_line(y + dst_y);
+     }
+ }
+ 
+@@ -286,10 +329,11 @@ void FbdevVideo::render_dc_crop_rgba8888(const uint32_t *data, unsigned src_w, u
+         const unsigned logical_sy = static_cast<unsigned>((static_cast<uint64_t>(y) * src_h) / height_);
+         const unsigned gl_sy = src_h - 1u - logical_sy;
+         const uint32_t *src = data + gl_sy * src_w;
+-        uint16_t *dst = reinterpret_cast<uint16_t *>(fb_ + y * line_length_);
++        uint16_t *dst = line(y);
+         for (unsigned x = 0; x < width_; ++x) {
+             dst[x] = rgba8888_to_rgb565(src[x]);
+         }
++        end_line(y);
+     }
+ }
+ 
+@@ -314,7 +358,7 @@ void FbdevVideo::render_test_pattern(const char *label)
+     size_t nonzero = 0;
+ 
+     for (unsigned y = 0; y < height_; ++y) {
+-        uint16_t *dst = reinterpret_cast<uint16_t *>(fb_ + y * line_length_);
++        uint16_t *dst = line(y);
+         for (unsigned x = 0; x < width_; ++x) {
+             uint16_t px = colors[(static_cast<uint64_t>(x) * bars) / width_];
+             if ((y / 12u) & 1u) {
+@@ -324,6 +368,7 @@ void FbdevVideo::render_test_pattern(const char *label)
+             checksum = (checksum * 131u) + px;
+             if (px) ++nonzero;
+         }
++        end_line(y);
+     }
+ 
+     std::cout << "fb0 diag: CPU test pattern"
+diff --git a/src/Video/fbdev_video.h b/src/Video/fbdev_video.h
+index d47df814f5..46fd2bdf89 100644
+--- a/src/Video/fbdev_video.h
++++ b/src/Video/fbdev_video.h
+@@ -41,6 +41,12 @@ public:
+     // Adjusts LCD backlight by relative steps.
+     void adjust_brightness_steps(int steps);
+ 
++    // The shape the core gives its picture (0: unknown) and its quarter turns, for the monitor.
++    void set_shape(float aspect, unsigned turns) { aspect_ = aspect; turns_ = turns; }
++
++    // Shows a picture on the monitor, if there is one. `pixels` is a tv::Pixels. False: skip this one on the LCD.
++    bool show_on_monitor(const void *data, unsigned width, unsigned height, size_t pitch, int pixels, bool bottom_up);
++
+     // Toggles fullscreen versus 4:3 aspect-correct scaling.
+     void toggle_view_mode();
+ 
+@@ -69,6 +75,13 @@ private:
+     retro_pixel_format core_format_ = RETRO_PIXEL_FORMAT_0RGB1555;
+     bool vsync_enabled_ = true;
+     bool vsync_supported_ = true;
++    uint16_t *line(unsigned y);
++    void end_line(unsigned y);
++
++    float aspect_ = 0;
++    unsigned turns_ = 0;
++    unsigned skipped_ = 0;
++    std::vector<uint16_t> line_;  // for screens with 32 bits per pixel, as in the test VM
+     ViewMode view_mode_ = ViewMode::Fullscreen;
+     bool clear_bars_next_frame_ = true;
+     unsigned lut_src_w_ = 0;
