@@ -1,6 +1,6 @@
 # PortalPass: sign in to Wi-Fi with a login page
 
-**Version 0.1.0**, not in the store. [Install](#install)
+**Version 0.1.1**, not in the store. [Install](#install)
 
 Some Wi-Fi networks, at work, in hotels or on campus, open only after you sign in on a web page. On the
 Cardputer Zero that page may not appear, or its login button does nothing. PortalPass finds the page, signs in
@@ -19,7 +19,7 @@ with your own account and says what is wrong when it fails.
 Paste this into a terminal on the Cardputer Zero:
 
 ```sh
-curl -fLo /tmp/portalpass.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/392b6e8cad95f8eaee831333f6251ef44506a289/dist/portalpass_0.1.0_arm64.deb && sudo apt install -y /tmp/portalpass.deb
+curl -fLo /tmp/portalpass.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/c05dc55a2ef29a2c747fdc113b184d44fb46cd13/dist/portalpass_0.1.1_arm64.deb && sudo apt install -y /tmp/portalpass.deb
 ```
 
 Install it before you go: the Wi-Fi with the login page has no internet yet.

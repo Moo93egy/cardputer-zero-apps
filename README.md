@@ -126,10 +126,10 @@ curl -fLo /tmp/zeroshark.deb https://raw.githubusercontent.com/Moo93egy/cardpute
 curl -fLo /tmp/labdash.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/labdash_0.2.0_arm64.deb && sudo apt install -y /tmp/labdash.deb
 ```
 
-**PortalPass** 0.1.0, only here
+**PortalPass** 0.1.1, only here
 
 ```sh
-curl -fLo /tmp/portalpass.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/392b6e8cad95f8eaee831333f6251ef44506a289/dist/portalpass_0.1.0_arm64.deb && sudo apt install -y /tmp/portalpass.deb
+curl -fLo /tmp/portalpass.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/c05dc55a2ef29a2c747fdc113b184d44fb46cd13/dist/portalpass_0.1.1_arm64.deb && sudo apt install -y /tmp/portalpass.deb
 ```
 
 **ZeroLink** 0.6.0, store review pending
