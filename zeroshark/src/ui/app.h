@@ -103,6 +103,8 @@ class App {
   std::vector<cap::Volume> volumes() const;
 
   void save();
+  // Applies config.theme_choice to the colours and the screen background.
+  void apply_theme();
   void info(const std::string& text);
   void error(const std::string& text);
   void confirm(const std::string& question, const std::string& detail, std::function<void()> yes, bool danger = false);

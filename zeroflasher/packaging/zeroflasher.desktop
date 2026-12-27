@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=ZeroFlasher
+Comment=Write firmware to ESP32 boards over USB
+Exec=/usr/share/APPLaunch/bin/zeroflasher
+Terminal=false
+Icon=share/images/zeroflasher.png
+Type=Application
+Categories=Development;

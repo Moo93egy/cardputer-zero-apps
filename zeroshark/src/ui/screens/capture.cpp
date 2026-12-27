@@ -25,7 +25,8 @@ struct Column {
 // Two column sets: Tab switches. Wireshark shows them all; 320 px holds one set at a time.
 const Column kInfoCols[kCols] = {{"No.", 2, 32}, {"Time", 36, 58}, {"Protocol", 96, 46}, {"Info", 144, 176}, {"", 0, 0}};
 const Column kAddrCols[kCols] = {
-    {"No.", 2, 30}, {"Source", 34, 100}, {"Destination", 136, 100}, {"Protocol", 238, 46}, {"Length", 286, 34}};
+    {"No.", 2, 30}, {"Source", 34, 99}, {"Destination", 136, 99}, {"Protocol", 238, 48}, {"Len", 289, 30}};
+constexpr int kSpark = 30;  // seconds in the toolbar's packet-rate sparkline
 
 const char* const kDisplayPresets[] = {"tcp", "udp", "dns", "http", "tls", "arp", "icmp or icmp6", "dhcp",
                                        "not arp and not mdns and not ssdp", "tcp[tcpflags] & tcp-rst != 0",
@@ -51,26 +52,38 @@ class CaptureScreen : public Screen {
     const lv_font_t* f = app.fonts.small;
     // Toolbar.
     toolbar_ = bar(root_, 0, kToolbarH, color::kPanel);
-    dot_ = lv_obj_create(toolbar_);
-    lv_obj_remove_style_all(dot_);
-    lv_obj_set_size(dot_, 8, 8);
-    lv_obj_set_style_radius(dot_, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_bg_opa(dot_, LV_OPA_COVER, 0);
-    lv_obj_align(dot_, LV_ALIGN_LEFT_MID, 4, 0);
+    // State pill (REC / LIVE / STOPPED / FILE), then the interface and how long the capture runs.
+    pill_ = make_label(toolbar_, f, 0xFFFFFF, "");
+    lv_obj_set_style_bg_opa(pill_, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(pill_, 6, 0);
+    lv_obj_set_style_pad_hor(pill_, 5, 0);
+    lv_obj_align(pill_, LV_ALIGN_LEFT_MID, 3, 0);
     title_ = make_label(toolbar_, app.fonts.bold, color::kText, "");
     lv_label_set_long_mode(title_, LV_LABEL_LONG_MODE_DOTS);
-    lv_obj_set_size(title_, 150, lv_font_get_line_height(app.fonts.bold));
-    lv_obj_align(title_, LV_ALIGN_LEFT_MID, 15, 0);
+    lv_obj_set_height(title_, lv_font_get_line_height(app.fonts.bold));
+    // Packets per second over the last half minute.
+    spark_ = lv_obj_create(toolbar_);
+    lv_obj_remove_style_all(spark_);
+    lv_obj_set_size(spark_, kSpark * 2, kToolbarH - 4);
+    lv_obj_remove_flag(spark_, LV_OBJ_FLAG_SCROLLABLE);
+    for (int i = 0; i < kSpark; ++i) {
+      spark_bar_[i] = lv_obj_create(spark_);
+      lv_obj_remove_style_all(spark_bar_[i]);
+      lv_obj_set_style_bg_color(spark_bar_[i], lv_color_hex(color::kAccent), 0);
+      lv_obj_set_style_bg_opa(spark_bar_[i], LV_OPA_COVER, 0);
+      lv_obj_set_width(spark_bar_[i], 1);
+      lv_obj_set_x(spark_bar_[i], i * 2);
+    }
     counts_ = make_label(toolbar_, f, color::kDim, "");
     lv_obj_align(counts_, LV_ALIGN_RIGHT_MID, -4, 0);
     // Display filter bar (shown when a filter is set).
-    filter_bar_ = bar(root_, kToolbarH, kFilterH, 0xAFFFAF);
+    filter_bar_ = bar(root_, kToolbarH, kFilterH, color::kFilterOk);
     filter_label_ = make_label(filter_bar_, f, color::kText, "");
     lv_label_set_long_mode(filter_label_, LV_LABEL_LONG_MODE_DOTS);
     lv_obj_set_size(filter_label_, platform::kScreenW - 8, lv_font_get_line_height(f));
     lv_obj_align(filter_label_, LV_ALIGN_LEFT_MID, 4, 0);
     // Column headings.
-    col_head_ = bar(root_, kToolbarH, kColHeadH, 0xF2F2F2);
+    col_head_ = bar(root_, kToolbarH, kColHeadH, color::kColHead);
     lv_obj_set_style_border_color(col_head_, lv_color_hex(color::kBorder), 0);
     lv_obj_set_style_border_width(col_head_, 1, 0);
     lv_obj_set_style_border_side(col_head_, LV_BORDER_SIDE_BOTTOM, 0);
@@ -94,7 +107,8 @@ class CaptureScreen : public Screen {
       lv_obj_remove_flag(s.box, LV_OBJ_FLAG_SCROLLABLE);
       for (int c = 0; c < kCols; ++c) {
         s.cell[c] = make_label(s.box, f, color::kText, "");
-        lv_label_set_long_mode(s.cell[c], LV_LABEL_LONG_MODE_CLIP);
+        // Long text ends in "..." instead of running into the next column.
+        lv_label_set_long_mode(s.cell[c], c == 0 ? LV_LABEL_LONG_MODE_CLIP : LV_LABEL_LONG_MODE_DOTS);
         lv_obj_set_height(s.cell[c], kRowH);
         lv_obj_set_y(s.cell[c], 0);
       }
@@ -236,8 +250,13 @@ class CaptureScreen : public Screen {
       }
       lv_obj_remove_flag(s.box, LV_OBJ_FLAG_HIDDEN);
       const bool selected = idx == sel_;
-      lv_obj_set_style_bg_color(s.box, lv_color_hex(selected ? color::kSelect : p->bg), 0);
-      const uint32_t fg = selected ? color::kSelectText : p->fg;
+      uint32_t bg = 0, fg = 0;
+      themed_rule_colors(p->bg, p->fg, &bg, &fg);
+      if (selected) {
+        bg = color::kSelect;
+        fg = color::kSelectText;
+      }
+      lv_obj_set_style_bg_color(s.box, lv_color_hex(bg), 0);
       std::string text[kCols];
       text[0] = std::to_string(p->number);
       if (addr_cols_) {
@@ -258,7 +277,7 @@ class CaptureScreen : public Screen {
         }
         lv_obj_remove_flag(l, LV_OBJ_FLAG_HIDDEN);
         lv_obj_set_x(l, cols[c].x);
-        lv_obj_set_width(l, cols[c].w);
+        lv_obj_set_width(l, cols[c].w - (c + 1 < kCols && cols[c + 1].w ? 3 : 0));
         lv_label_set_text(l, text[c].c_str());
         lv_obj_set_style_text_color(l, lv_color_hex(fg), 0);
       }
@@ -280,26 +299,63 @@ class CaptureScreen : public Screen {
     const auto st = app_.capture.status();
     const bool live = !app_.from_file;
     const bool recording = st.running && !st.file.empty() && st.error.empty();
-    uint32_t dot = color::kStopped;
-    std::string state;
+    uint32_t pill = color::kStopped;
+    const char* state = live ? "STOPPED" : "FILE";
     if (st.running) {
-      dot = recording ? color::kBad : color::kGood;
-      state = live ? (recording ? "recording" : "capturing") : "reading";
-    } else {
-      state = live ? "stopped" : "file";
+      pill = recording ? color::kBad : live ? color::kGood : color::kAccent;
+      state = !live ? "READING" : recording ? "\xE2\x97\x8F REC" : "LIVE";  // ● REC
+    } else if (!live) {
+      pill = color::kAccent;
     }
-    lv_obj_set_style_bg_color(dot_, lv_color_hex(dot), 0);
-    lv_label_set_text(title_, (app_.source + "  " + state).c_str());
+    lv_obj_set_style_bg_color(pill_, lv_color_hex(pill), 0);
+    lv_label_set_text(pill_, state);
+    std::string title = app_.source;
+    const int64_t span = app_.stats.packets() > 1 ? app_.stats.last_us() - app_.stats.first_us() : 0;
+    if (span > 0) {
+      const int64_t secs = span / 1000000;
+      char b[24];
+      if (secs >= 3600) snprintf(b, sizeof b, "  %lld:%02lld:%02lld", static_cast<long long>(secs / 3600),
+                                 static_cast<long long>(secs / 60 % 60), static_cast<long long>(secs % 60));
+      else snprintf(b, sizeof b, "  %02lld:%02lld", static_cast<long long>(secs / 60), static_cast<long long>(secs % 60));
+      title += b;
+    }
+    lv_label_set_text(title_, title.c_str());
+
     std::string counts;
-    if (live && st.running) {
-      const auto rate = app_.stats.rate(app_.stats.last_us());
-      const uint32_t per_s = rate.size() >= 2 ? rate[rate.size() - 2] : 0;
-      counts = std::to_string(per_s) + "/s  ";
-    }
-    if (live && !st.file.empty()) counts += cap::human_bytes(st.file_bytes) + (recording ? " REC" : " saved");
+    const auto rate = app_.stats.rate(app_.stats.last_us());
+    if (live && st.running) counts = std::to_string(rate.size() >= 2 ? rate[rate.size() - 2] : 0) + "/s  ";
+    if (live && !st.file.empty()) counts += cap::human_bytes(st.file_bytes) + (recording ? "" : " saved");
     else counts += cap::human_bytes(app_.stats.bytes());
     lv_label_set_text(counts_, counts.c_str());
     lv_obj_align(counts_, LV_ALIGN_RIGHT_MID, -4, 0);
+
+    // Sparkline: the last complete seconds, scaled to their own peak. Hidden when nothing is moving.
+    uint32_t peak = 0;
+    const size_t n_rate = rate.size();
+    const size_t first = n_rate > kSpark + 1 ? n_rate - kSpark - 1 : 0;
+    for (size_t i = first; i + 1 < n_rate; ++i) peak = std::max(peak, rate[i]);
+    lv_obj_update_layout(toolbar_);
+    const int pill_w = lv_obj_get_width(pill_);
+    const int counts_x = lv_obj_get_x(counts_);
+    const int spark_x = counts_x - kSpark * 2 - 6;
+    const bool spark = peak > 0 && spark_x > pill_w + 60;
+    if (spark) {
+      lv_obj_remove_flag(spark_, LV_OBJ_FLAG_HIDDEN);
+      lv_obj_set_pos(spark_, spark_x, 2);
+      const int h = kToolbarH - 4;
+      for (int i = 0; i < kSpark; ++i) {
+        const size_t idx = first + static_cast<size_t>(i);
+        const uint32_t v = idx + 1 < n_rate ? rate[idx] : 0;
+        const int bh = v ? std::max(1, static_cast<int>(static_cast<int64_t>(v) * h / peak)) : 0;
+        lv_obj_set_height(spark_bar_[i], bh);
+        lv_obj_set_y(spark_bar_[i], h - bh);
+      }
+    } else {
+      lv_obj_add_flag(spark_, LV_OBJ_FLAG_HIDDEN);
+    }
+    lv_obj_set_x(title_, 3 + pill_w + 5);
+    lv_obj_set_y(title_, (kToolbarH - lv_font_get_line_height(app_.fonts.bold)) / 2);
+    lv_obj_set_width(title_, std::max(20, (spark ? spark_x : counts_x) - (3 + pill_w + 5) - 4));
 
     const uint64_t total = app_.stats.packets();
     std::string s = "Packets: " + cap::human_count(total);
@@ -437,7 +493,9 @@ class CaptureScreen : public Screen {
   }
 
   lv_obj_t* toolbar_;
-  lv_obj_t* dot_;
+  lv_obj_t* pill_;
+  lv_obj_t* spark_;
+  lv_obj_t* spark_bar_[kSpark];
   lv_obj_t* title_;
   lv_obj_t* counts_;
   lv_obj_t* filter_bar_;
