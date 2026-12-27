@@ -72,8 +72,8 @@ set it in the Zero's Wi-Fi settings, there is no page.
 
 ## Limits
 
-- Tested against simulated portals and in the test VM. On one real network (Cisco, for visitors) 0.1.0 and 0.1.1
-  could not sign in. 0.1.2 sends what Chromium sends for that page, and has not been back there yet.
+- Tested on one real network (Cisco, for visitors), where 0.1.2 signs in. Everything else is tested against
+  simulated portals only.
 - Sign-in with a Google or Microsoft account works at best in Chromium.
 - IPv4 only.
 
