@@ -43,6 +43,17 @@ key esc
 type n
 wait 300
 shot 10-networks
+key down
+key enter
+wait 200
+key down
+type 10.0.8.1
+wait 100
+shot 17-ethernet
+key down
+key enter
+wait 5500
+shot 18-ethernet-on
 key esc
 type u
 wait 200

@@ -52,7 +52,9 @@ json to_json(const Config& c) {
     machines.push_back({{"mac", m.mac}, {"name", m.name}, {"zone", m.zone}, {"ip", m.ip}, {"follow", m.follow}, {"answers", answers_text(m.answers)}});
   }
   for (const auto& n : c.networks) networks.push_back({{"iface", n.iface}, {"subnet", n.subnet}, {"gateway", n.gateway}});
-  return {{"revision", c.revision}, {"enabled", c.enabled}, {"zones", zones}, {"machines", machines}, {"networks", networks},
+  json fixed = json::array();
+  for (const auto& f : c.fixed) fixed.push_back({{"iface", f.iface}, {"address", f.address}});
+  return {{"revision", c.revision}, {"enabled", c.enabled}, {"zones", zones}, {"machines", machines}, {"networks", networks}, {"fixed", fixed},
           {"upstreams", c.upstreams}, {"short_names", c.short_names}, {"keep_questions", c.keep_questions}};
 }
 
@@ -78,10 +80,29 @@ Config from_json(const json& j) {
     c.machines.push_back(std::move(o));
   }
   for (const auto& n : j.value("networks", json::array())) c.networks.push_back({n.value("iface", ""), n.value("subnet", ""), n.value("gateway", "")});
+  for (const auto& f : j.value("fixed", json::array())) c.fixed.push_back({f.value("iface", ""), f.value("address", "")});
   c.upstreams = j.value("upstreams", std::vector<std::string>{});
   c.short_names = j.value("short_names", true);
   c.keep_questions = j.value("keep_questions", true);
   return c;
+}
+
+bool parse_fixed(const std::string& text, uint32_t& ip, int& prefix) {
+  const size_t slash = text.find('/');
+  prefix = 24;
+  if (slash != std::string::npos) {
+    const std::string p = text.substr(slash + 1);
+    if (p.empty() || p.size() > 2 || p.find_first_not_of("0123456789") != std::string::npos) return false;
+    prefix = std::atoi(p.c_str());
+  }
+  return ip_from_text(text.substr(0, slash), ip);
+}
+
+bool good_fixed_address(uint32_t ip, int prefix) {
+  const int own = ip >> 24 == 10 ? 8 : ip >> 20 == 0xAC1 ? 12 : ip >> 16 == 0xC0A8 ? 16 : 99;  // RFC 1918
+  if (prefix < own || prefix > 30) return false;
+  const uint32_t machine = ip & (0xFFFFFFFFu >> prefix);
+  return machine != 0 && machine != 0xFFFFFFFFu >> prefix;
 }
 
 bool full_name(const std::string& name, const Name& zone, Name& out) {
@@ -229,6 +250,16 @@ std::string check(Config& c) {
     if (!names.insert(m.name + "." + m.zone).second) return "Another machine is already called " + m.name;
   }
   if (c.networks.size() > 64) return "Too many networks";
+  std::set<std::string> ports;
+  for (auto& f : c.fixed) {
+    uint32_t ip = 0;
+    int prefix = 0;
+    f.address = trim(f.address);
+    if (f.iface.empty() || !ports.insert(f.iface).second) return "Each port can have one fixed address";
+    if (!parse_fixed(f.address, ip, prefix)) return "Type an address like 192.168.50.1 or 10.1.2.3/16";
+    if (!good_fixed_address(ip, prefix)) return "Use a private address, like 192.168.50.1 or 10.1.2.3/16";
+    f.address = ip_to_text(ip) + "/" + std::to_string(prefix);
+  }
   if (c.upstreams.size() > 4) return "At most 4 name servers";
   for (auto& u : c.upstreams) {
     uint32_t ip = 0;

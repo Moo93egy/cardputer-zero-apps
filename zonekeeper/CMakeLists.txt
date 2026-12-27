@@ -43,7 +43,8 @@ add_library(zonekeeper_core STATIC
   src/dns/env.cpp
   src/dns/server.cpp
   src/daemon/store.cpp
-  src/daemon/control.cpp)
+  src/daemon/control.cpp
+  src/daemon/wired.cpp)
 target_include_directories(zonekeeper_core PUBLIC src)
 target_compile_definitions(zonekeeper_core PUBLIC ZONEKEEPER_VERSION="${PROJECT_VERSION}")
 target_link_libraries(zonekeeper_core PUBLIC nlohmann_json::nlohmann_json Threads::Threads)

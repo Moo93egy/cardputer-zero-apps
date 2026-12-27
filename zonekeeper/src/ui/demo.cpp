@@ -20,8 +20,15 @@ class DemoLink : public Link {
  public:
   DemoLink() {
     Env e;
-    e.interfaces = [] {
-      return std::vector<Interface>{{"wlan0", true, ip("192.168.20.5"), 24, ip("192.168.20.1")}, {"eth0", false, ip("10.0.8.1"), 24, 0}};
+    e.interfaces = [this] {
+      std::vector<Interface> v{{"wlan0", true, ip("192.168.20.5"), 24, ip("192.168.20.1")}};
+      if (wired_) v.push_back({"eth0", false, wired_, prefix_, 0});
+      return v;
+    };
+    e.idle_ports = [this] { return wired_ ? std::vector<IdlePort>{} : std::vector<IdlePort>{{"eth0", "no address"}}; };
+    e.hold_address = [this](const std::string&, uint32_t a, int prefix) {
+      wired_ = a, prefix_ = prefix;
+      return std::string();
     };
     e.neighbours = [] {
       return std::map<uint32_t, std::string>{{ip("192.168.20.1"), "02:00:5e:00:20:01"}, {ip("192.168.20.10"), "02:00:5e:00:20:10"},
@@ -89,6 +96,8 @@ class DemoLink : public Link {
     server_->ask(reinterpret_cast<const uint8_t*>(p.data()), p.size(), ip(kFrom[rng_() % 5]), ip("192.168.20.5"), false, nullptr);
   }
 
+  uint32_t wired_ = 0;  // the Ethernet port's fixed address
+  int prefix_ = 24;
   Loop loop_;
   std::unique_ptr<Server> server_;
   std::mt19937 rng_{7};

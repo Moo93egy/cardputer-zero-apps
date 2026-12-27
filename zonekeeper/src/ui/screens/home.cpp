@@ -128,9 +128,15 @@ class HomeScreen : public Screen {
       return;
     }
     const bool on = s.value("enabled", false);
-    std::string answering, problem;
+    std::string answering, problem, waiting;
+    bool live = false;
     int offered = 0, unknown = 0;
     for (const auto& n : s["networks"]) {
+      if (const std::string idle = n.value("idle", ""); !idle.empty()) {
+        if (n.value("agreed", false)) waiting = "Ethernet is chosen, but has " + idle;
+        continue;
+      }
+      live = true;
       if (n.value("serving", false)) answering += (answering.empty() ? "" : ", ") + n.value("address", "");
       else if (!n.value("error", "").empty()) problem = n.value("address", "") + ": " + n.value("error", "");
       else if (!n.value("known", true)) ++unknown;
@@ -143,10 +149,10 @@ class HomeScreen : public Screen {
       paint(problem.empty() ? color::kGood : color::kWarn, "Answering on " + answering,
             std::to_string(all) + (all == 1 ? " question, " : " questions, ") + std::to_string(t.value("local", uint64_t{0})) + " from own zones, " + std::to_string(t.value("cache", uint64_t{0})) + " from memory");
     } else if (!problem.empty()) paint(color::kBad, "Not answering", problem);
-    else paint(color::kWarn, "Not answering", s["networks"].empty() ? "No Wi-Fi or Ethernet connection" : unknown ? "Looking for the router..." : "No network is chosen");
+    else paint(color::kWarn, "Not answering", !waiting.empty() ? waiting : !live ? "No Wi-Fi or Ethernet connection" : unknown ? "Looking for the router..." : "No network is chosen");
 
     if (on) {
-      if (offered && answering.empty()) add("Choose a network to answer", "", [this] { app_.nav->push(make_networks_screen(app_)); }, color::kWarn);
+      if (offered && answering.empty() && waiting.empty()) add("Choose a network to answer", "", [this] { app_.nav->push(make_networks_screen(app_)); }, color::kWarn);
       if (!problem.empty()) add("Port 53 is taken", "", [this, problem] {
         app_.show_text("Port 53", problem + ".\n\nName servers use port 53, and only one program can have it on each address. Often it is dnsmasq: a Wi-Fi hotspot or shared connection made on "
                                             "this Zero starts it.\n\nTo see which one, in a terminal:\n sudo ss -lunp sport = :53\n\nZoneKeeper starts by itself once the port is free.");

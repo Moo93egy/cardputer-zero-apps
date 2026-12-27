@@ -9,6 +9,7 @@
 #include "core/log.h"
 #include "daemon/control.h"
 #include "daemon/store.h"
+#include "daemon/wired.h"
 #include "dns/env.h"
 #include "dns/server.h"
 
@@ -22,6 +23,11 @@ int64_t steady_ms() {
 
 int main() {
   using namespace zonekeeper;
+  Wired wired;
+  if (!wired.start()) {
+    log::error("could not start the helper for the wired port");
+    return 1;
+  }
   std::signal(SIGINT, on_signal);
   std::signal(SIGTERM, on_signal);
   std::signal(SIGPIPE, SIG_IGN);
@@ -36,7 +42,10 @@ int main() {
   bool damaged = false;
   dns::Config config = store::load(dir, &damaged);
   dns::Loop loop;
-  dns::Server server(loop, dns::system_env(), std::move(config), [dir](const dns::Config& c) { return store::save(dir, c); });
+  wired.attach(loop);
+  dns::Env env = dns::system_env();
+  env.hold_address = [&wired](const std::string& iface, uint32_t ip, int prefix) { return wired.hold(iface, ip, prefix); };
+  dns::Server server(loop, std::move(env), std::move(config), [dir](const dns::Config& c) { return store::save(dir, c); });
   Control control(loop, server, fd);
   log::info("zonekeeperd " ZONEKEEPER_VERSION ", %s", server.enabled() ? "on" : "off");
   int64_t last = 0;

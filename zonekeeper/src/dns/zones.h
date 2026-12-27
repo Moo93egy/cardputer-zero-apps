@@ -37,10 +37,17 @@ struct Machine {
   Answers answers = Answers::All;
 };
 
+inline constexpr const char* kAnySubnet = "*";
+
 struct Network {        // a network the person agreed to serve
   std::string iface;
-  std::string subnet;   // "192.168.1.0/24"
+  std::string subnet;   // "192.168.1.0/24", or kAnySubnet: whatever network the cable brings (wired ports only)
   std::string gateway;  // the router's hardware address, so a different network with the same numbers isn't served
+};
+
+struct Fixed {          // an address for a wired port that gets none from its network. Its machines are answered.
+  std::string iface;
+  std::string address;  // "192.168.50.1/24"
 };
 
 struct Config {
@@ -49,10 +56,16 @@ struct Config {
   std::vector<Zone> zones;
   std::vector<Machine> machines;
   std::vector<Network> networks;
+  std::vector<Fixed> fixed;            // at most one per port
   std::vector<std::string> upstreams;  // empty: the name server the network announces
   bool short_names = true;             // "nas" finds "nas.home.arpa"
   bool keep_questions = true;          // the list of recent questions (memory only)
 };
+
+// "192.168.50.1" (then /24) or "10.1.2.3/16".
+bool parse_fixed(const std::string& text, uint32_t& ip, int& prefix);
+// A private address of a machine, so a typing error can't take the way to the internet or to Tailscale.
+bool good_fixed_address(uint32_t ip, int prefix);
 
 nlohmann::json to_json(const Config& c);
 // Throws nlohmann's exceptions on wrong types.

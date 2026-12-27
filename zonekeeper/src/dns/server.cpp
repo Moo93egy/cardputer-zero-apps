@@ -54,6 +54,12 @@ bool stays_here(const Name& n) {
   return std::any_of(kZones.begin(), kZones.end(), [&](const Name& z) { return is_under(n, z); });
 }
 
+// Do two networks share addresses? Then the Zero would look for a machine on the wrong one.
+bool overlap(const Interface& a, uint32_t ip, int prefix) {
+  const uint32_t mask = 0xFFFFFFFFu << (32 - std::min(a.prefix, prefix));
+  return a.prefix > 0 && ((a.address ^ ip) & mask) == 0;
+}
+
 std::string subnet_text(const Interface& i) { return ip_to_text(i.address & i.mask()) + "/" + std::to_string(i.prefix); }
 }  // namespace
 
@@ -80,6 +86,10 @@ void Server::rebuild() {
 std::string Server::apply(Config c, bool from_person) {
   const std::string wrong = check(c);
   if (!wrong.empty()) return wrong;
+  for (const auto& f : c.fixed) {
+    if (std::any_of(config_.fixed.begin(), config_.fixed.end(), [&](const Fixed& o) { return o.iface == f.iface && o.address == f.address; })) continue;
+    if (const std::string e = clash(f); !e.empty()) return e;
+  }
   const auto changed = bump_serials(config_, c, env_.unix_time());
   c.revision = config_.revision + 1;
   if (!save_(c)) return "The settings could not be saved. Is the SD card full?";
@@ -96,12 +106,63 @@ std::string Server::gateway_mac(const Interface& i) const {
   return i.gateway && it != arp_.end() ? it->second : "";
 }
 
-const Network* Server::agreed(const Interface& i, const std::map<uint32_t, std::string>& arp) const {
-  const auto it = arp.find(i.gateway);
-  const std::string mac = i.gateway && it != arp.end() ? it->second : "";
-  if (i.gateway && mac.empty()) return nullptr;  // not known yet
-  for (const auto& n : config_.networks) if (n.iface == i.name && n.subnet == subnet_text(i) && n.gateway == mac) return &n;
-  return nullptr;
+bool Server::always(const Interface& i) const {
+  if (i.wifi) return false;
+  const std::string address = ip_to_text(i.address) + "/" + std::to_string(i.prefix);
+  return std::any_of(config_.fixed.begin(), config_.fixed.end(), [&](const Fixed& f) { return f.iface == i.name && f.address == address; }) ||
+         std::any_of(config_.networks.begin(), config_.networks.end(), [&](const Network& n) { return n.iface == i.name && n.subnet == kAnySubnet; });
+}
+
+bool Server::agreed(const Interface& i) const {
+  if (always(i)) return true;
+  const std::string mac = gateway_mac(i);
+  if (i.gateway && mac.empty()) return false;  // not known yet
+  return std::any_of(config_.networks.begin(), config_.networks.end(), [&](const Network& n) { return n.iface == i.name && n.subnet == subnet_text(i) && n.gateway == mac; });
+}
+
+std::string Server::clash(const Fixed& f) const {
+  uint32_t ip = 0;
+  int prefix = 0;
+  parse_fixed(f.address, ip, prefix);
+  for (const auto& i : interfaces_) if (i.name != f.iface && overlap(i, ip, prefix)) return std::string(i.wifi ? "Wi-Fi" : i.name) + " already uses " + subnet_text(i);
+  return "";
+}
+
+// Puts the fixed addresses on their ports while the server is on and a cable is in, and takes them away again.
+void Server::hold_fixed() {
+  fixed_error_.clear();
+  fixed_waiting_ = false;
+  if (!env_.hold_address) return;
+  std::set<std::string> wanted;
+  if (config_.enabled) for (const auto& f : config_.fixed) {
+    uint32_t ip = 0;
+    int prefix = 0;
+    if (!parse_fixed(f.address, ip, prefix)) continue;
+    if (const std::string e = clash(f); !e.empty()) {
+      fixed_error_[f.iface] = e;
+      continue;
+    }
+    const auto live = std::find_if(interfaces_.begin(), interfaces_.end(), [&](const Interface& i) { return i.name == f.iface && i.address == ip; });
+    const bool there = live != interfaces_.end();
+    const auto idle = std::find_if(idle_ports_.begin(), idle_ports_.end(), [&](const IdlePort& p) { return p.name == f.iface; });
+    // Without a cable it goes away, so that the next cable starts fresh and may bring its own address.
+    if (there ? !live->cable : idle != idle_ports_.end() ? idle->state == "no cable" : std::none_of(interfaces_.begin(), interfaces_.end(), [&](const Interface& i) { return i.name == f.iface && i.cable; })) continue;
+    wanted.insert(f.iface);
+    if (there) continue;
+    held_.insert(f.iface);
+    const std::string e = env_.hold_address(f.iface, ip, prefix);
+    if (e.empty()) fixed_waiting_ = true;
+    else fixed_error_[f.iface] = e;
+  }
+  for (auto it = held_.begin(); it != held_.end();) {
+    if (wanted.count(*it)) {
+      ++it;
+      continue;
+    }
+    env_.hold_address(*it, 0, 0);
+    last_networks_ -= 2500;  // look again soon, at what is left
+    it = held_.erase(it);
+  }
 }
 
 // ---------- sockets ----------
@@ -109,7 +170,9 @@ const Network* Server::agreed(const Interface& i, const std::map<uint32_t, std::
 void Server::refresh_networks() {
   last_networks_ = env_.now_ms();
   interfaces_ = env_.interfaces();
+  if (env_.idle_ports) idle_ports_ = env_.idle_ports();
   arp_ = env_.neighbours();
+  hold_fixed();
   for (const auto& i : interfaces_) if (i.gateway && !arp_.count(i.gateway)) poke(i.gateway);
 
   // The network's own name servers, without ourselves: once the router hands out this device, the old one is still right.
@@ -126,8 +189,8 @@ void Server::refresh_networks() {
     Listener& l = listeners_[k];
     const bool there = std::find(interfaces_.begin(), interfaces_.end(), l.net) != interfaces_.end();
     // A gateway that is only missing from the neighbour table for a moment doesn't stop a running server.
-    const bool ok = there && config_.enabled && (agreed(l.net, arp_) || (l.net.gateway && !arp_.count(l.net.gateway) && l.udp));
-    const bool still_wanted = std::any_of(config_.networks.begin(), config_.networks.end(), [&](const Network& n) { return n.iface == l.net.name && n.subnet == subnet_text(l.net); });
+    const bool ok = there && config_.enabled && (agreed(l.net) || (l.net.gateway && !arp_.count(l.net.gateway) && l.udp));
+    const bool still_wanted = std::any_of(config_.networks.begin(), config_.networks.end(), [&](const Network& n) { return n.iface == l.net.name && n.subnet == subnet_text(l.net); }) || always(l.net);
     if (!ok || !still_wanted) {
       close_listener(l);
       listeners_.erase(listeners_.begin() + static_cast<long>(k));
@@ -137,7 +200,7 @@ void Server::refresh_networks() {
   for (const auto& i : interfaces_) {
     auto it = std::find_if(listeners_.begin(), listeners_.end(), [&](const Listener& l) { return l.net == i; });
     if (it == listeners_.end()) {
-      if (!agreed(i, arp_)) continue;
+      if (!agreed(i)) continue;
       listeners_.push_back({i, 0, 0, ""});
       it = listeners_.end() - 1;
     }
@@ -847,9 +910,10 @@ void Server::tick() {
     search_.pop_front();
     search_end_ = now + 3000;
   }
+  // NetworkManager clears a port each time its own search for an address fails: put a fixed one back soon.
   // At the start the router's hardware address may still be unknown. Look again soon.
   const bool unknown = config_.enabled && listeners_.empty() && std::any_of(interfaces_.begin(), interfaces_.end(), [this](const Interface& i) { return i.gateway && !arp_.count(i.gateway); });
-  if (now - last_networks_ >= (unknown ? 500 : 3000)) refresh_networks();
+  if (now - last_networks_ >= (unknown || fixed_waiting_ ? 500 : config_.enabled && !config_.fixed.empty() ? 1000 : 3000)) refresh_networks();
   if (now - last_neighbours_ >= (now < search_end_ ? 500 : 5000)) look_at_neighbours();
 }
 
@@ -860,12 +924,19 @@ json Server::status() {
   const auto up = upstreams();
   for (const auto& i : interfaces_) {
     json n = {{"iface", i.name}, {"wifi", i.wifi}, {"address", ip_to_text(i.address)}, {"subnet", subnet_text(i)}, {"gateway", gateway_mac(i)},
-              {"router", i.gateway ? ip_to_text(i.gateway) : ""}, {"known", !i.gateway || arp_.count(i.gateway) > 0}, {"agreed", agreed(i, arp_) != nullptr}};
+              {"router", i.gateway ? ip_to_text(i.gateway) : ""}, {"known", !i.gateway || arp_.count(i.gateway) > 0}, {"agreed", agreed(i)}};
     const auto l = std::find_if(listeners_.begin(), listeners_.end(), [&](const Listener& x) { return x.net == i; });
     n["serving"] = l != listeners_.end() && (l->udp || !env_.sockets);
     n["error"] = l == listeners_.end() ? "" : l->error;
     if (l != listeners_.end() && l->udp) n["agreed"] = true;
     nets.push_back(n);
+  }
+  for (const auto& p : idle_ports_) {
+    const auto fixed = std::find_if(config_.fixed.begin(), config_.fixed.end(), [&](const Fixed& f) { return f.iface == p.name; });
+    const auto error = fixed_error_.find(p.name);
+    const bool chosen = std::any_of(config_.networks.begin(), config_.networks.end(), [&](const Network& n) { return n.iface == p.name && n.subnet == kAnySubnet; });
+    nets.push_back({{"iface", p.name}, {"wifi", false}, {"address", ""}, {"subnet", kAnySubnet}, {"gateway", ""}, {"router", ""}, {"known", true},
+                    {"agreed", chosen || fixed != config_.fixed.end()}, {"serving", false}, {"error", error == fixed_error_.end() ? "" : error->second}, {"idle", p.state}});
   }
   json servers = json::array(), network = json::array();
   for (const uint32_t ip : up) servers.push_back(ip_to_text(ip));

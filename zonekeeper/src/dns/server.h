@@ -105,7 +105,10 @@ class Server {
   // configuration
   std::string apply(Config c, bool from_person);
   void rebuild();
-  const Network* agreed(const Interface& i, const std::map<uint32_t, std::string>& arp) const;
+  bool always(const Interface& i) const;            // chosen for whatever network it is on
+  bool agreed(const Interface& i) const;
+  std::string clash(const Fixed& f) const;
+  void hold_fixed();
   std::string gateway_mac(const Interface& i) const;
 
   // sockets
@@ -157,6 +160,10 @@ class Server {
   Tables tables_;
   std::vector<Listener> listeners_;
   std::vector<Interface> interfaces_;
+  std::vector<IdlePort> idle_ports_;
+  std::set<std::string> held_;                      // ports whose fixed address we asked for
+  std::map<std::string, std::string> fixed_error_;  // port -> why its fixed address isn't there
+  bool fixed_waiting_ = false;
   std::map<uint32_t, std::string> arp_;
   std::vector<uint32_t> network_servers_;   // the last ones that were not ourselves
   std::map<uint64_t, Connection> connections_;

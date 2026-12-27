@@ -1,6 +1,6 @@
 # ZoneKeeper: a name server for your network
 
-**Version 0.1.0**, not in the store. [Install](#install)
+**Version 0.2.0**, not in the store. [Install](#install)
 
 ZoneKeeper makes the Cardputer Zero the primary name server (DNS) of a home, lab or bench network. Machines on Wi-Fi
 or Ethernet ask it for names such as `nas.home.arpa`. You manage the zones, the records and the machines on the
@@ -9,7 +9,7 @@ Zero's own screen.
 <p>
 <img src="screenshots/01-home.png" width="320"> <img src="screenshots/02-machines.png" width="320">
 <img src="screenshots/05-records.png" width="320"> <img src="screenshots/08-questions.png" width="320">
-<img src="screenshots/03-machine.png" width="320"> <img src="screenshots/10-networks.png" width="320">
+<img src="screenshots/03-machine.png" width="320"> <img src="screenshots/17-ethernet.png" width="320">
 </p>
 
 (Screenshots from the built-in demo network; names and addresses are made up.)
@@ -35,11 +35,23 @@ curl -fLo /tmp/zonekeeper.deb https://raw.githubusercontent.com/Moo93egy/cardput
 | M | machines: name, address, what each may ask for |
 | D | zones and records |
 | Q | live list of questions |
-| N | which networks are answered |
+| N | which networks are answered, and the fixed Ethernet address |
 | U | who answers for names on the internet |
 | H | how machines use this server |
 | T | test a name |
 | S | settings |
+
+### Machines on an Ethernet cable
+
+If a router is on the cable, choose Ethernet like the Wi-Fi. On a direct cable, or a switch without a router, nobody
+hands out addresses:
+
+1. Press **N**, choose Ethernet and Enter. Set **Address** to fixed and type one, for example `192.168.50.1`.
+2. Give each other machine an address by hand: `192.168.50.2`, `.3` and so on, mask `255.255.255.0`, and
+   `192.168.50.1` as DNS server.
+
+It can be set before the cable is in. Names on the internet work too while the Zero is on Wi-Fi: it asks for them. The
+machines don't get the internet itself through the Zero.
 
 The server runs in the background, also after the app is closed and after a restart. Keep the Zero on: while it is
 off, the machines that use it find no names.
@@ -62,8 +74,11 @@ off, the machines that use it find no names.
 - Off until you turn it on. It answers only networks you chose, recognised by interface, addresses and router, so it
   stays silent on another Wi-Fi with the same numbers.
 - Questions from outside the network are ignored: it is no open resolver.
-- It does not touch the Zero's own name resolution, Tailscale or NetworkManager, and it hands out no addresses (no DHCP).
-- The service runs as a user of its own whose only right is port 53. Only the device's normal user (uid 1000) can manage it.
+- It does not touch the Zero's own name resolution, Tailscale or NetworkManager's settings, and it hands out no
+  addresses (no DHCP).
+- The fixed Ethernet address is there only while the server is on and a cable is in. It must be a private address, not
+  one of the Wi-Fi's network, and not one that another machine already has (asked first, RFC 5227).
+- The service runs as a user of its own. The server's only right is port 53; a small helper process sets the address. Only the device's normal user (uid 1000) can manage it.
 - The list of the last 400 questions is in memory only and can be switched off.
 
 ## Limits
@@ -73,7 +88,8 @@ off, the machines that use it find no names.
 - The rules per machine are no firewall: a machine can ask another name server.
 - A Wi-Fi hotspot or shared connection made on the Zero starts its own name server on that address. ZoneKeeper then
   says that port 53 is taken.
-- Not yet tried on a real Cardputer Zero.
+- On a cable without a router, NetworkManager looks for an address a few times (about three minutes) and clears the port each
+  time. The fixed address is back after about a second.
 
 ## Remove
 

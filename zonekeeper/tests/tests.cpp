@@ -48,6 +48,9 @@ struct Rig {
   std::vector<Interface> nets{{"wlan0", true, IP("192.168.7.5"), 24, IP("192.168.7.1")}};
   std::map<uint32_t, std::string> arp{{IP("192.168.7.1"), "02:00:00:00:00:01"}, {IP("192.168.7.20"), "02:00:00:00:00:20"}, {IP("192.168.7.30"), "02:00:00:00:00:30"}};
   std::vector<uint32_t> dns{IP("192.168.7.1")};
+  std::vector<IdlePort> idle;
+  std::vector<std::string> holds;
+  std::string hold_error;
   int64_t ms = 1000000, unix_time = 1798300000;
   int asked = 0, saves = 0;
   bool save_ok = true;
@@ -56,6 +59,11 @@ struct Rig {
   explicit Rig(Config c = basic()) {
     Env e;
     e.interfaces = [this] { return nets; };
+    e.idle_ports = [this] { return idle; };
+    e.hold_address = [this](const std::string& iface, uint32_t a, int prefix) {
+      holds.push_back(iface + " " + ip_to_text(a) + "/" + std::to_string(prefix));
+      return hold_error;
+    };
     e.neighbours = [this] { return arp; };
     e.network_servers = [this] { return dns; };
     e.now_ms = [this] { return ms; };
@@ -328,6 +336,80 @@ void test_networks() {
   CHECK(r.call({{"do", "status"}})["upstreams"] == json({"192.168.7.1"}));
 }
 
+// Ethernet is listed and can be chosen before the cable is in.
+void test_wired_port() {
+  Rig r;
+  const auto later = [&] { r.ms += 4000; r.s->tick(); return r.call({{"do", "status"}})["networks"]; };
+  r.idle = {{"eth0", "no cable"}};
+  json n = later();
+  CHECK(n.size() == 2 && n[1]["iface"] == "eth0" && n[1]["idle"] == "no cable" && n[1]["agreed"] == false && n[1]["serving"] == false);
+  // Not chosen: the cable alone starts nothing.
+  const Interface wired{"eth0", false, IP("10.0.8.1"), 24, 0};
+  r.idle.clear(), r.nets.push_back(wired);
+  CHECK(later()[1]["serving"] == false);
+  r.nets.pop_back(), r.idle = {{"eth0", "no cable"}};
+  later();
+  CHECK(r.change([](json& c) { c["networks"].push_back({{"iface", "eth0"}, {"subnet", "*"}, {"gateway", ""}}); })["ok"] == true);
+  n = later();
+  CHECK(n[1]["agreed"] == true && n[1]["serving"] == false);
+  r.idle.clear(), r.nets.push_back(wired);
+  n = later();
+  CHECK(n.size() == 2 && n[1]["serving"] == true && n[1]["address"] == "10.0.8.1");
+  r.nets.back() = {"eth0", false, IP("172.16.4.9"), 16, IP("172.16.0.1")};  // another network, its router not known yet
+  n = later();
+  CHECK(n[1]["serving"] == true && n[1]["address"] == "172.16.4.9");
+  CHECK(r.change([](json& c) { c["networks"].erase(1); })["ok"] == true);
+  CHECK(later()[1]["serving"] == false);
+  // It never holds for Wi-Fi.
+  CHECK(r.change([](json& c) { c["networks"] = {{{"iface", "wlan0"}, {"subnet", "*"}, {"gateway", ""}}}; })["ok"] == true);
+  CHECK(later()[0]["serving"] == false);
+}
+
+void test_fixed_address() {
+  Rig r;
+  const auto later = [&] { r.ms += 4000; r.holds.clear(); r.s->tick(); return r.call({{"do", "status"}})["networks"]; };
+  const auto set = [&](const std::string& a) { return r.change([a](json& c) { c["fixed"] = {{{"iface", "eth0"}, {"address", a}}}; }); };
+  r.idle = {{"eth0", "no cable"}};
+  later();
+  for (const char* bad : {"", "x", "192.168.50", "192.168.50.0", "192.168.50.255", "192.168.50.1/31", "192.168.50.1/", "192.168.50.1/8", "8.8.8.8", "100.100.100.100", "127.0.0.1", "169.254.1.1", "172.32.0.1/16"}) CHECK(set(bad)["ok"] == false);
+  // The Wi-Fi's own numbers, also inside a larger network.
+  CHECK(set("192.168.7.1")["ok"] == false && set("192.168.1.1/16")["ok"] == false);
+  CHECK(set(" 192.168.50.1 ")["config"]["fixed"][0]["address"] == "192.168.50.1/24");
+  json n = later();
+  CHECK(r.holds.empty() && n[1]["agreed"] == true && n[1]["serving"] == false);  // no cable: nothing is set
+  r.idle = {{"eth0", "no address"}};
+  later();
+  CHECK(r.holds == std::vector<std::string>{"eth0 192.168.50.1/24"});
+  r.hold_error = "Another machine has this address";
+  CHECK(later()[1]["error"] == r.hold_error);
+  r.hold_error.clear();
+  r.idle.clear(), r.nets.push_back({"eth0", false, IP("192.168.50.1"), 24, 0});
+  n = later();
+  CHECK(r.holds.empty() && n[1]["serving"] == true && n[1]["error"] == "");
+  // A second address, from the network, is a different matter.
+  r.nets.push_back({"eth0", false, IP("172.16.4.9"), 16, 0});
+  n = later();
+  CHECK(n[1]["serving"] == true && n[2]["serving"] == false);
+  r.nets.pop_back();
+  // Cable out: the address goes. Moved to a Wi-Fi with the same numbers: it goes too, and says why.
+  r.nets.back().cable = false;
+  later();
+  CHECK(r.holds == std::vector<std::string>{"eth0 0.0.0.0/0"});
+  r.nets.back().cable = true;
+  r.nets.back().address = IP("192.168.50.1");
+  later();
+  r.nets.pop_back(), r.idle = {{"eth0", "no address"}};
+  r.nets[0].address = IP("192.168.50.77"), r.nets[0].gateway = 0;
+  n = later();
+  CHECK(std::count(r.holds.begin(), r.holds.end(), "eth0 192.168.50.1/24") == 0 && n[1]["error"].get<std::string>().find("Wi-Fi already uses") == 0);
+  CHECK(r.change([](json& c) { c["short_names"] = false; })["ok"] == true);  // other settings can still be changed
+  r.nets[0].address = IP("192.168.7.5");
+  later();
+  r.holds.clear();
+  CHECK(r.change([](json& c) { c["enabled"] = false; })["ok"] == true);
+  CHECK(r.holds == std::vector<std::string>{"eth0 0.0.0.0/0"});
+}
+
 void test_settings() {
   Rig r;
   const auto refused = [&](const std::function<void(json&)>& f) { return r.change(f)["ok"] == false; };
@@ -396,6 +478,8 @@ int main() {
   test_transfer();
   test_machines();
   test_networks();
+  test_wired_port();
+  test_fixed_address();
   test_settings();
   test_requests();
   test_system_files();

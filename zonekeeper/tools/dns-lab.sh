@@ -11,13 +11,13 @@ PIDS=()
 cleanup() {
   for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null; done
   wait 2>/dev/null
-  for n in zkz zkr zkc zks zko; do ip netns del $n 2>/dev/null; done
+  for n in zkz zkr zkc zks zko zkp; do ip netns del $n 2>/dev/null; done
   rm -rf "$T"
 }
 trap cleanup EXIT
 ok() { if eval "$2"; then echo "ok    $1"; else echo "FAIL  $1   ($2)"; FAILED=1; fi; }
 
-for n in zkz zkr zkc zks zko; do ip netns add $n; ip -n $n link set lo up; done
+for n in zkz zkr zkc zks zko zkp; do ip netns add $n; ip -n $n link set lo up; done
 ip -n zkr link add br0 type bridge; ip -n zkr link set br0 up; ip -n zkr addr add 10.77.0.1/24 dev br0
 i=0
 for n in "zkz 10.77.0.5" "zkc 10.77.0.30" "zks 10.77.0.20"; do
@@ -30,6 +30,9 @@ done
 ip link add zko0 netns zkr type veth peer name eth0 netns zko
 ip -n zkr addr add 10.88.0.1/24 dev zko0; ip -n zkr link set zko0 up
 ip -n zko addr add 10.88.0.9/24 dev eth0; ip -n zko link set eth0 up; ip -n zko route add default via 10.88.0.1
+# zkp: a machine on a direct cable to the second port, where nobody hands out addresses
+ip link add eth1 netns zkz type veth peer name eth0 netns zkp
+ip -n zkz link set eth1 up; ip -n zkp addr add 192.168.50.2/24 dev eth0
 ip netns exec zkr sysctl -qw net.ipv4.ip_forward=1
 # Linux trusts a hardware address for up to 45 seconds. Shorter here, so the test of a moved machine is quick.
 ip netns exec zkz sysctl -qw net.ipv4.neigh.eth0.base_reachable_time_ms=2000
@@ -61,7 +64,7 @@ cat > "$T/state/config.json" <<C
 C
 echo "nameserver 10.77.0.1" > "$T/resolv.conf"
 start() {
-  ip netns exec zkz env STATE_DIRECTORY="$T/state" ZONEKEEPER_IFACES=eth0 ZONEKEEPER_RESOLV_CONF="$T/resolv.conf" "$D" 2>>"$T/daemon.log" & DAEMON=$!; PIDS+=($DAEMON)
+  ip netns exec zkz env STATE_DIRECTORY="$T/state" ZONEKEEPER_IFACES=eth0,eth1 ZONEKEEPER_RESOLV_CONF="$T/resolv.conf" "$D" 2>>"$T/daemon.log" & DAEMON=$!; PIDS+=($DAEMON)
 }
 start
 
@@ -118,6 +121,33 @@ ok "machine named" '[ "$(q pc.home.arpa +short)" = 10.77.0.30 ]'
 ip -n zkc addr del 10.77.0.30/24 dev eth0; ip -n zkc addr add 10.77.0.31/24 dev eth0; ip -n zkc route add default via 10.77.0.1
 for k in $(seq 20); do [ "$(q pc.home.arpa +short)" = 10.77.0.31 ] && break; sleep 1; done
 ok "name followed it to the new address (${k}s)" '[ "$(q pc.home.arpa +short)" = 10.77.0.31 ]'
+# A fixed address for the port without a network.
+port() { ctl 'print([(n["address"], n.get("idle"), n["error"]) for n in call({"do":"status"})["networks"] if n["iface"]=="eth1"])'; }
+fixed() { ctl "c=call({'do':'config'})['config']; c['fixed']=[{'iface':'eth1','address':'$1'}] if '$1' else []; r=call({'do':'set','config':c}); print(r['ok'], r.get('error'))"; }
+p() { ip netns exec zkp dig +time=1 +tries=1 +short @192.168.50.1 "$@"; }
+has() { ip -n zkz -4 addr show dev eth1 | grep -q "192.168.50.1/24"; }
+until_() { for k in $(seq 40); do eval "$1" && return 0; sleep 0.25; done; return 1; }
+ok "port without a cable is listed" 'port | grep -q "no cable"'
+ok "numbers of another network refused" 'fixed 10.77.0.9 | grep -q "already uses"'
+ok "fixed address saved, not set without a cable" 'fixed 192.168.50.1 | grep -q True && sleep 0.5 && ! has'
+ip -n zkp link set eth0 up
+ok "cable in: address set" 'until_ has'
+ok "answers there" 'until_ "[ \"\$(p nas.home.arpa)\" = 10.77.0.20 ]"'
+ok "internet names too" '[ "$(p www.example.com)" = 93.184.216.34 ]'
+ok "the part that reads questions can't change the network" '[ $(( 0x$(awk "/CapEff/{print \$2}" /proc/$DAEMON/status) & 0x3000 )) = 0 ]'
+ip -n zkz addr flush dev eth1
+ok "put back when something removes it" 'until_ has'
+ip -n zkp link set eth0 down
+ok "cable out: address gone" 'until_ "! has"'
+ip -n zkp addr add 192.168.50.1/24 dev eth0; ip -n zkp link set eth0 up
+ok "address of another machine is not taken" 'until_ "port | grep -q \"Another machine has this address\"" && ! has'
+ip -n zkp addr del 192.168.50.1/24 dev eth0
+ip -n zkp addr show dev eth0 | grep -q 192.168.50.2 || ip -n zkp addr add 192.168.50.2/24 dev eth0
+for k in $(seq 15); do has && break; sleep 1; done
+ok "set once it is free (${k}s)" 'has'
+ok "fixed address removed" 'fixed "" | grep -q True && until_ "! has"'
+fixed 192.168.50.1 >/dev/null; until_ has
+ok "own names on the first port all the time" '[ "$(q nas.home.arpa +short)" = 10.77.0.20 ]'
 # The router now sends everything here: a loop.
 kill "${PIDS[0]}"; sleep 0.3
 ip netns exec zkr dnsmasq -k -q --log-facility="$T/router.log" --no-resolv --no-hosts --listen-address=10.77.0.1 --bind-interfaces --server=10.77.0.5 & PIDS+=($!)
@@ -136,7 +166,7 @@ print("      %d questions a second, one at a time" % (n / (time.time() - t)))
 P
 echo "      memory: $(awk '/VmRSS|RssAnon/{printf "%s %s kB  ", $1, $2}' /proc/$DAEMON/status 2>/dev/null || true)"
 # Somebody else on port 53.
-kill $DAEMON; wait $DAEMON 2>/dev/null; ok "clean end" 'true'
+kill $DAEMON; wait $DAEMON 2>/dev/null; ok "clean end, address gone" 'until_ "! has"'
 ip netns exec zkz python3 -I -c 'import socket,time; s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM); s.bind(("0.0.0.0",53)); time.sleep(6)' & PIDS+=($!)
 sleep 0.3; start; sleep 1.5
 ok "port taken is reported" 'ctl "print(call({\"do\":\"status\"})[\"networks\"][0][\"error\"])" | grep -q "Another program"'

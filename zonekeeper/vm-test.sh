@@ -26,4 +26,10 @@ $CZ ssh 'systemctl stop zonekeeper.service; systemctl start zonekeeper.service; 
 ask "after a restart of the service, with the saved settings"
 $CZ ssh 'kill $(cat /tmp/cz-app.pid) 2>/dev/null; sleep 1; systemctl is-active zonekeeper' | tee -a "$LOG"
 ask "without the app"
+# A fixed address on the wired port, set by the helper process inside the service's sandbox.
+$CZ ssh 'P=$(ip -4 -o route show default | awk "{print \$5; exit}"); F=/var/lib/private/zonekeeper/config.json
+  systemctl stop zonekeeper.service; sed -i "s|\"fixed\": *\[\]|\"fixed\":[{\"iface\":\"$P\",\"address\":\"192.168.50.1/24\"}]|" $F; grep -q 192.168.50.1 $F
+  systemctl start zonekeeper.service; sleep 5; ip -4 -br addr show dev $P; ip -4 -o addr show dev $P | grep -q 192.168.50.1/24
+  systemctl stop zonekeeper.service; ! ip -4 -o addr show dev $P | grep -q 192.168.50.1/24; systemctl start zonekeeper.service; sleep 4
+  ip -4 -o addr show dev $P | grep -q 192.168.50.1/24; echo "fixed address: set, taken away and set again"' | tee -a "$LOG"
 $CZ ssh 'journalctl -u zonekeeper --no-pager | tail -20' | tee -a "$LOG"

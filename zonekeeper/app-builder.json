@@ -1,6 +1,6 @@
 {
   "package_name": "zonekeeper",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "app_name": "ZoneKeeper",
   "bin_name": "zonekeeper",
   "description": "Name server (DNS) for the machines on your Wi-Fi and Ethernet: own zones and records, machine names, rules, live questions, forwarding, secondary servers.",

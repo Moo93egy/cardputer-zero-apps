@@ -9,12 +9,13 @@ ExecStart=/usr/share/zonekeeper/zonekeeperd
 Sockets=zonekeeper.socket
 Restart=on-failure
 RestartSec=3
-# A user of its own, made by systemd. The only right it gets is to use port 53.
+# A user of its own, made by systemd. The server keeps only the right to use port 53. The other two are for its
+# helper process, which sets the fixed address of the Ethernet port and first asks whether it is free.
 DynamicUser=yes
 StateDirectory=zonekeeper
 StateDirectoryMode=0700
-AmbientCapabilities=CAP_NET_BIND_SERVICE
-CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+AmbientCapabilities=CAP_NET_BIND_SERVICE CAP_NET_ADMIN CAP_NET_RAW
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE CAP_NET_ADMIN CAP_NET_RAW
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
@@ -23,7 +24,7 @@ PrivateDevices=yes
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectControlGroups=yes
-RestrictAddressFamilies=AF_INET AF_UNIX AF_NETLINK
+RestrictAddressFamilies=AF_INET AF_UNIX AF_NETLINK AF_PACKET
 RestrictNamespaces=yes
 RestrictRealtime=yes
 LockPersonality=yes
