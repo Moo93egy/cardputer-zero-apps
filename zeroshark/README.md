@@ -1,6 +1,6 @@
 # ZeroShark
 
-**Version 0.2.0** (light and dark theme). The store has 0.1.0, the 0.2.0 update is pending. [Install](#install)
+**Version 0.2.0** (light and dark theme), in the Cardputer Zero store. [Install](#install)
 
 A pocket network analyzer for the M5Stack Cardputer Zero, in the style of Wireshark: capture
 packets on the Ethernet port (or a USB Ethernet adapter, Wi-Fi, any interface), watch them
