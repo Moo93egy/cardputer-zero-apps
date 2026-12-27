@@ -127,10 +127,10 @@ curl -fLo /tmp/zeroshark.deb https://raw.githubusercontent.com/Moo93egy/cardpute
 curl -fLo /tmp/zeroflasher.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/4d8d844f53ba37dadcd82947bfd5811065783635/dist/zeroflasher_0.1.3_arm64.deb && sudo apt install -y /tmp/zeroflasher.deb
 ```
 
-**Zutty** 0.1.0, only here
+**Zutty** 0.1.1, only here
 
 ```sh
-curl -fLo /tmp/zutty-zero.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/71c92505e26e4f877a0a593a677cbb98d050a232/dist/zutty-zero_0.1.0_arm64.deb && sudo apt install -y /tmp/zutty-zero.deb
+curl -fLo /tmp/zutty-zero.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/849861fa95e5a22155193dd1de027e06baa4b027/dist/zutty-zero_0.1.1_arm64.deb && sudo apt install -y /tmp/zutty-zero.deb
 ```
 
 **LabDash** 0.2.0, only here

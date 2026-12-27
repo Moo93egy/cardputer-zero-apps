@@ -1,6 +1,6 @@
 # Zutty
 
-**Version 0.1.0**, not in the Cardputer Zero store yet, available here now. [Install](#install)
+**Version 0.1.1**, not in the Cardputer Zero store yet, available here now. [Install](#install)
 
 A terminal for switches, routers, controllers and servers on the M5Stack Cardputer Zero, in the manner of PuTTY:
 USB serial consoles, SSH, Telnet and raw TCP, with saved sessions. Package `zutty-zero`, share code `ZTTY`.
@@ -20,7 +20,7 @@ one's `zutty-zero`, and both can be installed.
 Paste this into a terminal on the Cardputer Zero:
 
 ```sh
-curl -fLo /tmp/zutty-zero.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/71c92505e26e4f877a0a593a677cbb98d050a232/dist/zutty-zero_0.1.0_arm64.deb && sudo apt install -y /tmp/zutty-zero.deb
+curl -fLo /tmp/zutty-zero.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/849861fa95e5a22155193dd1de027e06baa4b027/dist/zutty-zero_0.1.1_arm64.deb && sudo apt install -y /tmp/zutty-zero.deb
 ```
 
 The same command updates an older version.
@@ -30,6 +30,9 @@ The same command updates an older version.
 **Serial console:** set the switch on the Zero's left side to **Host** and plug the console cable or USB-serial adapter
 into the USB-A or USB-C port on that side. It appears at the top of the list. Press `Enter`. `E` changes its speed and
 line settings. If the text is unreadable, open the menu with `fn+Q` and choose "Find the speed".
+
+Devices write to a serial line for 80 columns. Lines that don't fit the letter size are folded at a space or after a row of dots, and the part
+below is indented a little. The smallest letters show all 80 columns.
 
 **SSH, Telnet, raw TCP:** press `N`, fill in the host and choose "Save" or "Connect without saving". It doesn't matter
 whether the Zero is on Wi-Fi or Ethernet.
