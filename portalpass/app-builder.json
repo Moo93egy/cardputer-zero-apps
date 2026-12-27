@@ -1,6 +1,6 @@
 {
   "package_name": "portalpass",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "app_name": "PortalPass",
   "bin_name": "portalpass",
   "description": "Signs in to Wi-Fi networks with a login page (captive portals) and says what is wrong when it fails.",

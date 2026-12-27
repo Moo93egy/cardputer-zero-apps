@@ -356,7 +356,7 @@ State Engine::arrived(net::Response a, const std::string& start, State s) {
         for (const auto& f : s.page.forms) {
           fields += " [" + f.method + " " + redactor_.url(f.action) + ":";
           for (const auto& in : f.inputs) fields += " " + redactor_.text(in.name.empty() ? "(no name)" : in.name) + "/" + in.type;
-          for (const auto& in : f.inputs) if (!in.copy_of.empty()) fields += " " + in.name + "=copy of " + redactor_.text(in.copy_of);
+          for (const auto& in : f.inputs) if (!in.recipe.empty()) fields += " " + in.name + "=" + redactor_.text(describe(in.recipe)) + (f.guessed ? ", a guess" : "");
           if (net::resolve(url, f.raw_action).empty()) fields += " action=" + redactor_.text(f.raw_action.substr(0, 80));
           if (!f.onsubmit.empty()) fields += " onsubmit=" + redactor_.text(f.onsubmit.substr(0, 80));
           fields += "]";
@@ -414,10 +414,7 @@ net::Params Engine::build_params(const Page& page, const Form& form, const Value
     }
     if (in.type == "radio" && typed(in).empty()) continue;
     std::string v = typed(in);
-    if (!in.copy_of.empty()) {
-      auto it = values.find(in.copy_of);
-      if (it != values.end()) v = it->second;
-    }
+    if (!in.recipe.empty()) v = cook(in.recipe, values);
     if (chap.found && in.type == "password") v = md5_hex(chap.id + v + chap.challenge);
     // Cisco wireless controllers: the page's script writes 4 here when "Submit" is pressed.
     if (in.name == "buttonClicked" && in.type == "hidden" && (v.empty() || v == "0")) v = "4";
@@ -539,6 +536,9 @@ void Engine::diagnose(State& s) {
   if (s.kind == Kind::Blocked) {
     add("blocked", L::Problem, "No internet and no sign-in page",
         (s.message.empty() ? std::string("Nothing answers") : s.message) + ". Try R again, W to restart the Wi-Fi, or O to type the portal's address from your phone.");
+  }
+  if (const Form* f = s.sign_in_form(); f && f->guessed) {
+    add("guess", L::Warning, "Part of this sign-in is a guess", "The page's script puts the sign-in together in a way PortalPass can't read. If it is refused although your data is right, press B to use Chromium.");
   }
   if (plain_http_form_ && s.kind == Kind::SignIn) {
     add("plain", L::Warning, "This sign-in is not encrypted", "The portal takes the password without encryption. Others on this Wi-Fi could read it. Use a password you use nowhere else.");

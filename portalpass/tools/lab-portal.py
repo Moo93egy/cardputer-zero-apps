@@ -44,7 +44,9 @@ b.onclick = go; b.onkeydown = e => { if (e.key == 'Enter') go(); };
 CISCO = """<html><head><title>Lab Works Guest Portal</title><script>
 function submitAction() { const f = document.forms[0];
   if (!document.getElementById('ok').checked) { alert('Please accept the terms'); return; }
-  f.redirect_url.value = location.href.split('redirect=')[1] || ''; f.username.value = f.lastname.value; f.password.value = f.visitid.value;
+  f.redirect_url.value = location.href.split('redirect=')[1] || ''; 
+  let user = f.lastname.value.replace(/[^a-z]/g, ''); if (user.length > 5) user = user.substring(0, 5);
+  f.username.value = user + f.visitid.value; f.password.value = f.visitid.value;
   f.buttonClicked.value = 4; f.action = ''; f.submit(); }
 </script></head><body>%s<form method="post" action="javascript:submitAction()">
 <input type="hidden" name="buttonClicked" value="0"><input type="hidden" name="redirect_url" value=""><input type="hidden" name="err_flag" value="0">
@@ -93,7 +95,7 @@ class Handler(BaseHTTPRequestHandler):
         body = self.rfile.read(int(self.headers.get("Content-Length", 0))).decode()
         if MODE == "cisco":
             q = dict(urllib.parse.parse_qsl(body))
-            ok = (q.get("username"), q.get("password"), q.get("buttonClicked")) == ("worker", "4711", "4") and q.get("redirect_url", "").startswith("http://")
+            ok = (q.get("username"), q.get("password"), q.get("buttonClicked")) == ("worke4711", "4711", "4") and q.get("redirect_url", "").startswith("http://")
         elif self.path == "/api":
             q = json.loads(body)
             ok = q == {"user": "worker", "id": "4711"}

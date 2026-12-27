@@ -50,6 +50,7 @@ add_library(portalpass_core STATIC
   src/net/netinfo.cpp
   src/net/localproxy.cpp
   src/portal/html.cpp
+  src/portal/script.cpp
   src/portal/engine.cpp
   src/portal/browser.cpp
   src/demo/demo.cpp

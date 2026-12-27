@@ -5,6 +5,8 @@
 #include <utility>
 #include <vector>
 
+#include "portal/script.h"
+
 namespace portalpass::portal {
 
 struct Input {
@@ -17,7 +19,7 @@ struct Input {
   bool checked = false;
   bool disabled = false;
   std::vector<std::pair<std::string, std::string>> options;  // select, radio: value, label
-  std::string copy_of;  // hidden, filled by the page's script from this visible field (its key)
+  Recipe recipe;  // hidden, filled by the page's script from visible fields
 
   bool visible() const { return type != "hidden" && !disabled; }
   bool is_button() const { return type == "submit" || type == "button"; }
@@ -27,7 +29,8 @@ struct Input {
 struct Form {
   std::string action;  // absolute; empty when it is not a web address
   std::string raw_action;  // as written in the page
-  bool scripted = false;   // the page's script sends it, see prepare_cisco_form
+  bool scripted = false;   // the page's script sends it, without the button's own value
+  bool guessed = false;    // the script does something we can't read
   std::string method = "GET";
   std::string name;
   std::string onsubmit;

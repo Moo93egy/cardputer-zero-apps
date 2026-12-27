@@ -158,7 +158,7 @@ bool Form::has_password() const {
   return std::any_of(inputs.begin(), inputs.end(), [](const Input& i) { return i.type == "password" && i.visible(); });
 }
 bool Form::is_login() const {
-  return has_password() || std::any_of(inputs.begin(), inputs.end(), [](const Input& i) { return !i.copy_of.empty(); });
+  return has_password() || std::any_of(inputs.begin(), inputs.end(), [](const Input& i) { return !i.recipe.empty(); });
 }
 std::string Form::key(size_t i) const { return inputs[i].name.empty() ? "#" + std::to_string(i) : inputs[i].name; }
 bool Form::has_entries() const {
@@ -188,34 +188,6 @@ int Page::main_form() const {
 
 namespace {
 
-bool word_char(char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_' || c == '$'; }
-
-size_t find_word(const std::string& s, const std::string& w, size_t from = 0) {
-  for (size_t p = from; !w.empty() && (p = s.find(w, p)) != std::string::npos; ++p) {
-    if ((p == 0 || !word_char(s[p - 1])) && (p + w.size() >= s.size() || !word_char(s[p + w.size()]))) return p;
-  }
-  return std::string::npos;
-}
-
-// The right-hand sides of "<what> = ...;" in a script, for example of "action" or "username.value".
-std::vector<std::string> assigned(const std::string& js, const std::string& name, const std::string& property) {
-  std::vector<std::string> out;
-  for (size_t p = 0; (p = find_word(js, name, p)) != std::string::npos; ++p) {
-    size_t q = p + name.size();
-    if (!property.empty()) {
-      // username.value, ['username'].value, getElementById("username").value
-      while (q < js.size() && (js[q] == '"' || js[q] == '\'' || js[q] == ')' || js[q] == ']' || space(js[q]))) ++q;
-      if (js.compare(q, property.size() + 1, "." + property) != 0) continue;
-      q += property.size() + 1;
-    }
-    while (q < js.size() && space(js[q])) ++q;
-    if (q + 1 >= js.size() || js[q] != '=' || js[q + 1] == '=') continue;
-    const size_t e = js.find_first_of(";\n}", q);
-    out.push_back(js.substr(q + 1, e == std::string::npos ? std::string::npos : e - q - 1));
-  }
-  return out;
-}
-
 std::string query_value(const std::string& url, const std::string& key) {
   const size_t q = url.find('?');
   if (q == std::string::npos) return "";
@@ -230,18 +202,32 @@ bool prepare_cisco_form(const Page& page, Form& form) {
   Input* back = form.find("redirect_url");
   if (!clicked || !back || form.method != "POST") return false;
 
+  const std::string js = strip_comments(page.scripts);
+  const std::string given = query_value(page.url, "switch_url");
   const bool no_address = form.action.empty();
-  if (no_address || form.raw_action.empty()) {
-    std::string to = net::resolve(page.url, query_value(page.url, "switch_url"));
-    if (query_value(page.url, "switch_url").empty()) to.clear();
-    for (const auto& v : assigned(page.scripts, "action", "")) {
-      if (!to.empty()) break;
-      const std::string t = squash(v);
-      if (t.size() > 2 && (t[0] == '"' || t[0] == '\'') && t.find(t[0], 1) == t.size() - 1) to = net::resolve(page.url, t.substr(1, t.size() - 2));
+  std::string to;
+  bool overwritten = false;
+  for (const auto& a : assignments(js, "action", "")) {
+    if (!a.guard.empty()) continue;  // "if (action == '')" is never true: a browser gives the page's own address
+    if (a.value.find("switch_url") != std::string::npos) {
+      // Done when the page opens. Without a switch_url in the link, browsers really go to ".../undefined".
+      to = net::resolve(page.url, given.empty() ? "undefined" : given);
+      overwritten = true;
+    } else if (a.value.size() > 2 && (a.value[0] == '"' || a.value[0] == '\'') && a.value.find(a.value[0], 1) == a.value.size() - 1 && to.empty()) {
+      to = net::resolve(page.url, a.value.substr(1, a.value.size() - 2));
     }
-    form.action = to.empty() ? page.url : to;  // a form without an address goes back to its own page
   }
-  form.scripted = no_address || page.scripts.find(".submit(") != std::string::npos;
+  if (to.empty() && !given.empty() && (no_address || form.raw_action.empty())) to = net::resolve(page.url, given);
+  if (overwritten && !to.empty()) form.action = to;
+  else if (no_address || form.raw_action.empty()) form.action = to.empty() ? page.url : to;  // no address: back to its own page
+  bool own_click = false;
+  for (auto& in : form.inputs) {
+    if (in.type != "submit") continue;
+    in.disabled = false;  // switched on by a script once the terms are ticked
+    own_click = own_click || !in.onclick.empty();
+  }
+  // A script that is the form's address sends it without the button. With onclick the button's own sending wins.
+  form.scripted = no_address && !overwritten && !own_click;
 
   if (back->type == "hidden" && back->value.empty()) {
     // As the script does it: everything after "redirect=", not decoded.
@@ -253,18 +239,25 @@ bool prepare_cisco_form(const Page& page, Form& form) {
     const Input& in = form.inputs[i];
     if (in.is_entry() && !in.name.empty() && in.type != "checkbox" && in.type != "radio" && in.type != "select") boxes.push_back(i);
   }
-  size_t nth = 0;
-  for (const char* name : {"username", "password"}) {
-    Input* in = form.find(name);
-    const size_t order = nth++;
-    if (!in || in->type != "hidden" || !in->value.empty()) continue;
-    for (const auto& v : assigned(page.scripts, name, "value")) {
-      for (size_t b : boxes) {
-        const Input& box = form.inputs[b];
-        if (find_word(v, box.name) != std::string::npos || find_word(v, box.id) != std::string::npos) in->copy_of = box.name;
-      }
+  std::map<std::string, std::string> names;
+  for (size_t b : boxes) {
+    names[form.inputs[b].name] = form.inputs[b].name;
+    if (!form.inputs[b].id.empty()) names[form.inputs[b].id] = form.inputs[b].name;
+  }
+  for (auto& in : form.inputs) {
+    if (in.type != "hidden" || in.name.empty() || in.name == "buttonClicked" || in.name == "redirect_url") continue;
+    const auto all = assignments(js, in.name, "value");
+    for (const auto& a : all) {
+      if (Recipe r; read_recipe(js, a, names, r)) in.recipe = r;
     }
-    if (in->copy_of.empty() && boxes.size() == 2) in->copy_of = form.inputs[boxes[order]].name;
+    if (!in.recipe.empty()) continue;
+    const bool user = in.name == "username", unread = !all.empty();
+    if (!in.value.empty() || (!user && in.name != "password") || boxes.size() != 2) {
+      form.guessed = form.guessed || unread;
+      continue;
+    }
+    in.recipe = {{form.inputs[boxes[user ? 0 : 1]].name, "", {}}};
+    form.guessed = true;
   }
   return true;
 }
