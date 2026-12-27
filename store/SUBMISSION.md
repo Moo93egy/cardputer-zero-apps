@@ -16,6 +16,7 @@
 | CloudStream ZR | `cloudstream-zr/` | cloudstream-zr | CSZR | in review |
 | LabDash | `homelab-dashboard/` | labdash | LDSH | not submitted |
 | ZeroFlasher | `zeroflasher/` | zeroflasher | ZFLS | not submitted |
+| Zutty | `zutty/` | zutty-zero | ZTTY | not submitted |
 | ZeroLink | `companion/` | zerolink | ZLNK | not yet: 0.6.0, which cannot remove other apps, is the version to submit |
 
 The version of each app is in its `app-builder.json`. Every listing has English, Simplified Chinese (zh-CN) and
