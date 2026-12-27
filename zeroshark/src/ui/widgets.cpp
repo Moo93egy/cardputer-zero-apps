@@ -79,6 +79,64 @@ Fonts load_fonts() {
   return f;
 }
 
+namespace {
+Theme g_theme = Theme::Light;
+
+struct Palette {
+  uint32_t bg, panel, card, border, text, dim, accent, accent2, select, select_text, select_dim, good, good_text, warn,
+      bad, info, stopped, col_head, filter_ok, start_row, tree_layer, track;
+};
+
+constexpr Palette kLight{0xFFFFFF, 0xECECEC, 0xF6F6F6, 0xC4C4C4, 0x12272E, 0x67737E, 0x1679A7, 0x0E5A82,
+                         0x3875D7, 0xFFFFFF, 0xC9D7EE, 0x2DA44E, 0x1A7F37, 0xBF7A00, 0xCF222E, 0x1679A7,
+                         0x8C959F, 0xF2F2F2, 0xAFFFAF, 0xE4FFC7, 0xF0F0F0, 0xDDE1E6};
+constexpr Palette kDark{0x1B1D21, 0x2A2D32, 0x24272B, 0x3D4148, 0xE3E7EB, 0x9AA4AE, 0x3AA0D8, 0x1679A7,
+                        0x3875D7, 0xFFFFFF, 0x2D3F5E, 0x3FB950, 0x56D364, 0xD29922, 0xF85149, 0x3AA0D8,
+                        0x6E7681, 0x23262A, 0x1F4D2B, 0x203A1E, 0x2A2D32, 0x353940};
+
+// Light rule background -> dark tint. Text on the tints is the dark theme's text colour.
+struct RuleTint {
+  uint32_t light, dark;
+};
+constexpr RuleTint kRuleTints[] = {
+    {0xE7E6FF, 0x2B2A4C},  // TCP
+    {0xDAEEFF, 0x1C3449},  // UDP
+    {0xE4FFC7, 0x29401F},  // HTTP
+    {0xFAF0D7, 0x443920},  // ARP
+    {0xFCE0FF, 0x46284D},  // ICMP
+    {0xA0A0A0, 0x44474D},  // TCP SYN/FIN
+    {0xFFF3D6, 0x463B23},  // Routing, Spanning Tree
+    {0xFFFFFF, 0x1B1D21},  // Broadcast, other
+};
+}  // namespace
+
+void apply_theme(Theme t) {
+  g_theme = t;
+  const Palette& p = t == Theme::Dark ? kDark : kLight;
+  using namespace color;
+  kBg = p.bg; kPanel = p.panel; kCard = p.card; kBorder = p.border; kText = p.text; kDim = p.dim;
+  kAccent = p.accent; kAccent2 = p.accent2; kSelect = p.select; kSelectText = p.select_text;
+  kSelectDim = p.select_dim; kGood = p.good; kGoodText = p.good_text; kWarn = p.warn; kBad = p.bad;
+  kInfo = p.info; kStopped = p.stopped; kColHead = p.col_head; kFilterOk = p.filter_ok;
+  kStartRow = p.start_row; kTreeLayer = p.tree_layer; kTrack = p.track;
+}
+
+Theme current_theme() { return g_theme; }
+
+void themed_rule_colors(uint32_t bg, uint32_t fg, uint32_t* out_bg, uint32_t* out_fg) {
+  *out_bg = bg;
+  *out_fg = fg;
+  if (g_theme == Theme::Light) return;
+  for (const RuleTint& r : kRuleTints) {
+    if (r.light != bg) continue;
+    *out_bg = r.dark;
+    // Broadcast keeps its grey text, a bit darker so it stays faint on the dark row.
+    *out_fg = fg == 0xBABDB6 ? 0x7D838A : kDark.text;
+    return;
+  }
+  // Rules that already use a dark background (Bad TCP, ICMP errors, TCP RST) stay as they are.
+}
+
 lv_obj_t* make_screen_root(lv_obj_t* parent) {
   lv_obj_t* o = lv_obj_create(parent);
   lv_obj_remove_style_all(o);
@@ -112,7 +170,7 @@ lv_obj_t* make_badge(lv_obj_t* parent, const Fonts& f, int size) {
   lv_obj_set_style_radius(b, size / 4, 0);
   style_gradient(b);
   lv_obj_remove_flag(b, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_t* l = make_label(b, size >= 20 ? f.title : f.bold, 0xFFFFFF, "P");
+  lv_obj_t* l = make_label(b, size >= 20 ? f.title : f.bold, 0xFFFFFF, "Z");
   lv_obj_center(l);
   return b;
 }
@@ -156,6 +214,8 @@ void Header::set_hint(const std::string& h) {
 
 // ---------- ListView ----------
 
+constexpr int kShareW = 40;  // ListView share bars
+
 ListView::ListView(lv_obj_t* parent, const Fonts& f, int x, int y, int w, int h, int row_h, bool mono)
     : row_h_(row_h), h_(h) {
   root_ = lv_obj_create(parent);
@@ -175,6 +235,19 @@ ListView::ListView(lv_obj_t* parent, const Fonts& f, int x, int y, int w, int h,
     lv_obj_set_style_bg_color(s.box, lv_color_hex(color::kSelect), 0);
     lv_obj_set_style_bg_opa(s.box, LV_OPA_TRANSP, 0);
     lv_obj_remove_flag(s.box, LV_OBJ_FLAG_SCROLLABLE);
+
+    s.share = lv_obj_create(s.box);
+    lv_obj_remove_style_all(s.share);
+    lv_obj_set_style_bg_opa(s.share, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(s.share, 2, 0);
+    lv_obj_set_size(s.share, kShareW, 6);
+    lv_obj_remove_flag(s.share, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(s.share, LV_OBJ_FLAG_HIDDEN);
+    s.share_fill = lv_obj_create(s.share);
+    lv_obj_remove_style_all(s.share_fill);
+    lv_obj_set_style_bg_opa(s.share_fill, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(s.share_fill, 2, 0);
+    lv_obj_set_height(s.share_fill, 6);
 
     s.right = make_label(s.box, f.small, color::kDim, "");
     lv_obj_align(s.right, LV_ALIGN_RIGHT_MID, -4, 0);
@@ -322,10 +395,21 @@ void ListView::redraw() {
     lv_obj_align(s.left, LV_ALIGN_LEFT_MID, 5 + indent, 0);
     // Leave room for the right-hand text.
     lv_obj_update_layout(s.right);
-    const int right_w = r.right.empty() ? 0 : lv_obj_get_width(s.right) + 8;
+    int right_w = r.right.empty() ? 0 : lv_obj_get_width(s.right) + 8;
+    if (r.share >= 0) {
+      const int box_w = static_cast<int>(lv_obj_get_width(s.box));
+      lv_obj_set_pos(s.share, box_w - 4 - right_w - kShareW, (row_h_ - 6) / 2);
+      lv_obj_set_style_bg_color(s.share, lv_color_hex(hl ? color::kAccent2 : color::kTrack), 0);
+      lv_obj_set_width(s.share_fill, std::max(1, static_cast<int>(kShareW * std::clamp(r.share, 0.0f, 1.0f))));
+      lv_obj_set_style_bg_color(s.share_fill, lv_color_hex(hl ? color::kSelectText : color::kAccent), 0);
+      lv_obj_remove_flag(s.share, LV_OBJ_FLAG_HIDDEN);
+      right_w += kShareW + 6;
+    } else {
+      lv_obj_add_flag(s.share, LV_OBJ_FLAG_HIDDEN);
+    }
     lv_obj_set_width(s.left, std::max(10, static_cast<int>(lv_obj_get_width(s.box)) - 10 - right_w - indent));
     if (selected) {
-      lv_obj_set_style_bg_color(s.box, lv_color_hex(focused_ ? color::kSelect : 0xC9D7EE), 0);
+      lv_obj_set_style_bg_color(s.box, lv_color_hex(focused_ ? color::kSelect : color::kSelectDim), 0);
       lv_obj_set_style_bg_opa(s.box, LV_OPA_COVER, 0);
     } else if (r.bg) {
       lv_obj_set_style_bg_color(s.box, lv_color_hex(r.bg), 0);
@@ -464,7 +548,7 @@ Meter::Meter(lv_obj_t* parent, const Fonts& f, int x, int y, int w, const std::s
   lv_obj_set_size(bar_, w, 4);
   lv_obj_set_style_radius(bar_, 2, LV_PART_MAIN);
   lv_obj_set_style_radius(bar_, 2, LV_PART_INDICATOR);
-  lv_obj_set_style_bg_color(bar_, lv_color_hex(0xDDE1E6), LV_PART_MAIN);
+  lv_obj_set_style_bg_color(bar_, lv_color_hex(color::kTrack), LV_PART_MAIN);
   lv_obj_set_style_bg_opa(bar_, LV_OPA_COVER, LV_PART_MAIN);
   lv_obj_set_style_bg_opa(bar_, LV_OPA_COVER, LV_PART_INDICATOR);
   lv_bar_set_range(bar_, 0, 1000);

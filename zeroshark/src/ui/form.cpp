@@ -208,7 +208,7 @@ void FormScreen::redraw() {
       lv_obj_set_width(r.label, platform::kScreenW - 20);
       lv_obj_set_style_text_font(r.label, app_.fonts.bold, 0);
       lv_obj_set_height(r.label, lv_font_get_line_height(app_.fonts.bold));
-      lv_obj_set_style_text_color(r.label, lv_color_hex(selected ? 0xFFFFFF : color::kAccent), 0);
+      lv_obj_set_style_text_color(r.label, lv_color_hex(selected ? color::kSelectText : color::kAccent), 0);
       lv_obj_set_style_text_align(r.label, LV_TEXT_ALIGN_CENTER, 0);
       lv_obj_align(r.label, LV_ALIGN_CENTER, 0, 0);
     } else if (f.type == Field::Type::Note) {

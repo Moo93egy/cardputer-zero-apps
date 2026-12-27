@@ -58,4 +58,11 @@ wait 400
 shot 11-storage
 key esc
 wait 200
+key down
+key down
+key enter
+wait 300
+shot 12-settings
+key esc
+wait 200
 quit

@@ -80,6 +80,11 @@ void Navigator::show_top() {
 
 void App::save() { store::save(dir, config); }
 
+void App::apply_theme() {
+  ui::apply_theme(config.theme_choice == 1 ? Theme::Dark : Theme::Light);
+  lv_obj_set_style_bg_color(lv_screen_active(), lv_color_hex(color::kBg), 0);
+}
+
 void App::info(const std::string& text) { toast->show(text, Toast::Kind::Info, 2200); }
 void App::error(const std::string& text) { toast->show(text, Toast::Kind::Error, 5000); }
 
@@ -299,6 +304,8 @@ int run() {
   bool damaged = false;
   app.config = store::load(app.dir, &damaged);
   if (const char* i = std::getenv("ZEROSHARK_IFACE"); i && *i) app.config.iface = i;
+  if (const char* t = std::getenv("ZEROSHARK_THEME"); t && *t) app.config.theme_choice = std::string(t) == "dark" ? 1 : 0;
+  app.apply_theme();
 
   {
     Worker io("io");
