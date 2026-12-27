@@ -1,0 +1,49 @@
+{
+  "package_name": "zonekeeper",
+  "version": "0.2.0",
+  "app_name": "ZoneKeeper",
+  "bin_name": "zonekeeper",
+  "description": "Name server (DNS) for the machines on your Wi-Fi and Ethernet: own zones and records, machine names, rules, live questions, forwarding, secondary servers.",
+  "store": {
+    "summary": "A name server (DNS) for your network, managed on the device.",
+    "locales": {
+      "zh-CN": {
+        "title": "ZoneKeeper",
+        "summary": "为局域网设备提供域名解析的 DNS 服务器，可直接在设备上管理"
+      },
+      "ar": {
+        "title": "ZoneKeeper",
+        "summary": "خادم أسماء (DNS) لأجهزة شبكتك، تديره من الجهاز نفسه"
+      }
+    },
+    "description": "ZoneKeeper makes the Cardputer Zero the name server (DNS) of your home, lab or bench network. Machines on Wi-Fi or Ethernet ask it for names, and you manage everything on the small screen.\n\nYour own zones: make home.arpa or lab.example and add records of type A, AAAA, CNAME, MX, TXT, SRV, PTR, NS and CAA, also with a wildcard. Reverse names (address to name) come by themselves.\n\nMachines: search the network, see which machines are there, when they last asked and how much. Give a machine a name, and the name follows it when the router gives it another address. Per machine, allow every name, your own zones only, or nothing.\n\nQuestions: watch live who asks for what, and where the answer came from. The list stays in memory and is never written to the card.\n\nOther names go to your network's name server, Quad9, Cloudflare, Google or your own choice, with a cache. Names that belong to the local network are never sent out.\n\nIt is the primary server: secondary servers such as BIND can copy your zones and are told about changes. Zones can be written to standard zone files.\n\nSafe by default: the server is off until you turn it on, answers only the networks you choose, and stays silent on another Wi-Fi, even one with the same addresses. It does not change the Zero's own network settings and does not hand out addresses (no DHCP). It runs in the background under its own user without root rights, also after a restart.\n\nTo use it, set the Zero's address as DNS server in a machine's network settings, or in your router's DHCP settings for all machines. The app shows the address and the steps.\n\nLimits: IPv4 networks, no DNSSEC signing or checking, no encrypted DNS. The rules per machine are no firewall.",
+    "categories": [
+      "System Tools"
+    ],
+    "screenshots": [
+      "screenshots/01-home.png",
+      "screenshots/02-machines.png",
+      "screenshots/05-records.png",
+      "screenshots/08-questions.png",
+      "screenshots/03-machine.png",
+      "screenshots/10-networks.png"
+    ],
+    "icon": "assets/images/zonekeeper-256.png",
+    "license": "MIT",
+    "source_repo": "https://github.com/Moo93egy/cardputer-zero-apps",
+    "author": {
+      "github": "Moo93egy",
+      "display_name": "Osama"
+    },
+    "share_code": "ZNKP",
+    "permissions": {
+      "camera": false,
+      "microphone": false,
+      "imu": false,
+      "network": true,
+      "additional_hardware": false,
+      "background_service": true,
+      "external_display": false
+    }
+  }
+}

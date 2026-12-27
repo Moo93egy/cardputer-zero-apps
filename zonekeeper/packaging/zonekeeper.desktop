@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=ZoneKeeper
+Comment=Name server (DNS) for the machines on your network
+Exec=/usr/share/APPLaunch/bin/zonekeeper
+Terminal=false
+Icon=share/images/zonekeeper.png
+Type=Application
+Categories=Network;

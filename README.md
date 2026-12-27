@@ -39,6 +39,7 @@ Each app has its own folder, and its README explains the keys and features.
 | **KeeZero** | KeePass password manager with editing, 2FA codes and a web console | [`keepass/`](keepass/) | Store |
 | **ZeroShark** | Wireshark-style packet capture that saves `.pcap` to SD card or USB | [`zeroshark/`](zeroshark/) | Store |
 | **LabDash** | Homelab dashboard: Pi-hole, Proxmox, Docker, Home Assistant, TrueNAS and more | [`homelab-dashboard/`](homelab-dashboard/) | [`dist/`](dist/) |
+| **ZoneKeeper** | Name server (DNS) for your network: zones, machine names, rules and live questions | [`zonekeeper/`](zonekeeper/) | [`dist/`](dist/) |
 | **ZeroLink** | Phone companion for Android, and for iPhone in the browser: Wi-Fi setup, app installs, files and device info | [`companion/`](companion/) | [`dist/`](dist/), with the [Android app](https://github.com/Moo93egy/cardputer-zero-apps/raw/main/dist/ZeroLink.apk) |
 
 ## Install
@@ -117,6 +118,12 @@ curl -fLo /tmp/keezero.deb https://raw.githubusercontent.com/Moo93egy/cardputer-
 
 ```sh
 curl -fLo /tmp/zeroshark.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/zeroshark_0.1.0_arm64.deb && sudo apt install -y /tmp/zeroshark.deb
+```
+
+**ZoneKeeper** 0.2.0
+
+```sh
+curl -fLo /tmp/zonekeeper.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/1ce9e7af4fbb1259cba458ff0f1feb732f44621e/dist/zonekeeper_0.2.0_arm64.deb && sudo apt install -y /tmp/zonekeeper.deb
 ```
 
 **LabDash** 0.2.0, only here

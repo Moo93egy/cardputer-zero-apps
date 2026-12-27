@@ -1,0 +1,12 @@
+#!/bin/sh
+set -e
+if [ "$1" = "configure" ] && [ -d /run/systemd/system ]; then
+  systemctl daemon-reload || true
+  systemctl enable zonekeeper.socket zonekeeper.service >/dev/null 2>&1 || true
+  # The socket cannot start while a service from before it is running.
+  systemctl stop zonekeeper.service >/dev/null 2>&1 || true
+  systemctl restart zonekeeper.socket || true
+  # Answers again after an update when the server was on. Switched off, it ends by itself.
+  systemctl start zonekeeper.service || echo "zonekeeper: the service did not start, see: journalctl -u zonekeeper" >&2
+fi
+exit 0
