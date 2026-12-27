@@ -1,0 +1,5 @@
+wait 800
+type m
+wait 3000
+shot 13-monitor
+quit
