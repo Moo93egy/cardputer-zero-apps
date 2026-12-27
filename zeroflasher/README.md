@@ -1,15 +1,17 @@
 # ZeroFlasher
 
-**Version 0.1.1**, not in the Cardputer Zero store yet, available here now. [Install](#install)
+**Version 0.1.2**, not in the Cardputer Zero store yet, available here now. [Install](#install)
 
 Writes firmware to ESP32 boards from the M5Stack Cardputer Zero, over USB. No computer and no internet needed.
-It also backs boards up, shows and edits their partitions, and has a serial monitor.
+It also backs boards up and restores them, shows and edits their partitions, and has a serial monitor.
 Package `zeroflasher`, share code `ZFLS`.
 
 <p>
 <img src="screenshots/02-board.png" width="320" alt="The board page"> <img src="screenshots/06-plan.png" width="320" alt="The check before writing">
-<img src="screenshots/08-writing.png" width="320" alt="Writing"> <img src="screenshots/10-partitions.png" width="320" alt="The partitions">
-<img src="screenshots/04-wrong-chip.png" width="320" alt="A file for another chip"> <img src="screenshots/13-monitor.png" width="320" alt="The serial monitor">
+<img src="screenshots/08-writing.png" width="320" alt="Writing"> <img src="screenshots/14-restore.png" width="320" alt="The backups to restore">
+<img src="screenshots/10-partitions.png" width="320" alt="The partitions">
+<img src="screenshots/04-wrong-chip.png" width="320" alt="A file for another chip">
+<img src="screenshots/13-monitor.png" width="320" alt="The serial monitor">
 </p>
 
 Unofficial app, not affiliated with or endorsed by Espressif Systems. ESP32 is a trademark of Espressif Systems.
@@ -29,10 +31,17 @@ The same command updates an older version.
 1. Set the switch on the Zero's left side to **Host** and plug the board into the USB-A or USB-C port on that side,
    with a cable that carries data.
 2. Copy your `.bin` files to `~/ZeroFlasher` on the Zero, or put them on a USB drive.
-3. Choose the board, then "Write firmware", then the file. Check the list and press `Enter` on "Write to the board".
+3. Choose the board, then "Write", then the file. Check the list and press `Enter`.
 
 If the board doesn't answer: hold BOOT (IO0), press RESET, let go of BOOT, and try again. A write that was interrupted
 does not break the board. Connect and write again.
+
+"Back up" saves the whole flash to `~/ZeroFlasher/backups` or to a USB drive. "Restore" lists the backups on the Zero and
+on USB drives, those of this board first, and puts one back byte for byte. "Choose another file" takes a backup from any
+other folder. A backup can hold passwords, such as the one of your Wi-Fi.
+
+After "Erase all" the serial monitor shows `invalid header: 0xffffffff`. That only means that the flash is empty: write
+firmware or restore a backup.
 
 The bar on the board, check and partition pages shows what is where in the flash: orange for programs, violet for
 settings, blue for the parts that start the board, green for files. In the file list, files for another chip are grey.
@@ -78,7 +87,9 @@ may need a powered USB hub.
 - `tools/screenshots.sh` runs whole sessions on emulated boards and takes the screenshots.
 - The arm64 package was also run in the [test VM](../test-env/), as a normal user, and wrote to an emulated ESP32-S3
   through Linux's FTDI driver.
-- Not tested with a real board on a real Cardputer Zero yet.
+- A restore was tested on an emulated C3 after a backup and an erase, also with a bootloader whose SHA-256 is out of date.
+- On a real Cardputer Zero, a real ESP32-C3 was connected, backed up and erased. Restoring to a real board is not
+  tested yet.
 
 ## Build
 

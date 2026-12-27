@@ -304,6 +304,7 @@ std::string Board::save(uint32_t offset, uint32_t size, const std::string& path,
   MD5Init(&c);
   std::string error;
   Bytes buffer(kReadChunk);
+  bool blank = true;
   for (uint32_t at = 0; at < size && error.empty(); at += kReadChunk) {
     const uint32_t n = std::min(kReadChunk, size - at);
     if (const auto e = esp_loader_flash_read(&loader_, buffer.data(), offset + at, n); e != ESP_LOADER_SUCCESS) {
@@ -311,6 +312,7 @@ std::string Board::save(uint32_t offset, uint32_t size, const std::string& path,
       break;
     }
     MD5Update(&c, buffer.data(), n);
+    if (blank) blank = std::all_of(buffer.begin(), buffer.begin() + n, [](uint8_t b) { return b == 0xFF; });
     for (uint32_t w = 0; w < n && error.empty();) {
       const ssize_t r = ::write(fd, buffer.data() + w, n - w);
       if (r <= 0) error = "Writing the file failed: " + std::string(strerror(errno));
@@ -318,6 +320,8 @@ std::string Board::save(uint32_t offset, uint32_t size, const std::string& path,
     }
     p.done = at + n;
   }
+  if (error.empty() && blank && offset == 0 && size == target.flash_size)
+    error = "The board is erased, there is nothing to back up. No file was saved.";
   if (error.empty()) {
     p.step("Comparing the file with the board");
     uint8_t d[16];

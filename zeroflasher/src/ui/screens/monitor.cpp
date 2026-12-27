@@ -141,8 +141,18 @@ class MonitorScreen : public Screen {
   }
 
   void end_line() {
+    // An erased board says this again and again, without saying what it means.
+    const bool empty = !told_ && line_.rfind("invalid header: 0xffffffff", 0) == 0;
     lines_.push_back(line_);
     line_.clear();
+    if (empty) {
+      told_ = true;
+      lines_.push_back("-- the flash is empty: write firmware or --");
+      lines_.push_back("-- restore a backup. The board is fine. --");
+      show(app_.now);
+      paused_ = true;  // else it scrolls away at once
+      show(app_.now);
+    }
     if (lines_.size() > kMaxLines) lines_.pop_front();
   }
 
@@ -181,6 +191,7 @@ class MonitorScreen : public Screen {
   std::string error_, line_, log_;
   std::deque<std::string> lines_;
   int escape_ = 0;
+  bool told_ = false;  // that the flash is empty
   bool paused_ = false, dirty_ = true;
   uint32_t drawn_ = 0, retry_ = 0;
 };

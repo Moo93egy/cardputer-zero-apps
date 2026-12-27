@@ -30,6 +30,7 @@ struct Part {
 struct Plan {
   std::vector<Part> parts;
   bool erase_all = false;
+  bool restore = false;     // a backup: goes back as it is, whatever is in it
   std::vector<Part> boot;   // written last: makes the board start the program written now (0 or 1 entries)
 };
 

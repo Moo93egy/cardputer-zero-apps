@@ -31,6 +31,7 @@ struct Program {
   uint32_t flash_size = 0;
   bool has_description = false;
   size_t end = 0;
+  bool wrong_hash = false;  // the only thing wrong is the SHA-256
 };
 
 // Follows the segments of an image and checks its checksum. `header` is 24 bytes, or 8 on the ESP8266.
@@ -87,10 +88,19 @@ Program read_program(const Bytes& d, size_t at) {
     sha.update(&d[at], r.end - at);
     uint8_t digest[32];
     sha.finish(digest);
-    if (std::memcmp(digest, &d[r.end], 32) != 0) r.damage = "The program inside is damaged (wrong SHA-256)";
+    if (std::memcmp(digest, &d[r.end], 32) != 0) r.damage = "The program inside is damaged (wrong SHA-256)", r.wrong_hash = true;
     r.end += 32;
   }
   return r;
+}
+
+// Flashing tools write the flash settings of the board into the bootloader's header. Some leave the SHA-256 behind
+// it as it was. The chip starts such a bootloader all the same, so only the checksum decides here. For programs
+// the bootloader does check the SHA-256.
+void excuse_bootloader(Program& p, Image& out) {
+  if (!p.wrong_hash) return;
+  p.damage.clear();
+  out.old_hash = true;
 }
 
 void read_description(const Bytes& d, size_t at, Image& out) {
@@ -205,6 +215,7 @@ Image analyze(const Bytes& d) {
       break;
     }
     if (!found) continue;
+    excuse_bootloader(boot, out);
     out.kind = Kind::Whole;
     out.chip = found;
     out.base = base;
@@ -230,8 +241,9 @@ Image analyze(const Bytes& d) {
     return out;
   }
 
-  const Program p = read_program(d, 0);
+  Program p = read_program(d, 0);
   if (p.ok) {
+    if (!p.esp8266 && !p.has_description && d.size() <= kTableOffset) excuse_bootloader(p, out);
     out.chip = p.chip;
     out.damage = p.damage;
     out.min_revision = p.min_revision;
@@ -247,6 +259,8 @@ Image analyze(const Bytes& d) {
   if (d.size() == 2 * kSector && le32(&d[0]) == 1 && all_blank(d, 32, kSector)) out.kind = Kind::OtaData;
   return out;
 }
+
+bool is_blank(const Bytes& d) { return all_blank(d, 0, d.size()); }
 
 const Chip* peek_chip(const std::string& path) {
   Bytes d(0x2000 + 64);

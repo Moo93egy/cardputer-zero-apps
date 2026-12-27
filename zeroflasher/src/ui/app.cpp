@@ -82,7 +82,10 @@ void Navigator::show_top() {
 // ---------- App ----------
 
 void App::info(const std::string& text) { toast->show(text, Toast::Kind::Info, 2200); }
-void App::error(const std::string& text) { toast->show(text, Toast::Kind::Error, 5000); }
+void App::error(const std::string& text) {
+  log::warn("shown: %s", text.c_str());
+  toast->show(text, Toast::Kind::Error, 5000);
+}
 
 void App::confirm(const std::string& question, const std::string& detail, std::function<void()> yes, bool danger) {
   nav->push(make_confirm_screen(*this, question, detail, std::move(yes), danger));

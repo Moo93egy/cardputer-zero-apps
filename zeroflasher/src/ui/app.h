@@ -103,6 +103,8 @@ std::unique_ptr<Screen> make_board_screen(App& app);
 std::unique_ptr<Screen> make_files_screen(App& app, std::function<void(const std::string& path)> chosen);
 std::unique_ptr<Screen> make_plan_screen(App& app, esp::Plan plan);
 std::unique_ptr<Screen> make_partitions_screen(App& app);
+std::unique_ptr<Screen> make_restore_screen(App& app);
+void open_settings(App& app);
 // `restart`: start the board's program first, to see its boot messages.
 std::unique_ptr<Screen> make_monitor_screen(App& app, const esp::UsbPort& port, bool restart);
 // Runs a job with a progress bar. With `show_result` the end stays on screen until a key is pressed.

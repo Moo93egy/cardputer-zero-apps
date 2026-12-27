@@ -18,7 +18,7 @@ class JobScreen : public Screen {
  public:
   JobScreen(App& app, const std::string& title, std::function<std::string(esp::Progress&)> work, std::function<void(bool)> done, bool show_result)
       : Screen(app), header_(root_, app.fonts, title), keys_(root_, app.fonts), done_(std::move(done)), show_result_(show_result), progress_(std::make_shared<esp::Progress>()) {
-    if (title == "Writing") header_.set_step(3);
+    if (title == "Writing" || title == "Restoring") header_.set_step(3);
     ring_ = lv_arc_create(root_);
     lv_obj_remove_style_all(ring_);
     lv_obj_set_size(ring_, 104, 104);

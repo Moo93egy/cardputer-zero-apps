@@ -102,30 +102,10 @@ class HomeScreen : public Screen {
     }
     if (k.key == Key::Char) {
       if ((k.ch == 'm' || k.ch == 'M') && i < ports_.size()) return app_.nav->push(make_monitor_screen(app_, ports_[i], false)), true;
-      if (k.ch == 's' || k.ch == 'S') return settings(), true;
+      if (k.ch == 's' || k.ch == 'S') return open_settings(app_), true;
       if (k.ch == 'h' || k.ch == 'H' || k.ch == '?') return help(), true;
     }
     return list_.handle_key(k);
-  }
-
-  void settings() {
-    static const std::vector<uint32_t> speeds = {115200, 230400, 460800, 921600};
-    std::vector<Field> f;
-    std::vector<std::string> names;
-    int chosen = 0;
-    for (size_t i = 0; i < speeds.size(); ++i) {
-      names.push_back(std::to_string(speeds[i]));
-      if (speeds[i] == app_.settings.speed) chosen = static_cast<int>(i);
-    }
-    f.push_back(choice_field("speed", "Writing speed", names, chosen, "Lower it when writing fails"));
-    f.push_back(toggle_field("monitor", "Open monitor", app_.settings.monitor_after, "After writing, shows what the board says"));
-    f.push_back(button_field("ok", "Save"));
-    app_.nav->push(std::make_unique<FormScreen>(app_, "Settings", f, [this](FormScreen& form, const std::string&) {
-      app_.settings.speed = speeds[static_cast<size_t>(form.choice("speed"))];
-      app_.settings.monitor_after = form.on("monitor");
-      app_.settings.save();
-      app_.nav->remove(&form);
-    }));
   }
 
   void help() {
@@ -143,7 +123,12 @@ class HomeScreen : public Screen {
         "The address is worked out from the file.",
         "",
         "Back up saves everything on the board to one",
-        "file. Write that file to restore it.",
+        "file. Restore puts it back, also from a USB",
+        "drive. Everything is then as it was.",
+        "",
+        "\"Invalid header: 0xffffffff\" in the monitor",
+        "means the flash is empty. That is normal",
+        "after erasing: write firmware or restore.",
         "",
         "The board doesn't answer? Hold BOOT (IO0),",
         "press RESET, let go of BOOT, try again.",
@@ -171,6 +156,26 @@ class HomeScreen : public Screen {
 };
 
 }  // namespace
+
+void open_settings(App& app) {
+  static const std::vector<uint32_t> speeds = {115200, 230400, 460800, 921600};
+  std::vector<Field> f;
+  std::vector<std::string> names;
+  int chosen = 0;
+  for (size_t i = 0; i < speeds.size(); ++i) {
+    names.push_back(std::to_string(speeds[i]));
+    if (speeds[i] == app.settings.speed) chosen = static_cast<int>(i);
+  }
+  f.push_back(choice_field("speed", "Writing speed", names, chosen, "Lower it when writing fails"));
+  f.push_back(toggle_field("monitor", "Open monitor", app.settings.monitor_after, "After writing, shows what the board says"));
+  f.push_back(button_field("ok", "Save"));
+  app.nav->push(std::make_unique<FormScreen>(app, "Settings", f, [&app](FormScreen& form, const std::string&) {
+    app.settings.speed = speeds[static_cast<size_t>(form.choice("speed"))];
+    app.settings.monitor_after = form.on("monitor");
+    app.settings.save();
+    app.nav->remove(&form);
+  }));
+}
 
 std::unique_ptr<Screen> make_home_screen(App& app) { return std::make_unique<HomeScreen>(app); }
 

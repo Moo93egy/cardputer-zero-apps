@@ -17,6 +17,9 @@ python3 -c 'import sys; b = bytearray(1024); b[0x18:0x1E] = bytes([0x10, 0x5E, 0
 app() {  # name, port: runs the app with tools/tour-<name>.script
   mkdir -p "$T/$1-home"
   cp -r "$T/files" "$T/$1-home/ZeroFlasher"
+  mkdir -p "$T/$1-home/ZeroFlasher/backups"
+  cp "$T/files/lamp-full-image.bin" "$T/$1-home/ZeroFlasher/backups/esp32-s3_a15e10_backup_2026-12-20_184512.bin"
+  cp "$T/files/lamp-full-image.bin" "$T/$1-home/ZeroFlasher/backups/esp32-s3_31c2f0_backup_2026-12-18_091030.bin"
   env HOME="$T/$1-home" ZEROFLASHER_PORTS="$2=ESP32 with built-in USB" ZEROFLASHER_HEADLESS=1 \
     ZEROFLASHER_SCRIPT="tools/tour-$1.script" ZEROFLASHER_SHOT_DIR="$OUT" timeout 100 "$BUILD/zeroflasher" >"$T/$1.log" 2>&1 || true
   grep -E " [EW] " "$T/$1.log" || true

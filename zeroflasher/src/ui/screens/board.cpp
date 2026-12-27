@@ -3,6 +3,7 @@
 #include <ctime>
 #include <filesystem>
 
+#include "esp/backup.h"
 #include "platform/platform.h"
 #include "ui/form.h"
 
@@ -39,16 +40,10 @@ void save_flash(App& app, uint32_t offset, uint32_t size, const std::string& wha
     std::error_code ec;
     const auto space = std::filesystem::space(v.mount, ec);
     if (!ec && space.available < size + (4u << 20)) return app.error("Not enough space on " + v.label + ": " + size_text(size) + " needed");
-    std::string name = app.board->target.chip->name;
-    for (char& c : name) c = static_cast<char>(tolower(static_cast<unsigned char>(c)));
-    std::string mac = app.board->mac;
-    mac.erase(std::remove(mac.begin(), mac.end(), ':'), mac.end());
     char stamp[32];
     const std::time_t t = std::time(nullptr);
     std::strftime(stamp, sizeof stamp, "%Y-%m-%d_%H%M%S", std::localtime(&t));
-    std::string label;
-    for (char c : what) label += std::isalnum(static_cast<unsigned char>(c)) || c == '-' || c == '_' ? c : '_';
-    const std::string file = name + (mac.size() >= 6 ? "_" + mac.substr(mac.size() - 6) : "") + "_" + label + "_" + stamp + ".bin";
+    const std::string file = esp::backup_name(*app.board->target.chip, app.board->mac, what, stamp);
     const std::string path = v.dir() + "/backups/" + file;
     Board* b = app.board.get();
     app.nav->push(make_job_screen(app, "Back up", [b, offset, size, path](Progress& p) { return b->save(offset, size, path, p); }, nullptr, true,
@@ -59,6 +54,8 @@ void save_flash(App& app, uint32_t offset, uint32_t size, const std::string& wha
 namespace {
 
 class BoardScreen : public Screen {
+  static constexpr int kCount = 8;
+
  public:
   explicit BoardScreen(App& app) : Screen(app), hero_(make_box(root_, 0, 0, platform::kScreenW, 52, color::kPanel, 0)), map_(hero_, 54, 40, 260, 7), keys_(root_, app.fonts) {
     name_ = make_label(hero_, app.fonts.title, color::kText, "");
@@ -75,10 +72,11 @@ class BoardScreen : public Screen {
     static const struct {
       const char *icon, *text;
       uint32_t color;
-    } kTiles[] = {{LV_SYMBOL_UPLOAD, "Write firmware", color::kAccent}, {LV_SYMBOL_DOWNLOAD, "Back up", color::kGood}, {LV_SYMBOL_LIST, "Partitions", color::kData},
-                  {LV_SYMBOL_KEYBOARD, "Serial monitor", color::kInfo}, {LV_SYMBOL_TRASH, "Erase all", color::kBad}, {LV_SYMBOL_REFRESH, "Restart", color::kDim}};
-    for (int i = 0; i < 6; ++i) {
-      lv_obj_t* t = make_box(root_, 5 + i % 3 * 104, 56 + i / 3 * 48, 102, 45, color::kCard, 6);
+    } kTiles[kCount] = {{LV_SYMBOL_UPLOAD, "Write", color::kAccent}, {LV_SYMBOL_DOWNLOAD, "Back up", color::kGood}, {LV_SYMBOL_LOOP, "Restore", color::kGood},
+                        {LV_SYMBOL_LIST, "Partitions", color::kData}, {LV_SYMBOL_KEYBOARD, "Monitor", color::kInfo}, {LV_SYMBOL_TRASH, "Erase all", color::kBad},
+                        {LV_SYMBOL_REFRESH, "Restart", color::kDim}, {LV_SYMBOL_SETTINGS, "Settings", color::kDim}};
+    for (int i = 0; i < kCount; ++i) {
+      lv_obj_t* t = make_box(root_, 5 + i % 4 * 78, 56 + i / 4 * 48, 76, 45, color::kCard, 6);
       lv_obj_set_style_border_width(t, 1, 0);
       lv_obj_align(make_label(t, app.fonts.icon_big, kTiles[i].color, kTiles[i].icon), LV_ALIGN_TOP_MID, 0, 4);
       lv_obj_align(make_label(t, app.fonts.small, color::kText, kTiles[i].text), LV_ALIGN_BOTTOM_MID, 0, -2);
@@ -118,12 +116,12 @@ class BoardScreen : public Screen {
   bool on_key(const KeyEvent& k) override {
     switch (k.key) {
       case Key::Esc: return app_.nav->pop(), true;
-      case Key::Left: return select((sel_ + 5) % 6), true;
-      case Key::Right: return select((sel_ + 1) % 6), true;
+      case Key::Left: return select((sel_ + kCount - 1) % kCount), true;
+      case Key::Right: return select((sel_ + 1) % kCount), true;
       case Key::Up:
-      case Key::Down: return select((sel_ + 3) % 6), true;
+      case Key::Down: return select((sel_ + kCount / 2) % kCount), true;
       case Key::Home: return select(0), true;
-      case Key::End: return select(5), true;
+      case Key::End: return select(kCount - 1), true;
       case Key::Enter: return open(), true;
       default: return false;
     }
@@ -132,7 +130,7 @@ class BoardScreen : public Screen {
  private:
   void select(int i) {
     sel_ = i;
-    for (int k = 0; k < 6; ++k) {
+    for (int k = 0; k < kCount; ++k) {
       lv_obj_set_style_bg_color(tiles_[k], lv_color_hex(k == i ? color::kSelect : color::kCard), 0);
       lv_obj_set_style_border_color(tiles_[k], lv_color_hex(k == i ? color::kAccent : color::kBorder), 0);
     }
@@ -143,20 +141,22 @@ class BoardScreen : public Screen {
     switch (sel_) {
       case 0: app_.with_board([this] { choose_firmware(app_); }); break;
       case 1: app_.with_board([this] { save_flash(app_, 0, app_.board->target.flash_size, "backup"); }); break;
-      case 2:
+      case 2: app_.with_board([this] { app_.nav->push(make_restore_screen(app_)); }); break;
+      case 3:
         app_.with_board([this] {
           if (app_.board->target.table.empty()) app_.info("There is no partition table on this board");
           else app_.nav->push(make_partitions_screen(app_));
         });
         break;
-      case 3: app_.nav->push(make_monitor_screen(app_, b->usb(), true)); break;
-      case 4:
+      case 4: app_.nav->push(make_monitor_screen(app_, b->usb(), true)); break;
+      case 5:
         app_.with_board([this, b] {
           app_.confirm("Erase everything on this board?", board_name(app_) + "\n\nIts program and all saved data are deleted for good. Make a backup first if you may need them.", [this, b] {
-            app_.nav->push(make_job_screen(app_, "Erase", [b](Progress& p) { return b->erase_all(p); }, nullptr, true, "The whole flash is empty"));
+            app_.nav->push(make_job_screen(app_, "Erase", [b](Progress& p) { return b->erase_all(p); }, nullptr, true, "The whole flash is empty. The serial monitor shows \"invalid header\" until you write firmware or restore a backup."));
           }, true);
         });
         break;
+      case 7: open_settings(app_); break;
       default:
         b->restart();
         app_.info("The board's program is running");
@@ -167,7 +167,7 @@ class BoardScreen : public Screen {
   FlashMap map_;
   KeyBar keys_;
   lv_obj_t *name_, *usb_, *line_, *empty_, *chip_ = nullptr;
-  lv_obj_t* tiles_[6];
+  lv_obj_t* tiles_[kCount];
   int sel_ = 0;
   uint32_t last_ = 0;
 };

@@ -41,11 +41,13 @@ struct Image {
   int min_revision = 0;         // chip revision it needs, major * 100 + minor
   uint32_t flash_size = 0;      // flash size it was built for
   std::string damage;           // why it can't be right ("" when it looks fine)
+  bool old_hash = false;        // the bootloader's SHA-256 doesn't match, its checksum does (see image.cpp)
   std::vector<Partition> table; // Table, Whole
   std::string kind_name() const;
 };
 
 Image analyze(const Bytes& data);
+bool is_blank(const Bytes& data);  // nothing but 0xFF, like erased flash
 // The chip a file was made for, from its first bytes only. nullptr: it doesn't say.
 const Chip* peek_chip(const std::string& path);
 

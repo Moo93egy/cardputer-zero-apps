@@ -1,4 +1,5 @@
 // Unit tests: firmware images, partition tables, plans, USB search. No board needed.
+#include <unistd.h>
 #include <zlib.h>
 
 #include <cstdio>
@@ -8,6 +9,7 @@
 #include <fstream>
 
 #include "core/files.h"
+#include "esp/backup.h"
 #include "esp/board.h"
 
 namespace fs = std::filesystem;
@@ -147,6 +149,19 @@ static void test_image() {
     fs::remove(f);
   }
   CHECK(!analyze(whole).damage.empty());
+  whole[0x10000 + 4000] ^= 4;
+
+  // Flash settings changed in the bootloader's header without a new SHA-256: fine for a bootloader, on its
+  // own and in a whole image, but not for a program. A wrong checksum is damage in all of them.
+  {
+    Bytes b = program(0, 18000, false), w = whole, a = program(0, 40000);
+    b[2] ^= 1, w[0x1002] ^= 1, a[2] ^= 1;
+    CHECK(analyze(b).kind == Kind::Bootloader && analyze(b).damage.empty() && analyze(b).old_hash);
+    CHECK(analyze(w).kind == Kind::Whole && analyze(w).damage.empty() && analyze(w).old_hash);
+    CHECK(!analyze(a).damage.empty());
+    w[0x1000 + 400] ^= 1;
+    CHECK(!analyze(w).damage.empty());
+  }
 
   // Random bytes and random cuts must never crash.
   std::srand(1);
@@ -312,7 +327,59 @@ static void test_usb() {
   CHECK(!usb_hint(s).no_driver.empty());
 }
 
+static void test_backups() {
+  const fs::path dir = fs::temp_directory_path() / ("zeroflasher-backups-" + std::to_string(getpid()));
+  fs::create_directories(dir / "sd/backups");
+  fs::create_directories(dir / "usb/ZeroFlasher/backups");
+  const auto put = [](const fs::path& p, const Bytes& b) { std::ofstream(p, std::ios::binary).write(reinterpret_cast<const char*>(b.data()), static_cast<std::streamsize>(b.size())); };
+  Target t;
+  t.chip = chip_by_tool_name("esp32c3");
+  t.flash_size = 1 << 20;
+  const std::string mac = "10:20:30:66:31:34";
+  Bytes blank(1 << 20, 0xFF), good = blank;
+  const Bytes boot = program(5, 18000, false);
+  std::copy(boot.begin(), boot.end(), good.begin());
+  const std::string mine = backup_name(*t.chip, mac, "backup", "2026-12-27_124241");
+  CHECK_EQ(mine, std::string("esp32-c3_663134_backup_2026-12-27_124241.bin"));
+  put(dir / "sd/backups" / mine, good);
+  put(dir / "sd/backups/esp32-c3_663134_backup_2026-12-27_131006.bin", blank);
+  put(dir / "sd/backups/esp32-c3_663134_nvs_2026-12-27_131007.bin", blank);
+  put(dir / "usb/ZeroFlasher/backups/esp32-c3_aaaaaa_backup_2026-12-28_000000.bin", good);
+  put(dir / "usb/esp32-s3_663134_backup_2026-12-29_000000.bin", good);
+  Volume sd, usb, closed;
+  sd.label = "SD card", sd.mount = (dir / "sd").string();
+  usb.label = "USB drive", usb.mount = (dir / "usb").string(), usb.removable = true;
+  closed.removable = true;
+  const auto b = find_backups({sd, usb, closed}, t, mac);
+  CHECK(b.size() == 4);
+  if (b.size() == 4) {
+    CHECK_EQ(b[0].name, mine);
+    CHECK_EQ(b[0].time, std::string("2026-12-27 12:42"));
+    CHECK(b[0].fits(t) && b[0].same_board(mac) && b[1].fits(t) && !b[1].same_board(mac));
+    CHECK_EQ(b[1].place, std::string("USB drive"));
+    CHECK(!b[2].fits(t) && !b[3].fits(t) && b[3].blank);
+    // Whatever is in it, a backup goes back as it was. Only an empty one, or one for another chip, doesn't.
+    Plan p;
+    good[600] ^= 1;
+    put(b[0].path, good);
+    CHECK_EQ(load_backup(p, b[0].path, t), std::string());
+    settle(p, t);
+    CHECK(p.parts.size() == 1 && p.parts[0].offset == 0 && p.boot.empty());
+    CHECK_EQ(problem(p, t), std::string());
+    CHECK(load_backup(p, b[3].path, t).find("empty") != std::string::npos);
+    Target s3 = t;
+    s3.chip = chip_by_tool_name("esp32s3");
+    CHECK(!problem(p, s3).empty());
+    t.flash_size = 1 << 19;
+    CHECK(!problem(p, t).empty());
+    put(dir / "sd/firmware.bin", boot);
+    CHECK(!load_backup(p, (dir / "sd/firmware.bin").string(), t).empty());
+  }
+  fs::remove_all(dir);
+}
+
 int main() {
+  test_backups();
   char tmp[] = "/tmp/zeroflasher-test-XXXXXX";
   dir = mkdtemp(tmp);
   test_image();

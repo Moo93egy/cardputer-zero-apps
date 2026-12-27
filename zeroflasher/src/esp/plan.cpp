@@ -157,6 +157,7 @@ void settle(Plan& plan, const Target& t) {
   std::stable_sort(plan.parts.begin(), plan.parts.end(), [](const Part& a, const Part& b) { return a.offset < b.offset; });
 
   plan.boot.clear();
+  if (plan.restore) return;
   const Partition* ota = ota_data(table);
   if (!ota || ota->size < 2 * kSector || ota->size > 0x10000) return;
   for (const auto& p : plan.parts)
@@ -194,10 +195,10 @@ std::string problem(const Plan& plan, const Target& t) {
   const auto& table = table_after(plan, t);
   for (size_t i = 0; i < sorted.size(); ++i) {
     const Part& p = *sorted[i];
-    if (!p.image.damage.empty()) return p.name + ": " + p.image.damage;
+    if (!plan.restore && !p.image.damage.empty()) return p.name + ": " + p.image.damage;
     if (p.image.chip && t.chip && p.image.chip != t.chip)
       return p.name + " is for the " + p.image.chip->name + ". This board has an " + t.chip->name + ".";
-    if (t.revision >= 0 && p.image.min_revision > t.revision)
+    if (!plan.restore && t.revision >= 0 && p.image.min_revision > t.revision)
       return p.name + " needs chip revision " + std::to_string(p.image.min_revision / 100) + "." + std::to_string(p.image.min_revision % 100) +
              " or newer. This chip is " + std::to_string(t.revision / 100) + "." + std::to_string(t.revision % 100) + ".";
     if (p.offset % kSector != 0) return p.name + ": the address must be a multiple of 0x1000";
@@ -215,6 +216,10 @@ std::string problem(const Plan& plan, const Target& t) {
 
 std::vector<std::string> notes(const Plan& plan, const Target& t) {
   std::vector<std::string> out;
+  if (plan.restore) {
+    if (!plan.parts.empty() && !plan.parts[0].image.damage.empty()) out.push_back("The program in this backup looks damaged. It is written as it was on the board.");
+    return out;
+  }
   bool boots = plan.parts.empty();
   for (const auto& p : plan.parts) {
     if (p.image.kind == Kind::Whole || p.image.kind == Kind::Bootloader) boots = true;
@@ -237,6 +242,8 @@ std::vector<std::string> notes(const Plan& plan, const Target& t) {
     if (!lost.empty()) out.push_back("Overwrites saved data on the board: " + lost + ".");
     if (!boots && t.table.empty()) out.push_back("The board has no partition table: the program alone won't start.");
   }
+  for (const auto& p : plan.parts)
+    if (is_blank(*p.data)) out.push_back(p.name + " is empty, like erased flash.");
   if (!plan.boot.empty()) out.push_back("The board will start this program next.");
   const uint32_t limit = t.flash_size;
   for (const auto& p : plan.parts)

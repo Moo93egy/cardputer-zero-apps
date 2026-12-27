@@ -73,6 +73,7 @@ add_library(zeroflasher_core STATIC
   src/esp/plan.cpp
   src/esp/usb.cpp
   src/esp/port.cpp
+  src/esp/backup.cpp
   src/esp/board.cpp
   src/platform/keys.cpp)
 target_include_directories(zeroflasher_core PUBLIC src)
@@ -104,6 +105,7 @@ if(ZEROFLASHER_BUILD_APP)
     src/ui/screens/board.cpp
     src/ui/screens/files.cpp
     src/ui/screens/plan.cpp
+  src/ui/screens/restore.cpp
     src/ui/screens/job.cpp
     src/ui/screens/partitions.cpp
     src/ui/screens/monitor.cpp)

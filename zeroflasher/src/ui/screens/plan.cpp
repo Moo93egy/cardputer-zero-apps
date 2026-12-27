@@ -1,6 +1,7 @@
 // What will be written where, before anything is changed.
 #include <algorithm>
 
+#include "core/log.h"
 #include "platform/platform.h"
 #include "ui/form.h"
 
@@ -13,7 +14,7 @@ namespace {
 class PlanScreen : public Screen {
  public:
   PlanScreen(App& app, Plan plan)
-      : Screen(app), header_(root_, app.fonts, "Check"), map_(root_, 7, 25, 306, 10), list_(root_, app.fonts, 0, 39, 320, 76, 19), keys_(root_, app.fonts), plan_(std::move(plan)) {
+      : Screen(app), header_(root_, app.fonts, plan.restore ? "Restore" : "Check"), map_(root_, 7, 25, 306, 10), list_(root_, app.fonts, 0, 39, 320, 76, 19), keys_(root_, app.fonts), plan_(std::move(plan)) {
     header_.set_step(2);
     status_ = make_box(root_, 5, 117, 310, 33, color::kCard, 5);
     icon_ = make_label(status_, app.fonts.icon, color::kGood, LV_SYMBOL_OK);
@@ -22,9 +23,11 @@ class PlanScreen : public Screen {
     lv_label_set_long_mode(text_, LV_LABEL_LONG_MODE_DOTS);
     button_ = make_box(status_, 214, 0, 96, 33, color::kAccent2, 5);
     lv_obj_set_style_border_color(button_, lv_color_white(), 0);
-    lv_obj_center(make_label(button_, app.fonts.bold, 0xFFFFFF, LV_SYMBOL_UPLOAD "  Write"));
+    lv_obj_center(make_label(button_, app.fonts.bold, 0xFFFFFF, plan.restore ? LV_SYMBOL_LOOP "  Restore" : LV_SYMBOL_UPLOAD "  Write"));
     refresh();
-    on_button(problem(plan_, app_.board->target).empty());
+    const std::string wrong = problem(plan_, app_.board->target);
+    if (!wrong.empty()) log::warn("refused: %s", wrong.c_str());
+    on_button(wrong.empty());
   }
 
   void refresh() {
@@ -46,8 +49,10 @@ class PlanScreen : public Screen {
     ListView::Row erase{"Erase everything first", plan_.erase_all ? "yes" : "no"};
     erase.icon = LV_SYMBOL_TRASH;
     if (plan_.erase_all) erase.right_color = erase.icon_color = color::kWarn;
-    rows.push_back(erase);
-    rows.push_back(add);
+    if (!plan_.restore) {
+      rows.push_back(erase);
+      rows.push_back(add);
+    }
     list_.set_rows(std::move(rows), true);
 
     const std::string wrong = problem(plan_, t);
@@ -55,7 +60,7 @@ class PlanScreen : public Screen {
     if (wrong.empty())
       for (const auto& n : notes(plan_, t)) s += (s.empty() ? "" : " ") + n;
     const bool warn = wrong.empty() && !s.empty();
-    if (s.empty()) s = std::string("Fits this ") + t.chip->name + ". Nothing is written yet.";
+    if (s.empty()) s = std::string("Fits this ") + t.chip->name + (plan_.restore ? ". Everything on the board is replaced." : ". Nothing is written yet.");
     const uint32_t c = !wrong.empty() ? color::kBad : warn ? color::kWarn : color::kGood;
     lv_label_set_text(icon_, wrong.empty() && !warn ? LV_SYMBOL_OK : LV_SYMBOL_WARNING);
     lv_obj_set_style_text_color(icon_, lv_color_hex(c), 0);
@@ -74,9 +79,9 @@ class PlanScreen : public Screen {
   // The Write button is one step below the list.
   void on_button(bool b) {
     button_on_ = b;
-    if (lv_obj_has_flag(button_, LV_OBJ_FLAG_HIDDEN)) keys_.set({{"Enter", "change"}, {"Esc", "back"}});
-    else if (b) keys_.set({{"Enter", "write"}, {"Arrows", "to the files"}, {"Esc", "back"}});
-    else keys_.set({{"Enter", "change"}, {"W", "write"}, {"Esc", "back"}});
+    if (lv_obj_has_flag(button_, LV_OBJ_FLAG_HIDDEN)) keys_.set({{"Enter", plan_.restore ? "details" : "change"}, {"Esc", "back"}});
+    else if (b) keys_.set({{"Enter", plan_.restore ? "restore" : "write"}, {"Arrows", "to the files"}, {"Esc", "back"}});
+    else keys_.set({{"Enter", plan_.restore ? "details" : "change"}, {"W", "write"}, {"Esc", "back"}});
     list_.set_focused(!b);
     lv_obj_set_style_border_width(button_, b ? 2 : 0, 0);
     lv_obj_set_style_bg_color(button_, lv_color_hex(b ? color::kAccent2 : color::kSelect), 0);
@@ -90,12 +95,12 @@ class PlanScreen : public Screen {
     detail += "\n";
     for (const auto& n : notes(plan_, app_.board->target)) detail += "\n" + n;
     detail += "\nWhat is there now is replaced for good.";
-    app_.confirm("Write to this board?", detail, [this] {
+    app_.confirm(plan_.restore ? "Restore this backup?" : "Write to this board?", detail, [this] {
       Board* b = app_.board.get();
       auto plan = std::make_shared<Plan>(plan_);
       App& app = app_;
       app_.nav->remove(this);
-      app_.nav->push(make_job_screen(app_, "Writing", [b, plan](Progress& p) { return b->write(*plan, p); }, [&app, b, plan](bool ok) {
+      app_.nav->push(make_job_screen(app_, plan->restore ? "Restoring" : "Writing", [b, plan](Progress& p) { return b->write(*plan, p); }, [&app, b, plan](bool ok) {
         if (!ok) {
           // Keep the chosen files, so a second try is one key away.
           if (b->connected()) app.nav->push(make_plan_screen(app, *plan));
@@ -144,6 +149,7 @@ class PlanScreen : public Screen {
     if (!m.built.empty()) l.push_back("Built: " + m.built);
     if (m.flash_size) l.push_back("Made for flash of: " + size_text(m.flash_size));
     l.push_back("Check: " + (m.damage.empty() ? m.chip ? std::string("not damaged") : std::string("no checksum in this file") : m.damage));
+    if (m.old_hash) l.push_back("The bootloader's settings were changed by a flashing tool. That is normal.");
     l.push_back("MD5: " + md5_hex(*p.data));
     for (const auto& e : m.table) l.push_back("  " + hex(e.offset) + " " + e.label + ", " + size_text(e.size) + ", " + e.type_name());
     app_.show_text("Details", l, false);
@@ -162,7 +168,8 @@ class PlanScreen : public Screen {
     const bool can_write = !lv_obj_has_flag(button_, LV_OBJ_FLAG_HIDDEN);
     if (can_write && ((k.key == Key::Down && list_.selected() == list_.size() - 1) || (k.key == Key::Up && list_.selected() == 0))) return on_button(true), true;
     if (k.key != Key::Enter) return list_.handle_key(k);
-    if (i < plan_.parts.size()) edit(i);
+    if (plan_.restore) details(plan_.parts[0]);
+    else if (i < plan_.parts.size()) edit(i);
     else if (i == plan_.parts.size()) plan_.erase_all = !plan_.erase_all, refresh();
     else
       app_.nav->push(make_files_screen(app_, [this](const std::string& path) {
