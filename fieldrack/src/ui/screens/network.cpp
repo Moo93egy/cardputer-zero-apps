@@ -30,7 +30,7 @@ lv_obj_t* status_line(lv_obj_t* root, App& app, const std::string& text) {
 
 class StationsScreen : public Screen {
  public:
-  StationsScreen(App& app, std::string iface, std::function<void(const std::string&, uint32_t)> chosen)
+  StationsScreen(App& app, std::string iface, std::function<void(const profinet::Station&)> chosen)
       : Screen(app), iface_(std::move(iface)), chosen_(std::move(chosen)), header_(root_, app.fonts, "PROFINET devices"), list_(root_, app.fonts, 0, 23, 320, 110, 22), keys_(root_, app.fonts) {
     status_ = status_line(root_, app, "");
     keys_.set({{"Enter", chosen_ ? "use this one" : "open"}, {"R", "search again"}, {"Esc", "back"}});
@@ -40,8 +40,9 @@ class StationsScreen : public Screen {
   void search() {
     if (busy_) return;
     busy_ = true;
+    port_ = net::resolve(iface_);  // never the Wi-Fi: PROFINET devices are on the cable
     list_.set_empty_text("Searching...");
-    header_.set_hint("Searching...");
+    header_.set_hint("Searching on " + port_ + "...");
     struct Result { std::string error; std::vector<profinet::Station> found; };
     app_.io->run(alive_, [iface = iface_] {
       Result r;
@@ -51,7 +52,7 @@ class StationsScreen : public Screen {
       busy_ = false;
       found_ = std::move(r.found);
       if (!r.error.empty()) app_.error(r.error);
-      list_.set_empty_text(r.error.empty() ? "No device answered" : r.error);
+      list_.set_empty_text(r.error.empty() ? "No device answered on the Ethernet port " + port_ : r.error);
       std::vector<ListView::Row> rows;
       for (const auto& s : found_) {
         ListView::Row row;
@@ -61,7 +62,7 @@ class StationsScreen : public Screen {
         rows.push_back(std::move(row));
       }
       list_.set_rows(std::move(rows), true);
-      header_.set_hint(std::to_string(found_.size()) + " found");
+      header_.set_hint(std::to_string(found_.size()) + " found on " + port_);
       describe();
     });
   }
@@ -86,7 +87,7 @@ class StationsScreen : public Screen {
       if (!chosen_) return app_.nav->push(make_device_screen(app_, iface_, s, [this] { search(); })), true;
       if (s.name.empty()) return app_.error("It has no name yet. \"Find PROFINET devices\" on the first page can set one."), true;
       app_.nav->pop();
-      chosen_(s.name, s.ip);
+      chosen_(s);
       return true;
     }
     const bool used = list_.handle_key(k);
@@ -96,7 +97,8 @@ class StationsScreen : public Screen {
 
  private:
   std::string iface_;
-  std::function<void(const std::string&, uint32_t)> chosen_;
+  std::string port_;
+  std::function<void(const profinet::Station&)> chosen_;
   Header header_;
   ListView list_;
   KeyBar keys_;
@@ -174,8 +176,8 @@ using DeviceDone = std::function<void(const PnStation&, const std::vector<Signal
 // Which module is in which slot.
 class ModulesScreen : public Screen {
  public:
-  ModulesScreen(App& app, profinet::GsdHead head, PnStation station, DeviceDone done)
-      : Screen(app), head_(std::move(head)), station_(std::move(station)), done_(std::move(done)), header_(root_, app.fonts, station_.product), list_(root_, app.fonts, 0, 23, 320, 114, 19), keys_(root_, app.fonts) {
+  ModulesScreen(App& app, profinet::GsdHead head, PnStation station, bool fill, DeviceDone done)
+      : Screen(app), fill_(fill), head_(std::move(head)), station_(std::move(station)), done_(std::move(done)), header_(root_, app.fonts, station_.product), list_(root_, app.fonts, 0, 23, 320, 114, 19), keys_(root_, app.fonts) {
     keys_.set({{"Enter", "change the slot"}, {"A", "make signals"}, {"Esc", "back"}});
     status_ = status_line(root_, app, "Set the modules as they are plugged in the device");
     refresh();
@@ -222,7 +224,7 @@ class ModulesScreen : public Screen {
         v.push_back(std::move(m));
         std::sort(v.begin(), v.end(), [](const PnModule& a, const PnModule& b) { return a.slot < b.slot; });
       }
-      done_(station_, {});
+      done_(station_, fill_ ? profinet::signals_for(head_, station_.modules) : std::vector<Signal>{});
       refresh();
     }, now);
   }
@@ -243,6 +245,7 @@ class ModulesScreen : public Screen {
   }
 
  private:
+  const bool fill_;  // there was no signal yet: the list follows the modules
   profinet::GsdHead head_;
   PnStation station_;
   DeviceDone done_;
@@ -259,15 +262,15 @@ bool load(App& app, const std::string& file, profinet::Gsdml& g) {
   return true;
 }
 
-void choose_head(App& app, const std::string& file, const DeviceDone& done) {
+void choose_head(App& app, const std::string& file, bool fill, const DeviceDone& done) {
   auto g = std::make_shared<profinet::Gsdml>();
   if (!load(app, file, *g)) return;
-  const auto use = [&app, g, file, done](int i) {
+  const auto use = [&app, g, file, fill, done](int i) {
     const auto& h = g->heads[static_cast<size_t>(i)];
     PnStation s = h.station;
     s.file = file;
     done(s, {});
-    app.nav->push(std::make_unique<ModulesScreen>(app, h, s, done));
+    app.nav->push(std::make_unique<ModulesScreen>(app, h, s, fill, done));
   };
   if (g->heads.size() == 1) return use(0);
   std::vector<std::string> names;
@@ -277,13 +280,13 @@ void choose_head(App& app, const std::string& file, const DeviceDone& done) {
 
 }  // namespace
 
-std::unique_ptr<Screen> make_stations_screen(App& app, const std::string& iface, std::function<void(const std::string&, uint32_t)> chosen) {
+std::unique_ptr<Screen> make_stations_screen(App& app, const std::string& iface, std::function<void(const profinet::Station&)> chosen) {
   return std::make_unique<StationsScreen>(app, iface, std::move(chosen));
 }
 
 void scan_modbus_units(App& app, const Profile& p, std::function<void(int unit)> chosen) { app.nav->push(std::make_unique<UnitsScreen>(app, p, std::move(chosen))); }
 
-void choose_device(App& app, const Profile&, DeviceDone done) {
+void choose_device(App& app, const Profile& p, DeviceDone done) {
   auto files = find_files(".xml");
   std::error_code ec;
   for (const auto& e : std::filesystem::directory_iterator(gsdml_dir(), ec)) {
@@ -294,15 +297,15 @@ void choose_device(App& app, const Profile&, DeviceDone done) {
   std::vector<std::string> names{"FieldRack's own device"};
   for (const auto& f : files) names.push_back(f.name + "  (" + f.where + ")");
   if (files.empty()) app.toast->show("For another device, put its GSDML file (.xml) on a USB drive or in ~/FieldRack", Toast::Kind::Info, 6000);
-  app.pick("GSDML file", names, [&app, files, done](int i) {
-    if (i == 0) return choose_head(app, "", done);
+  app.pick("GSDML file", names, [&app, files, fill = p.signals.empty(), done](int i) {
+    if (i == 0) return choose_head(app, "", fill, done);
     const auto& f = files[static_cast<size_t>(i - 1)];
     std::string text, e;
     profinet::Gsdml g;
     if (!read_file(f.path, text)) return app.error("The file can't be read");
     if (!profinet::parse_gsdml(text, g, e)) return app.error(e);
     if (e = write_file(gsdml_dir() + "/" + f.name, text); !e.empty()) return app.error(e);  // a copy, so the USB drive can go
-    choose_head(app, f.name, done);
+    choose_head(app, f.name, fill, done);
   });
 }
 
@@ -313,7 +316,7 @@ void edit_modules(App& app, const Profile& p, DeviceDone done) {
     return !p.expected.modules.empty() && x.station.modules[0].ident == p.expected.modules[0].ident;
   });
   if (h == g.heads.end()) return app.error("The GSDML file doesn't describe this device any more");
-  app.nav->push(std::make_unique<ModulesScreen>(app, *h, p.expected, std::move(done)));
+  app.nav->push(std::make_unique<ModulesScreen>(app, *h, p.expected, p.signals.empty(), std::move(done)));
 }
 
 }  // namespace fieldrack::ui

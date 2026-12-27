@@ -19,7 +19,7 @@ def write(path, config):
 
 
 # The controller expects FieldRack's own modules: 8 bytes in (0x108) and 8 bytes out (0x208).
-write("plc.json", sample(5, name="Boiler PLC"))
+write("plc.json", sample(5, name="Boiler PLC", device_name="fieldrack"))
 with open(f"{out}/own.xml", "wb") as f:
     f.write(subprocess.check_output([run, "gsdml"]))
 plc = json.loads(subprocess.check_output([run, "import", f"{out}/plc.json", f"{out}/own.xml", "1=0x108", "2=0x208"]))

@@ -6,13 +6,16 @@
 #include <net/if_arp.h>
 #include <linux/netlink.h>
 #include <linux/rtnetlink.h>
+#include <net/ethernet.h>
 #include <netpacket/packet.h>
+#include <poll.h>
 #include <sys/ioctl.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
 #include <algorithm>
 #include <cerrno>
+#include <chrono>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -180,6 +183,52 @@ std::string resolve(const std::string& wanted) {
   for (const auto& i : interfaces())
     if (i.kind == Interface::Kind::Ethernet) return i.name;
   return "";
+}
+
+bool taken(const std::string& iface, uint32_t ip) {
+  Interface i;
+  if (!find(iface, i) || i.kind == Interface::Kind::Loopback || !i.carrier) return false;
+  const int fd = socket(AF_PACKET, SOCK_RAW | SOCK_CLOEXEC | SOCK_NONBLOCK, htons(ETH_P_ARP));
+  if (fd < 0) return false;
+  sockaddr_ll a{};
+  a.sll_family = AF_PACKET;
+  a.sll_protocol = htons(ETH_P_ARP);
+  a.sll_ifindex = i.index;
+  bool found = false;
+  if (bind(fd, reinterpret_cast<sockaddr*>(&a), sizeof a) == 0) {
+    // A probe: the sender's address stays 0, so it claims nothing.
+    uint8_t ask[60] = {255, 255, 255, 255, 255, 255, 0, 0, 0, 0, 0, 0, 8, 6, 0, 1, 8, 0, 6, 4, 0, 1};
+    memcpy(ask + 6, i.mac.data(), 6);
+    memcpy(ask + 22, i.mac.data(), 6);
+    const uint32_t n = htonl(ip);
+    memcpy(ask + 38, &n, 4);
+    using Clock = std::chrono::steady_clock;
+    for (int k = 0; k < 2 && !found; ++k) {
+      if (::send(fd, ask, sizeof ask, 0) < 0) break;
+      const auto end = Clock::now() + std::chrono::milliseconds(250);
+      for (long long left; !found && (left = std::chrono::duration_cast<std::chrono::milliseconds>(end - Clock::now()).count()) > 0;) {
+        pollfd p{fd, POLLIN, 0};
+        if (poll(&p, 1, static_cast<int>(left)) <= 0) break;
+        uint8_t b[128];
+        if (recv(fd, b, sizeof b, 0) >= 42 && memcmp(b + 28, &n, 4) == 0 && memcmp(b + 22, i.mac.data(), 6) != 0) found = true;
+      }
+    }
+  }
+  close(fd);
+  return found;
+}
+
+uint32_t free_address(const std::string& iface, uint32_t ip, uint32_t mask, const std::vector<uint32_t>& not_these) {
+  const uint32_t net = ip & mask, last = net | ~mask;
+  if (!mask || last - net < 3) return 0;
+  // From the top of the network down: PLCs and devices usually sit at the bottom.
+  int tries = 0;
+  for (uint32_t a = std::min(last - 1, net + 250); a > net && tries < 20; --a) {
+    if (std::find(not_these.begin(), not_these.end(), a) != not_these.end()) continue;
+    ++tries;
+    if (!taken(iface, a)) return a;
+  }
+  return 0;
 }
 
 std::string TemporaryAddress::add(const std::string& name, uint32_t ip, int prefix) {

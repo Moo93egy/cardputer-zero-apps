@@ -31,6 +31,11 @@ bool find(const std::string& name, Interface& out);
 // `wanted`, or for "" the Ethernet port (one with a cable first). Empty when there is none.
 std::string resolve(const std::string& wanted);
 
+// Asks on the cable (ARP) whether another device has this address. Takes up to half a second.
+bool taken(const std::string& iface, uint32_t ip);
+// An address in the network of `ip` that nobody answers for, none of `not_these`. 0: none found.
+uint32_t free_address(const std::string& iface, uint32_t ip, uint32_t mask, const std::vector<uint32_t>& not_these);
+
 // Adds an address to a port for as long as the object lives. The port's other addresses, the
 // Wi-Fi and the default route stay as they are: the route it adds has a low priority, so when two
 // ports share a subnet, normal traffic (SSH) keeps using the port it used before. Only Ethernet

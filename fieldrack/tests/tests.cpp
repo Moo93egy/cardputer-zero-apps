@@ -241,6 +241,8 @@ static void profiles() {
     }
     if (p.role == Role::PnController) {
       CHECK(!check(p).empty());  // needs a device description first
+      p.peer = "valve-7";
+      CHECK(!check(p).empty());
       p.expected.modules.push_back({0, 1, "Head", {{1, 1, 0, 0, {}}}});
       p.expected.modules.push_back({1, 0x32, "Mixed", {{1, 1, 2, 4, {{123, {1, 2, 3}}}}}});
       p.expected.advanced = false;
@@ -469,6 +471,13 @@ static void gsdml() {
     const auto &a = h.modules[i].module, &b = pn::catalog()[i];
     CHECK(a.ident == b.ident && a.name == b.name && a.subs[0].in == b.subs[0].in && a.subs[0].out == b.subs[0].out && h.modules[i].unsupported.empty());
   }
+  // A device that doesn't tell its modules, and one with a module in slot 2.
+  PnStation st;
+  std::vector<Signal> made;
+  CHECK(!pn::station_from_plugged(g, {}, st, made).empty() && st.modules.size() == 1 && made.empty());
+  CHECK(pn::station_from_plugged(g, {{0, 1, h.station.modules[0].ident, 1, "", ""}, {2, 1, h.modules[0].module.ident, 1, "", ""}}, st, made).empty());
+  CHECK(st.modules.size() == 2 && st.modules[1].slot == 2 && !made.empty() && made[0].slot == 2);
+  CHECK(!pn::station_from_plugged(g, {{0, 1, 0x999, 1, "", ""}}, st, made).empty());
   // Traits of other makers' files.
   const char* other = R"(<ISO15745Profile><ProfileBody><DeviceIdentity VendorID="0x002A" DeviceID="0x0A01"/><ApplicationProcess>
     <DeviceAccessPointList><DeviceAccessPointItem ID="D" PhysicalSlots="0..3 7" FixedInSlots="0" ModuleIdentNumber="0x10" MinDeviceInterval="64">

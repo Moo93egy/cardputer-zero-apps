@@ -33,6 +33,7 @@ class Device : public Engine, private Runtime {
     if (p_.set_ip) {
       uint32_t ip = 0;
       parse_ip(p_.ip, ip);
+      if (net::taken(iface, ip)) return close_all(), p_.ip + " is already used by another device on the cable. Settings: choose another one";
       if (const std::string e = apply_ip(ip, ~0u << (32 - p_.prefix), 0); !e.empty()) return close_all(), address_.remove(), e;
     } else if (const std::string e = open_rpc(iface == "lo" ? INADDR_LOOPBACK + 1 : 0); !e.empty()) {
       return close_all(), e;

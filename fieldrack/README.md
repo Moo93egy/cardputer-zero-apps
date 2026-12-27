@@ -33,7 +33,7 @@ A new configuration asks two things: the protocol, and the side.
 |---|---|---|
 | Modbus TCP, Ethernet | IP address, port, unit ID, answer delay. Also called server or slave | the device's address, unit ID, poll time. Also called client or master |
 | Modbus RTU, USB to RS-485 | ID, baud rate, parity, stop bits. Also called slave | the same. Also called master |
-| PROFINET, Ethernet | station name, IP address (or given by the PLC). Also called IO device | the device's name and IP address, GSDML file, modules, update time. Also called IO controller |
+| PROFINET, Ethernet | the device's IP address and station name. Also called IO device | the controller's IP address, name and update time. The device comes from a search. Also called IO controller |
 | OPC UA, Ethernet | IP address, port, encryption, user name and password. Also called server | the server's address, encryption, user name and password. "Browse" picks the signals. Also called client |
 | OPC DA, Ethernet | IP address, Windows user and password. Also called server | the computer's address, Windows user and password, the OPC server from a list. Also called client |
 | OPC AE, Ethernet | not possible | the same, and the lowest severity to show. Also called client |
@@ -54,7 +54,8 @@ before it changes a device's name, IP address, tag or location, or resets it, an
 
 ## PROFINET devices on the network
 
-"Find PROFINET devices" lists what answers on the cable. Press Enter on one for its page:
+"Find PROFINET devices" lists what answers on the Ethernet port, and shows the port's name. It never searches the Wi-Fi, also when
+both are connected. Press Enter on one for its page:
 
 - **All service data**: order number, serial number, versions, tag and location, modules, diagnosis, ports, neighbours
   and logbook on one page. "Save the service data" writes it to a text file. The same parts have pages of their own,
@@ -102,10 +103,18 @@ OPC Alarms and Events 1.10, so it is not made for one maker's product.
 
 ## PROFINET simulation
 
-- **Device**: "Export the GSDML file" writes it to `~/FieldRack` or a USB drive. Import it in the engineering
-  software, plug the modules, and give the device its station name. The slots follow the PLC's configuration.
-- **Controller**: copy the device's GSDML file to `~/FieldRack` or a USB drive, choose it under "Device", set the
-  modules as they are plugged, and press `A` there to create a signal for every input and output.
+The only IP address you type is the Zero's own: the device's when it simulates a device, the controller's when it
+controls one. FieldRack adds it to the Ethernet port while the configuration runs, and says so if another device on the
+cable already has it.
+
+- **Device**: it starts as `fieldrack` with 192.168.0.20. "GSDML file" writes the file to `~/FieldRack` or a USB drive.
+  Import it in the controller's software, plug the modules, and use the same station name there. The slots follow the
+  controller's configuration. A controller may set another IP address. Leave the address empty to start without one.
+- **Controller**: copy the device's GSDML file to `~/FieldRack` or a USB drive and press Start. FieldRack searches the
+  cable; pick the device. It then finds the GSDML file, reads the modules and makes the signals. If the device has no
+  modules yet, choose them on the page that opens. Press Start again to connect.
+- The device keeps its IP address when it is in the controller's network. If the device is in another network,
+  FieldRack offers a free address there for the controller. If it has no address, FieldRack gives it one.
 - Conformance class A, real-time class 1 (RT). The update time is 1 to 512 ms; the Details page shows how many frames
   were late and by how much. Not supported: IRT, PROFIsafe, MRP, shared device, optional pluggable submodules, more than
   one device per controller.

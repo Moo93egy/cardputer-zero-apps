@@ -279,46 +279,7 @@ bool Visit::reachable() const {
   });
 }
 
-uint32_t Visit::free_address() const {
-  net::Interface i;
-  if (!s_.ip || !s_.mask || !net::find(iface_, i)) return 0;
-  const int fd = socket(AF_PACKET, SOCK_RAW | SOCK_CLOEXEC | SOCK_NONBLOCK, htons(ETH_P_ARP));
-  if (fd < 0) return 0;
-  sockaddr_ll a{};
-  a.sll_family = AF_PACKET;
-  a.sll_protocol = htons(ETH_P_ARP);
-  a.sll_ifindex = i.index;
-  uint32_t found = 0;
-  const uint32_t net = s_.ip & s_.mask, last = net | ~s_.mask;
-  if (bind(fd, reinterpret_cast<sockaddr*>(&a), sizeof a) == 0) {
-    // From the top of the network down: PLCs and devices usually sit at the bottom.
-    int tries = 0;
-    for (uint32_t ip = std::min(last - 1, net + 250); ip > net && tries < 20 && !found; --ip) {
-      if (ip == s_.ip || ip == s_.gateway) continue;
-      ++tries;
-      Writer w;
-      const Mac all{255, 255, 255, 255, 255, 255}, none{};
-      w.bytes(all.data(), 6).bytes(i.mac.data(), 6).u16(ETH_P_ARP).u16(1).u16(0x0800).u8(6).u8(4).u16(1);
-      w.bytes(i.mac.data(), 6).u32(0).bytes(none.data(), 6).u32(ip).zeros(18);  // a probe: it claims nothing
-      bool taken = false;
-      for (int k = 0; k < 2 && !taken; ++k) {
-        if (::send(fd, w.b.data(), w.b.size(), 0) < 0) break;
-        for (const int64_t end = now_us() + 250000; now_us() < end && !taken;) {
-          pollfd p{fd, POLLIN, 0};
-          if (poll(&p, 1, static_cast<int>((end - now_us()) / 1000) + 1) <= 0) break;
-          uint8_t b[128];
-          const ssize_t n = recv(fd, b, sizeof b, 0);
-          if (n < 42) continue;
-          Reader r(b + 28, 4);
-          if (r.u32() == ip && memcmp(b + 22, i.mac.data(), 6) != 0) taken = true;
-        }
-      }
-      if (!taken) found = ip;
-    }
-  }
-  close(fd);
-  return found;
-}
+uint32_t Visit::free_address() const { return s_.ip ? net::free_address(iface_, s_.ip, s_.mask, {s_.ip, s_.gateway}) : 0; }
 
 std::string Visit::borrow(uint32_t ip) { return address_.add(iface_, ip, __builtin_popcount(s_.mask)); }
 
@@ -691,7 +652,8 @@ bool describes(const Gsdml& g, const Station& s) { return !g.heads.empty() && g.
 std::string station_from_plugged(const Gsdml& g, const std::vector<Plugged>& plugged, sim::PnStation& out, std::vector<sim::Signal>& signals) {
   uint32_t head = 0;
   for (const auto& p : plugged) if (p.slot == 0) head = p.module;
-  const auto h = std::find_if(g.heads.begin(), g.heads.end(), [&](const GsdHead& x) { return !x.station.modules.empty() && x.station.modules[0].ident == head; });
+  const bool silent = plugged.empty() && g.heads.size() == 1;  // no list from the device, but only one version it can be
+  const auto h = silent ? g.heads.begin() : std::find_if(g.heads.begin(), g.heads.end(), [&](const GsdHead& x) { return !x.station.modules.empty() && x.station.modules[0].ident == head; });
   if (h == g.heads.end()) return "This GSDML file doesn't know the device's version";
   out = h->station;
   std::string missing;
@@ -708,6 +670,7 @@ std::string station_from_plugged(const Gsdml& g, const std::vector<Plugged>& plu
   }
   std::sort(out.modules.begin(), out.modules.end(), [](const sim::PnModule& a, const sim::PnModule& b) { return a.slot < b.slot; });
   signals = signals_for(*h, out.modules);
+  if (silent) return "The device doesn't tell its modules. Set them under Device";
   return missing.empty() ? "" : "Not usable here: the modules in slot " + missing;
 }
 

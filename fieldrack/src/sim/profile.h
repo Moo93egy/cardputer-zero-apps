@@ -57,7 +57,7 @@ struct Profile {
   Role role = Role::TcpServer;
   // Network
   std::string iface;            // "" = the Ethernet port
-  bool set_ip = true;           // add `ip` to the port while running
+  bool set_ip = true;           // add `ip` to the port while running; false: use what the port has
   std::string ip = "192.168.0.10";
   int prefix = 24;
   // Modbus
@@ -76,7 +76,7 @@ struct Profile {
   // PROFINET
   std::string station = "fieldrack";  // own name of station
   std::string peer = "";              // controller: the device's name of station
-  std::string peer_ip = "192.168.0.20";
+  std::string peer_ip = "0.0.0.0";    // its last known address; a device that has none gets it back
   int cycle_ms = 8;                   // controller: update time (1, 2, 4 ... 512)
   PnStation expected;                 // controller: the device's modules
   std::vector<PnModule> plugged;      // device: modules the last PLC configured (kept for the next start)

@@ -184,11 +184,8 @@ Profile sample(Role role) {
   if (master) {
     p.ip = "192.168.0.1";
     p.station = "fieldrack-plc";
-    p.peer = "fieldrack";
-    p.peer_ip = "192.168.0.20";
   } else {
-    p.set_ip = false;  // the controller gives the device its address
-    p.ip = "0.0.0.0";
+    p.ip = "192.168.0.20";
   }
   return p;
 }
@@ -242,10 +239,9 @@ std::string check(const Profile& p) {
     if (p.role != Role::PnDevice || !p.station.empty())
       if (const std::string e = check_station_name(p.station); !e.empty()) return e;
     if (p.role == Role::PnController) {
+      if (p.peer.empty() || p.expected.modules.empty()) return "Choose the device first";
       if (const std::string e = check_station_name(p.peer); !e.empty()) return "Device: " + e;
       if (p.peer == p.station) return "The device and the controller need different names";
-      if (!parse_ip(p.peer_ip, ip) || ip == 0) return "The device's IP address isn't valid";
-      if (p.expected.modules.empty()) return "Choose the device's GSDML file and modules first";
       if (p.cycle_ms < 1 || p.cycle_ms > 512 || (p.cycle_ms & (p.cycle_ms - 1))) return "The update time must be 1, 2, 4 ... 512 ms";
     }
   }

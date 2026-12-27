@@ -64,18 +64,14 @@ std::unique_ptr<Screen> make_settings_form(App& app, const Profile& p, std::func
     f.push_back(choice_field("port", "Adapter", names, chosen));
   }
   const auto is_wired = [form_ptr, wired] { return wired->at(static_cast<size_t>((*form_ptr)->choice("port"))); };
-  const auto own_ip = [form_ptr, is_wired] { return is_wired() && (*form_ptr)->on("set_ip"); };
+  // The Zero's own address. It is added to the port while the configuration runs.
   const auto add_ip = [&](const std::string& label, const std::string& hint) {
-    f.push_back(toggle_field("set_ip", label, p.set_ip, hint));
+    f.push_back(text_field("ip", label, p.set_ip ? p.ip + "/" + std::to_string(p.prefix) : "", hint));
     f.back().visible = is_wired;
-    f.push_back(text_field("ip", "Own IP address", (p.ip == "0.0.0.0" ? "192.168.0.20" : p.ip) + "/" + std::to_string(p.prefix), "/24 is the subnet mask 255.255.255.0"));
-    f.back().visible = own_ip;
   };
-  if (pn) f.push_back(text_field("station", "Own name", p.station, "PROFINET station name: small letters, digits, - and ."));
   if (p.role == Role::PnController) {
-    add_ip("Set own IP", "While running, as a second address of the port");
-    f.push_back(text_field("peer", "Device's name", p.peer, "Its PROFINET station name"));
-    f.push_back(text_field("peer_ip", "Device's IP", p.peer_ip, "FieldRack gives the device this address"));
+    add_ip("Controller's IP", "The Zero's address. Empty: the port keeps its own");
+    f.push_back(text_field("station", "Station name", p.station, "Small letters, digits, - and ."));
     std::vector<std::string> cycles;
     int c = 0;
     for (int ms = 1; ms <= 512; ms *= 2) {
@@ -84,10 +80,11 @@ std::unique_ptr<Screen> make_settings_form(App& app, const Profile& p, std::func
     }
     f.push_back(choice_field("cycle", "Update time", cycles, c));
   } else if (p.role == Role::PnDevice) {
-    add_ip("Fixed IP", "No: the PLC or a tool gives the address");
+    add_ip("Device's IP", "The Zero's address. Empty: the controller gives it");
+    f.push_back(text_field("station", "Station name", p.station, "The PLC finds it by this name. Small letters, digits, - ."));
   } else if (classic) {
     if (master) f.push_back(text_field("server_ip", "Computer's IP", p.server_ip, "The Windows computer with the OPC server"));
-    add_ip("Set own IP", "While running, as a second address of the port");
+    add_ip("Own IP address", "Empty: the port keeps the address it has");
     f.push_back(text_field("user", "Windows user", p.user, master ? "A user of that computer. Domain users: DOMAIN\\name" : "The user that the OPC programs run as"));
     f.push_back(password_field("password", "Password"));
     f.back().value = p.password;
@@ -97,7 +94,7 @@ std::unique_ptr<Screen> make_settings_form(App& app, const Profile& p, std::func
     if (master) f.push_back(text_field("timeout", "Wait for answer", std::to_string(p.timeout_ms), "Milliseconds"));
   } else if (opc) {
     if (master) f.push_back(text_field("endpoint", "Server", p.endpoint, "Like 192.168.0.10:4840"));
-    add_ip("Set own IP", "While running, as a second address of the port");
+    add_ip("Own IP address", "Empty: the port keeps the address it has");
     if (!master) f.push_back(text_field("tcp_port", "TCP port", std::to_string(p.port), "4840 is the standard"));
     f.push_back(text_field("user", "User name", p.user, master ? "Empty: without signing in" : "Empty: everybody may connect"));
     f.push_back(password_field("password", "Password"));
@@ -109,7 +106,7 @@ std::unique_ptr<Screen> make_settings_form(App& app, const Profile& p, std::func
       f.push_back(text_field("timeout", "Wait for answer", std::to_string(p.timeout_ms), "Milliseconds"));
     }
   } else {
-    if (net) add_ip("Set own IP", "While running, as a second address of the port");
+    if (net) add_ip("Own IP address", "Empty: the port keeps the address it has");
     if (p.role == Role::TcpClient) f.push_back(text_field("server_ip", "Device's IP", p.server_ip));
     if (net) f.push_back(text_field("tcp_port", "TCP port", std::to_string(p.port), "502 is the standard"));
     f.push_back(text_field("unit", master ? "Its device ID" : "Device ID", std::to_string(p.unit), net ? "0 to 255. Also called unit ID" : "1 to 247. Also called slave ID"));
@@ -151,14 +148,12 @@ std::unique_ptr<Screen> make_settings_form(App& app, const Profile& p, std::func
     const auto port = static_cast<size_t>(form.choice("port"));
     (net ? n.iface : n.serial) = ports->at(port);
     if (net) {
-      n.set_ip = wired->at(port) && form.on("set_ip");
+      n.set_ip = wired->at(port) && !form.value("ip").empty();
       if (n.set_ip && !parse_subnet(form.value("ip"), n.ip, n.prefix)) bad = "The IP address should look like 192.168.0.10/24";
     }
     if (pn) {
       n.station = form.value("station");
       if (n.role == Role::PnController) {
-        n.peer = form.value("peer");
-        n.peer_ip = form.value("peer_ip");
         n.cycle_ms = 1 << form.choice("cycle");
       }
     } else if (classic) {
@@ -197,6 +192,7 @@ std::unique_ptr<Screen> make_settings_form(App& app, const Profile& p, std::func
       t.signals.clear();
       if (t.expected.modules.empty()) t.expected.modules.push_back({});
       if (t.opc_class.empty()) t.opc_class = "later";
+      if (t.peer.empty()) t.peer = "later";
       bad = check(t);
     }
     if (!bad.empty()) return form.set_status(bad, true);
@@ -221,7 +217,7 @@ std::string settings_summary(const Profile& p) {
     case Role::AeClient: s = p.server_ip + (p.opc_name.empty() ? "" : ", " + p.opc_name); break;
     case Role::AeServer: break;
     case Role::PnDevice: s = (p.station.empty() ? "no name yet" : p.station) + (p.set_ip ? ", " + p.ip : ""); break;
-    case Role::PnController: s = p.peer_ip + ", " + std::to_string(p.cycle_ms) + " ms"; break;
+    case Role::PnController: s = (ip.empty() ? "" : ip + ", ") + (p.peer.empty() ? "no device yet" : "controls " + p.peer); break;
   }
   return s;
 }
@@ -310,6 +306,7 @@ class ConfigScreen : public Screen {
       app_.confirm("Stop \"" + e_.profile.name + "\"?", "The other side loses the connection.", [this] { app_.stop(); });
     });
     else add(LV_SYMBOL_PLAY, color::kGood, "Start", "", [this] {
+      if (e_.profile.role == Role::PnController && (e_.profile.peer.empty() || e_.profile.expected.modules.empty())) return find_station();
       start_config(app_, e_, [this] { signals(); });
     });
     if (p.role == Role::AeClient) add(LV_SYMBOL_BELL, color::kAccent, "Events", "", [this] { signals(); });
@@ -318,9 +315,9 @@ class ConfigScreen : public Screen {
     if (p.role == Role::PnController) {
       const size_t n = p.expected.modules.size();
       add(LV_SYMBOL_DRIVE, color::kInfo, "Device", n ? std::to_string(n - 1) + " modules" : "choose", [this] {
-        std::vector<std::string> what{"Its type (GSDML file)", "Find it on the network"};
+        std::vector<std::string> what{"Find it on the network", "Type its name", "Its type (GSDML file)"};
         if (!e_.profile.expected.modules.empty()) what.push_back("Its modules");
-        app_.pick("The device to control", what, [this](int i) { i == 0 ? device() : i == 1 ? find_station() : modules(); });
+        app_.pick("The device to control", what, [this](int i) { i == 0 ? find_station() : i == 1 ? name_station() : i == 2 ? device() : modules(); });
       });
     } else if (p.role == Role::PnDevice) {
       add(LV_SYMBOL_DOWNLOAD, color::kInfo, "GSDML file", "for PLC", [this] { app_.export_file(profinet::own_gsdml_name(), profinet::own_gsdml()); });
@@ -447,12 +444,29 @@ class ConfigScreen : public Screen {
   }
 
   void find_station() {
-    app_.nav->push(make_stations_screen(app_, e_.profile.iface, [this](const std::string& name, uint32_t ip) {
+    if (app_.runs(e_)) return app_.info("Stop it first");
+    app_.nav->push(make_stations_screen(app_, e_.profile.iface, [this](const profinet::Station& s) {
       Profile n = e_.profile;
-      n.peer = name;
-      if (ip) n.peer_ip = ip_text(ip);  // then its address stays as it is
+      n.peer = s.name;
+      if (s.ip) n.peer_ip = ip_text(s.ip);
+      if (n.expected.vendor != s.vendor || n.expected.device != s.device) n.expected = {};
       keep(n);
+      app_.nav->push(make_device_screen(app_, n.iface, s, nullptr, &n, [this](const Profile& p) {
+        keep(p);
+        // Many devices are empty until a controller tells them their modules.
+        if (p.expected.modules.size() == 1 && p.signals.empty()) modules();
+      }));
     }));
+  }
+  void name_station() {
+    app_.ask("The device to control", "Its station name", e_.profile.peer, "Small letters, digits, - and .", [this](const std::string& t) -> std::string {
+      if (const std::string e = check_station_name(t); !e.empty()) return e;
+      if (t == e_.profile.station) return "The controller has this name";
+      Profile n = e_.profile;
+      n.peer = t;
+      keep(n);
+      return "";
+    });
   }
   void device() {
     choose_device(app_, e_.profile, [this](const PnStation& s, const std::vector<Signal>& signals) { use(s, signals); });
@@ -511,8 +525,8 @@ void start_config(App& app, const store::Entry& e, std::function<void()> then) {
   const auto ask = [&app, e, go] {
     const Profile& p = e.profile;
     if (p.role != Role::PnController) return go();
-    app.confirm("Take control of \"" + p.peer + "\"?", "FieldRack sets this device's IP address to " + p.peer_ip +
-                ", sends its start-up parameters and connects as its controller. Outputs stay off until you switch them on. Disconnect the real PLC first.", go);
+    app.confirm("Take control of \"" + p.peer + "\"?", "FieldRack sends its start-up parameters and connects as its controller. If the device has no fitting IP address, it gets one. "
+                "Outputs stay off until you switch them on. Disconnect the real PLC first.", go);
   };
   if (!app.engine) return ask();
   app.confirm("Stop \"" + app.running.profile.name + "\"?", "Only one configuration runs at a time.", [&app, ask] {

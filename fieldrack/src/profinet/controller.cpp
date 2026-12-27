@@ -1,4 +1,4 @@
-// The IO controller: finds one device by name, gives it its address, connects and exchanges data.
+// The IO controller: finds one device by name, gives it an address if it needs one, connects and exchanges data.
 #include <arpa/inet.h>
 
 #include <algorithm>
@@ -28,22 +28,22 @@ class Controller : public Engine, private Runtime {
     if (const std::string e = lay_out(); !e.empty()) return e;
     const std::string iface = net::resolve(p_.iface);
     if (std::string e = open(iface); !e.empty()) return close_all(), e;
-    parse_ip(p_.peer_ip, device_ip_);
     if (p_.set_ip) {
       parse_ip(p_.ip, ip_);
       mask_ = ~0u << (32 - p_.prefix);
+      if (net::taken(iface, ip_)) return close_all(), p_.ip + " is already used by another device on the cable. Settings: choose another one";
       if (const std::string e = address_.add(iface, ip_, p_.prefix); !e.empty()) return close_all(), e;
     } else {
       net::Interface i;
       net::find(iface, i);
-      for (const auto& a : i.addresses) {
+      uint32_t near = 0;
+      parse_ip(p_.peer_ip, near);
+      for (const auto& a : i.addresses) {  // the one next to the device, else the first
         const uint32_t m = ~0u << (32 - a.prefix);
-        if ((a.ip & m) == (device_ip_ & m)) ip_ = a.ip, mask_ = m;
+        if (!ip_ || (near && (a.ip & m) == (near & m))) ip_ = a.ip, mask_ = m;
       }
-      if (!ip_) return close_all(), "The port has no address in the network of " + p_.peer_ip;
+      if (!ip_) return close_all(), "The port has no IP address. Settings: type the controller's";
     }
-    if ((ip_ & mask_) != (device_ip_ & mask_)) return close_all(), address_.remove(), "The device's IP address must be in the same subnet as the controller's";
-    if (ip_ == device_ip_) return close_all(), address_.remove(), "The device and the controller need different IP addresses";
     if (const std::string e = open_rpc(ip_); !e.empty()) return close_all(), address_.remove(), e;
     t0_ = now_us();
     log.add("PROFINET controller \"" + p_.station + "\" on " + iface + ", " + ip_text(ip_));
@@ -68,14 +68,14 @@ class Controller : public Engine, private Runtime {
     s.level = state_ == Run ? (in_run_ && in_ok_ ? Status::Level::Ok : Status::Level::Warning) : problem_.empty() ? Status::Level::Waiting : Status::Level::Error;
     switch (state_) {
       case Find: s.text = problem_.empty() ? "Looking for \"" + p_.peer + "\"" : problem_; break;
-      case SetIp: s.text = "Setting the device's IP address"; break;
+      case SetIp: s.text = "Giving the device an IP address"; break;
       case Connecting: s.text = "Connecting to \"" + p_.peer + "\""; break;
       case Params: s.text = "Sending parameters"; break;
       case PrmEnd: case WaitReady: s.text = "Waiting for the device to be ready"; break;
       case Run: s.text = "Exchanging data with \"" + p_.peer + "\"" + (writes_ ? ", outputs ON" : ", outputs off"); break;
       case Pause: s.text = problem_.empty() ? "Trying again soon" : problem_; break;
     }
-    s.details = {"Device: " + p_.peer + ", " + p_.peer_ip, "Own name: " + p_.station + ", " + ip_text(ip_)};
+    s.details = {"Device: " + p_.peer + (device_ip_ ? ", " + ip_text(device_ip_) : ""), "Own name: " + p_.station + ", " + ip_text(ip_)};
     if (peer_.vendor) s.details.push_back("Device MAC: " + net::mac_text(peer_.mac));
     if (state_ == Run) {
       for (const auto& t : cycle_.lines()) s.details.push_back(t);
@@ -452,19 +452,38 @@ class Controller : public Engine, private Runtime {
       if (s.name != p_.peer) return;
       if (s.vendor != p_.expected.vendor || s.device != p_.expected.device) {
         char b[120];
-        snprintf(b, sizeof b, "\"%s\" is another kind of device (vendor %04X, device %04X)", s.name.c_str(), s.vendor, s.device);
+        snprintf(b, sizeof b, "\"%s\" is another kind of device (%04X/%04X). Find it again under Device", s.name.c_str(), s.vendor, s.device);
         return fail(b);
       }
       peer_ = s;
-      if (s.ip == device_ip_ && s.mask == mask_) return connect();
-      log.add("Setting the device's IP address to " + p_.peer_ip + (s.ip ? " (was " + ip_text(s.ip) + ")" : ""));
+      if (s.ip == ip_) return fail("The device has the controller's address " + ip_text(ip_) + ". Settings: choose another one");
+      // An address that works stays. A device without one gets one, like from any PLC.
+      const bool fits = s.ip && (s.ip & mask_) == (ip_ & mask_) && (s.ip & s.mask) == (ip_ & s.mask);
+      const uint32_t ip = fits ? s.ip : address_for_device();
+      if (!ip) return fail("No free IP address for the device was found");
+      {
+        std::lock_guard<PiMutex> l(m_);
+        device_ip_ = ip;
+      }
+      if (fits) return connect();
+      log.add("Giving the device the IP address " + ip_text(ip) + (s.ip ? " (it has " + ip_text(s.ip) + ")" : ""));
       enter(SetIp);
     } else if (state_ == SetIp && f.src == peer_.mac) {
       const std::string e = set_result(d);
-      if (!e.empty()) return fail("The device didn't take the IP address: " + e);
+      if (!e.empty()) return fail(no_address("The device didn't take " + ip_text(device_ip_) + " (" + e + ")"));
       next_ = now_us() + 100000;  // a moment to apply it
       tries_ = 100;
     }
+  }
+
+  // The one it had last time, or a free one. Nothing cyclic runs yet, so asking around may take a moment.
+  uint32_t address_for_device() const {
+    uint32_t ip = 0;
+    if (parse_ip(p_.peer_ip, ip) && ip != ip_ && (ip & mask_) == (ip_ & mask_) && (ip & ~mask_) != 0 && (ip & ~mask_) != ~mask_ && !net::taken(iface_, ip)) return ip;
+    return net::free_address(iface_, ip_, mask_, {ip_});
+  }
+  std::string no_address(const std::string& what) const {
+    return what + (peer_.ip ? ". It has " + ip_text(peer_.ip) + ": give the controller an address next to that one" : "");
   }
 
   void on_input(const Frame& f) {
@@ -591,7 +610,7 @@ class Controller : public Engine, private Runtime {
       case SetIp:
         if (now < next_) break;
         if (tries_ >= 100) return connect(), now;
-        if (++tries_ > 3) return fail("The device didn't answer when its IP address was set"), now;
+        if (++tries_ > 3) return fail(no_address("The device didn't answer when it got " + ip_text(device_ip_))), now;
         xid_ = static_cast<uint32_t>(now) | 1;
         // Not permanent: the device forgets it when it is switched off.
         send_raw(make_frame(peer_.mac, mac_, kDcpGetSet, make_dcp(set_ip(xid_, device_ip_, mask_, 0, false))));

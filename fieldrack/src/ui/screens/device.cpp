@@ -36,8 +36,8 @@ std::string hex(uint32_t v, int digits) {
 
 class DeviceScreen : public Screen {
  public:
-  DeviceScreen(App& app, std::string iface, Station s, std::function<void()> changed)
-      : Screen(app), iface_(std::move(iface)), s_(std::move(s)), changed_(std::move(changed)), header_(root_, app.fonts, ""), list_(root_, app.fonts, 0, kHeaderH + 34, 320, 99, 22), keys_(root_, app.fonts) {
+  DeviceScreen(App& app, std::string iface, Station s, std::function<void()> changed, const Profile* controller, std::function<void(const Profile&)> use)
+      : Screen(app), iface_(std::move(iface)), s_(std::move(s)), changed_(std::move(changed)), controller_(controller ? *controller : Profile{}), use_(std::move(use)), header_(root_, app.fonts, ""), list_(root_, app.fonts, 0, kHeaderH + 34, 320, 99, 22), keys_(root_, app.fonts) {
     lv_obj_t* top = make_box(root_, 0, kHeaderH, platform::kScreenW, 33, color::kCard, 0);
     const auto line = [&](int y, uint32_t c) {
       lv_obj_t* l = make_label(top, app.fonts.small, c, "");
@@ -51,7 +51,8 @@ class DeviceScreen : public Screen {
     keys_.set({{"Enter", "open"}, {"Esc", "back"}});
     visit_ = std::make_shared<Visit>(iface_, s_);
     refresh();
-    if (s_.ip && visit_->reachable()) read(nullptr);
+    if (use_) need([this] { control(); });
+    else if (s_.ip && visit_->reachable()) read(nullptr);
   }
 
   void tick(uint32_t) override {
@@ -108,7 +109,7 @@ class DeviceScreen : public Screen {
     add(LV_SYMBOL_SAVE, color::kInfo, "Save the service data", "file", [this] { need([this] { save(); }); });
     // Using it.
     add(LV_SYMBOL_DOWNLOAD, color::kAccent, "GSDML file", gsdml_.empty() ? "find" : gsdml_, [this] { find_gsdml(nullptr); });
-    add(LV_SYMBOL_PLAY, color::kAccent, "Control it with FieldRack", "", [this] { need([this] { control(); }); });
+    add(LV_SYMBOL_PLAY, color::kAccent, use_ ? "Use this device" : "Control it with FieldRack", "", [this] { need([this] { control(); }); });
     // Changing it.
     add(LV_SYMBOL_CHARGE, color::kWarn, "Flash its LED", "", [this] { send(profinet::flash_led(0), "Its LED flashes for 3 seconds", nullptr); });
     add(LV_SYMBOL_EDIT, color::kWarn, "Station name", s_.name.empty() ? "none" : s_.name, [this] { rename(); });
@@ -125,18 +126,46 @@ class DeviceScreen : public Screen {
   // Runs `then` once the service data is here.
   void need(std::function<void()> then) {
     if (loaded_) return then();
-    if (!s_.ip) return app_.error("The device has no IP address yet. Give it one first.");
+    if (!s_.ip) return use_ ? give_address(std::move(then)) : app_.error("The device has no IP address yet. Give it one first.");
     if (visit_->reachable()) return read(std::move(then));
+    // The controller's own address, when it fits: it is what the port gets at the start anyway.
+    uint32_t own = 0;
+    if (use_ && controller_.set_ip && parse_ip(controller_.ip, own) && own != s_.ip && (own & s_.mask) == (s_.ip & s_.mask)) {
+      if (const std::string e = visit_->borrow(own); !e.empty()) return app_.error(e);
+      own_ip_ = own;
+      return read(std::move(then));
+    }
     busy_ = true;
     progress_->text = "Looking for a free address...";
     app_.io->run(alive_, [v = visit_] { return v->free_address(); }, [this, then](uint32_t ip) {
       busy_ = false;
       refresh();
       if (!ip) return app_.error("The port has no address in the device's network, and no free one was found");
-      app_.confirm("Use " + ip_text(ip) + " for now?", "The Zero needs an address in the network of " + ip_text(s_.ip) + ". Nobody answered for this one. It goes away when you leave this page.", [this, ip, then] {
+      const std::string why = "The Zero needs an address in the network of " + ip_text(s_.ip) + ". Nobody answered for this one. ";
+      app_.confirm("Use " + ip_text(ip) + (use_ ? " as own IP?" : " for now?"), why + (use_ ? "It becomes the controller's IP address in this configuration." : "It goes away when you leave this page."), [this, ip, then] {
         if (const std::string e = visit_->borrow(ip); !e.empty()) return app_.error(e);
         own_ip_ = ip;
         read(then);
+      });
+    });
+  }
+
+  // Like a PLC does it for a device without an address: until it is switched off.
+  void give_address(std::function<void()> then) {
+    uint32_t own = 0;
+    if (!controller_.set_ip || !parse_ip(controller_.ip, own)) return app_.error("The device has no IP address yet. Give it one first.");
+    const uint32_t mask = ~0u << (32 - controller_.prefix);
+    busy_ = true;
+    progress_->text = "Looking for a free address...";
+    app_.io->run(alive_, [port = net::resolve(iface_), own, mask] { return net::free_address(port, own, mask, {own}); }, [this, then, mask](uint32_t ip) {
+      busy_ = false;
+      refresh();
+      if (!ip) return app_.error("No free IP address for the device was found");
+      app_.confirm("Give this device " + ip_text(ip) + "?", who() + ". It has no IP address. Nobody answered for this one. It forgets it when it is switched off.", [this, ip, mask, then] {
+        send(profinet::set_ip(0, ip, mask, 0, false), "The device has an IP address now", [this, ip, mask, then] {
+          s_.ip = ip, s_.mask = mask, moved();
+          need(then);
+        });
       });
     });
   }
@@ -266,6 +295,8 @@ class DeviceScreen : public Screen {
 
   // A file for this device among those the Zero has. On a worker: it reads them all.
   static std::string local_gsdml(const Station& s) {
+    if (s.vendor == profinet::kVendorId && s.device == profinet::kDeviceId)  // another FieldRack
+      return write_file(gsdml_dir() + "/" + profinet::own_gsdml_name(), profinet::own_gsdml()).empty() ? profinet::own_gsdml_name() : "";
     std::vector<std::pair<std::string, std::string>> files;
     std::error_code ec;
     for (const auto& e : std::filesystem::directory_iterator(gsdml_dir(), ec)) files.push_back({e.path().string(), e.path().filename().string()});
@@ -328,21 +359,36 @@ class DeviceScreen : public Screen {
       std::string text, e;
       profinet::Gsdml g;
       store::Entry n;
-      n.profile = sample(Role::PnController);
+      n.profile = use_ ? controller_ : sample(Role::PnController);
+      const auto before = n.profile.expected.modules;
       if (!read_file(gsdml_dir() + "/" + gsdml_, text) || !profinet::parse_gsdml(text, g, e)) return app_.error("The GSDML file can't be read");
-      const std::string note = profinet::station_from_plugged(g, d_.plugged, n.profile.expected, n.profile.signals);
+      std::vector<Signal> signals;
+      const std::string note = profinet::station_from_plugged(g, d_.plugged, n.profile.expected, signals);
       if (n.profile.expected.modules.empty()) return app_.error(note);
       n.profile.expected.file = gsdml_;
-      n.profile.name = store::free_name(s_.name, store::list());
+      const auto same = [](const PnModule& a, const PnModule& b) { return a.slot == b.slot && a.ident == b.ident; };
+      const auto& now = n.profile.expected.modules;
+      // With the modules it had, the signals stay as the person made them.
+      if (n.profile.signals.empty() || !std::equal(before.begin(), before.end(), now.begin(), now.end(), same)) n.profile.signals = signals;
       n.profile.iface = iface_;
       n.profile.peer = s_.name;
       n.profile.peer_ip = ip_text(s_.ip);
-      n.profile.prefix = __builtin_popcount(s_.mask);
-      n.profile.set_ip = own_ip_ != 0;
-      if (own_ip_) n.profile.ip = ip_text(own_ip_);
+      uint32_t own = 0;
+      const bool fits = use_ && n.profile.set_ip && parse_ip(n.profile.ip, own) && own != s_.ip && (own & s_.mask) == (s_.ip & s_.mask);
+      if (!fits) {
+        n.profile.set_ip = own_ip_ != 0;  // else the port has an address there already
+        if (own_ip_) n.profile.ip = ip_text(own_ip_), n.profile.prefix = __builtin_popcount(s_.mask);
+      }
+      app_.toast->show(!note.empty() ? note : use_ ? "The device is ready. Start connects to it." : "A new configuration for this device. Start connects to it.",
+                       note.empty() ? Toast::Kind::Info : Toast::Kind::Warning, 4500);
+      if (use_) {
+        const auto use = use_;
+        app_.nav->remove(this);
+        return use(n.profile);
+      }
+      n.profile.name = store::free_name(s_.name, store::list());
       if (!app_.save(n)) return;
       app_.nav->push(make_config_screen(app_, n));
-      app_.toast->show(note.empty() ? "A new configuration for this device. Start connects to it." : note, note.empty() ? Toast::Kind::Info : Toast::Kind::Warning, 4500);
     });
   }
 
@@ -367,7 +413,7 @@ class DeviceScreen : public Screen {
     visit_ = std::make_shared<Visit>(iface_, s_);
     own_ip_ = 0;
     loaded_ = false;
-    changed_();
+    if (changed_) changed_();
   }
 
   void rename() {
@@ -437,6 +483,8 @@ class DeviceScreen : public Screen {
   std::string iface_;
   Station s_;
   std::function<void()> changed_;
+  Profile controller_;  // with use_: the configuration that gets the device
+  std::function<void(const Profile&)> use_;
   Header header_;
   ListView list_;
   KeyBar keys_;
@@ -458,8 +506,8 @@ class DeviceScreen : public Screen {
 
 }  // namespace
 
-std::unique_ptr<Screen> make_device_screen(App& app, const std::string& iface, const profinet::Station& s, std::function<void()> changed) {
-  return std::make_unique<DeviceScreen>(app, iface, s, std::move(changed));
+std::unique_ptr<Screen> make_device_screen(App& app, const std::string& iface, const profinet::Station& s, std::function<void()> changed, const Profile* controller, std::function<void(const Profile&)> use) {
+  return std::make_unique<DeviceScreen>(app, iface, s, std::move(changed), controller, std::move(use));
 }
 
 }  // namespace fieldrack::ui
