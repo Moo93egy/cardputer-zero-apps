@@ -20,7 +20,7 @@ PROFIBUS & PROFINET International or the OPC Foundation. **For tests on a bench,
 Paste this into a terminal on the Cardputer Zero:
 
 ```sh
-curl -fLo /tmp/fieldrack.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/55147b94af48bd615f66af709289cfc2149b3bb2/dist/fieldrack_0.5.0_arm64.deb && sudo apt install -y /tmp/fieldrack.deb
+curl -fLo /tmp/fieldrack.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/6e40bd6de392a9a12ae43dac14c7e7d1fdc6cca4/dist/fieldrack_0.5.0_arm64.deb && sudo apt install -y /tmp/fieldrack.deb
 ```
 
 The same command updates an older version.
