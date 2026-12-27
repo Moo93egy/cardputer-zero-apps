@@ -16,7 +16,11 @@ Zero's own screen.
 
 ## Install
 
-@INSTALL@
+Paste this into a terminal on the Cardputer Zero:
+
+```sh
+curl -fLo /tmp/zonekeeper.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/6388672d8bc661ca047cca9358e855cc601aaa3b/dist/zonekeeper_0.1.0_arm64.deb && sudo apt install -y /tmp/zonekeeper.deb
+```
 
 ## Use
 
