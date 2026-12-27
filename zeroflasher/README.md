@@ -21,7 +21,7 @@ Unofficial app, not affiliated with or endorsed by Espressif Systems. ESP32 is a
 Paste this into a terminal on the Cardputer Zero:
 
 ```sh
-curl -fLo /tmp/zeroflasher.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/7384f08467ec474a86fb855f37aea38616e673af/dist/zeroflasher_0.1.2_arm64.deb && sudo apt install -y /tmp/zeroflasher.deb
+curl -fLo /tmp/zeroflasher.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/4d8d844f53ba37dadcd82947bfd5811065783635/dist/zeroflasher_0.1.3_arm64.deb && sudo apt install -y /tmp/zeroflasher.deb
 ```
 
 The same command updates an older version.
