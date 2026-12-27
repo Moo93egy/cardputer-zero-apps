@@ -127,10 +127,10 @@ curl -fLo /tmp/zeroshark.deb https://raw.githubusercontent.com/Moo93egy/cardpute
 curl -fLo /tmp/zeroflasher.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/4d8d844f53ba37dadcd82947bfd5811065783635/dist/zeroflasher_0.1.3_arm64.deb && sudo apt install -y /tmp/zeroflasher.deb
 ```
 
-**FieldRack** 0.4.0, only here
+**FieldRack** 0.5.0, only here
 
 ```sh
-curl -fLo /tmp/fieldrack.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/d58fe6cd2ebc1ec8418a6fb77c8921d5aa0202dd/dist/fieldrack_0.4.0_arm64.deb && sudo apt install -y /tmp/fieldrack.deb
+curl -fLo /tmp/fieldrack.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/55147b94af48bd615f66af709289cfc2149b3bb2/dist/fieldrack_0.5.0_arm64.deb && sudo apt install -y /tmp/fieldrack.deb
 ```
 
 **LabDash** 0.2.0, only here

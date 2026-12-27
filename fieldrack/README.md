@@ -1,6 +1,6 @@
 # FieldRack
 
-**Version 0.4.0**, not in the Cardputer Zero store yet, available here now. [Install](#install)
+**Version 0.5.0**, not in the Cardputer Zero store yet, available here now. [Install](#install)
 
 A Modbus, PROFINET and OPC simulator for the M5Stack Cardputer Zero. Connect the Zero to a PLC, an HMI, a gateway, SCADA
 software or a field device, choose which side it plays, and test the other side without the real machine.
@@ -20,7 +20,7 @@ PROFIBUS & PROFINET International or the OPC Foundation. **For tests on a bench,
 Paste this into a terminal on the Cardputer Zero:
 
 ```sh
-curl -fLo /tmp/fieldrack.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/d58fe6cd2ebc1ec8418a6fb77c8921d5aa0202dd/dist/fieldrack_0.4.0_arm64.deb && sudo apt install -y /tmp/fieldrack.deb
+curl -fLo /tmp/fieldrack.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/55147b94af48bd615f66af709289cfc2149b3bb2/dist/fieldrack_0.5.0_arm64.deb && sudo apt install -y /tmp/fieldrack.deb
 ```
 
 The same command updates an older version.
