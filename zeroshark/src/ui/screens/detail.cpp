@@ -15,8 +15,6 @@ constexpr int kHeadH = 18;
 constexpr int kTreeRowH = 13;
 constexpr int kHexLineH = 13;
 constexpr int kBytesPerLine = 8;
-constexpr uint32_t kHexBg = 0xFFFFFF;
-constexpr uint32_t kHighlight = 0x3875D7;
 
 class DetailScreen : public Screen {
  public:
@@ -26,7 +24,7 @@ class DetailScreen : public Screen {
     // Hex pane: a divider, then one label per line over highlight boxes.
     hex_area_ = lv_obj_create(root_);
     lv_obj_remove_style_all(hex_area_);
-    lv_obj_set_style_bg_color(hex_area_, lv_color_hex(kHexBg), 0);
+    lv_obj_set_style_bg_color(hex_area_, lv_color_hex(color::kBg), 0);
     lv_obj_set_style_bg_opa(hex_area_, LV_OPA_COVER, 0);
     lv_obj_set_style_border_color(hex_area_, lv_color_hex(color::kBorder), 0);
     lv_obj_set_style_border_width(hex_area_, 1, 0);
@@ -41,7 +39,7 @@ class DetailScreen : public Screen {
       for (auto*& h : l.hl) {
         h = lv_obj_create(hex_area_);
         lv_obj_remove_style_all(h);
-        lv_obj_set_style_bg_color(h, lv_color_hex(kHighlight), 0);
+        lv_obj_set_style_bg_color(h, lv_color_hex(color::kSelect), 0);
         lv_obj_set_style_bg_opa(h, LV_OPA_COVER, 0);
         lv_obj_set_height(h, kHexLineH);
         lv_obj_add_flag(h, LV_OBJ_FLAG_HIDDEN);
@@ -135,7 +133,7 @@ class DetailScreen : public Screen {
       if (f.depth == 0) r.text = std::string(open_[i] ? "\xE2\x96\xBE " : "\xE2\x96\xB8 ") + f.text;
       else r.text = f.text;
       r.indent = f.depth == 0 ? 0 : 6 + 8 * (f.depth - 1);
-      if (f.depth == 0) r.bg = 0xF0F0F0;
+      if (f.depth == 0) r.bg = color::kTreeLayer;
       else r.dim = f.text.size() > 1 && f.text[0] == '[';
       rows_.push_back(static_cast<int>(i));
       list.push_back(std::move(r));
