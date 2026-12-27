@@ -48,14 +48,14 @@ int width_of(uint32_t c) {
   return 1;
 }
 
-bool plain_blank(const Cell& c) { return c.ch == ' ' && c.bg == kDefault && !(c.attr & (kUnderline | kInverse | kWideTail)); }
+bool plain_blank(const Cell& c) { return c.ch == ' ' && c.bg == kDefault && !(c.attr & (kUnderline | kInverse | kWideTail | kWrapped)); }
 
-std::string row_text(const Line& l, int x0, int x1) {
+std::string row_text(const Line& l, int x0, int x1, bool trim = true) {
   std::string out;
   const int n = std::min(x1 + 1, static_cast<int>(l.size()));
   for (int x = std::max(0, x0); x < n; ++x)
     if (!(l[static_cast<size_t>(x)].attr & kWideTail)) append_utf8(out, l[static_cast<size_t>(x)].ch);
-  while (!out.empty() && out.back() == ' ') out.pop_back();
+  while (trim && !out.empty() && out.back() == ' ') out.pop_back();
   return out;
 }
 
@@ -168,8 +168,8 @@ std::string Screen::text(int64_t id0, int x0, int64_t id1, int x1) const {
   id1 = std::min(id1, pushed_ + rows_ - 1);
   std::string out;
   for (int64_t id = id0; id <= id1; ++id) {
-    if (id > id0) out += '\n';
-    out += row_text(line(id), id == id0 ? x0 : 0, id == id1 ? x1 : 1 << 20);
+    if (id > id0 && !wrapped(id - 1)) out += '\n';
+    out += row_text(line(id), id == id0 ? x0 : 0, id == id1 ? x1 : 1 << 20, id == id1 || !wrapped(id));
   }
   return out;
 }
@@ -309,6 +309,7 @@ void Screen::execute(uint8_t c) {
 
 void Screen::put_cell(uint32_t cp, uint8_t extra) {
   if (wrap_pending_ && autowrap_) {
+    live(cy_).back().attr |= kWrapped;
     cx_ = 0;
     index();
   }
@@ -327,6 +328,11 @@ void Screen::put(uint32_t cp) {
   put_cell(cp, 0);
   if (w == 2 && !wrap_pending_) put_cell(' ', kWideTail);
   last_char_ = cp;
+}
+
+bool Screen::wrapped(int64_t id) const {
+  const Line& l = line(id);
+  return id < first_live() + rows_ - 1 && static_cast<int>(l.size()) == cols_ && (l.back().attr & kWrapped);
 }
 
 void Screen::index() {

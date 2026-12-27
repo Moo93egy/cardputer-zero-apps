@@ -100,6 +100,81 @@ class TerminalScreen : public Screen {
   int view_rows() const { return std::min(kH / bitmap().h, s_->screen.rows()); }
   int view_cols() const { return std::min(kW / bitmap().w, s_->screen.cols()); }
 
+  // ---------- lines wider than the picture ----------
+
+  // Only where the other side can't know the width. Full-screen programs keep their columns, the view moves instead.
+  bool folding() const {
+    const Kind k = s_->profile.kind;
+    return (k == Kind::Serial || k == Kind::Raw) && !s_->is_helper() && !s_->profile.fixed_size && !s_->screen.full_screen() && s_->screen.cols() >= view_cols();
+  }
+
+  // The rows of the line that starts at id.
+  std::vector<term::Piece> pieces(int64_t id) const {
+    const auto& scr = s_->screen;
+    const int64_t at = copying_ ? mark_id_ : scr.first_live() + scr.cursor_y();
+    const int keep = at >= id && at < term::line_after(scr, id) ? static_cast<int>(at - id) * scr.cols() + (copying_ ? mark_x_ : scr.cursor_x()) : -1;
+    return term::fold(scr, id, view_cols(), keep);
+  }
+  int64_t last_line() const { return s_->screen.first_live() + s_->screen.rows() - 1; }
+
+  // Moves top_ and sub_ (the piece of that line) by rows of the picture.
+  void move_top(int n) {
+    for (; n < 0; ++n) {
+      if (sub_ > 0) --sub_;
+      else if (top_ > s_->screen.oldest()) top_ = term::line_start(s_->screen, top_ - 1), sub_ = static_cast<int>(pieces(top_).size()) - 1;
+    }
+    for (; n > 0; --n) {
+      if (sub_ + 1 < static_cast<int>(pieces(top_).size())) ++sub_;
+      else if (const int64_t next = term::line_after(s_->screen, top_); next <= last_line()) top_ = next, sub_ = 0;
+    }
+  }
+
+  // The live screen from its top, or its end when folding made it too long.
+  void top_to_live() {
+    const auto& scr = s_->screen;
+    const int64_t cursor = scr.first_live() + scr.cursor_y();
+    int64_t last = last_line();
+    while (last > cursor && term::line_length(scr.line(last)) == 0) --last;
+    int all = 0, cursor_row = 0;
+    const int64_t first = term::line_start(scr, scr.first_live());
+    for (int64_t id = first; id <= last; id = term::line_after(scr, id)) {
+      const auto p = pieces(id);
+      if (cursor >= id)
+        for (size_t i = 0; i < p.size(); ++i)
+          if ((cursor - id) * scr.cols() + scr.cursor_x() >= p[i].x0) cursor_row = all + static_cast<int>(i);
+      all += static_cast<int>(p.size());
+    }
+    top_ = first, sub_ = 0;
+    move_top(std::min(cursor_row, std::max(0, all - view_rows())));
+  }
+
+  std::vector<term::Piece> folded_rows() {
+    if (copying_) {
+      const int64_t line = term::line_start(s_->screen, mark_id_);
+      const auto p = pieces(line);
+      int sub = 0;
+      for (size_t i = 0; i < p.size(); ++i)
+        if ((mark_id_ - line) * s_->screen.cols() + mark_x_ >= p[i].x0) sub = static_cast<int>(i);
+      const auto before = [](int64_t a, int as, int64_t b, int bs) { return a < b || (a == b && as < bs); };
+      const int64_t t = top_;
+      const int ts = sub_;
+      top_ = line, sub_ = sub;
+      if (!before(line, sub, t, ts)) {  // not above the picture: only move it when the mark is below
+        move_top(1 - view_rows());
+        if (before(top_, sub_, t, ts)) top_ = t, sub_ = ts;
+      }
+    } else if (!scrolled_) {
+      top_to_live();
+    }
+    std::vector<term::Piece> rows;
+    top_ = std::max(top_, s_->screen.oldest());
+    for (int64_t id = top_; id <= last_line() && static_cast<int>(rows.size()) < view_rows(); id = term::line_after(s_->screen, id)) {
+      const auto p = pieces(id);
+      rows.insert(rows.end(), p.begin() + (id == top_ ? std::min<int>(sub_, static_cast<int>(p.size()) - 1) : 0), p.end());
+    }
+    return rows;
+  }
+
   void send(const KeyEvent& k) {
     if (k.alt) s_->type(27);
     switch (k.key) {
@@ -137,14 +212,15 @@ class TerminalScreen : public Screen {
     const int rows = view_rows(), cols = view_cols();
     term::View v;
     v.font = s_->profile.font;
+    if (copying_) mark_id_ = std::clamp(mark_id_, scr.oldest(), scr.first_live() + scr.rows() - 1);
+    if (folding()) v.rows = folded_rows();
     if (copying_) {
-      mark_id_ = std::clamp(mark_id_, scr.oldest(), scr.first_live() + scr.rows() - 1);
-      top_ = std::clamp(top_, mark_id_ - rows + 1, mark_id_);
+      if (!folding()) top_ = std::clamp(top_, mark_id_ - rows + 1, mark_id_);
       left_ = std::clamp(left_, mark_x_ - cols + 1, mark_x_);
       v.mark = true, v.mark_id = mark_id_, v.mark_x = mark_x_, v.selecting = selecting_, v.from_id = from_id_, v.from_x = from_x_;
     } else if (scrolled_) {
-      top_ = std::max(top_, scr.oldest());
-    } else {
+      if (top_ < scr.oldest()) top_ = scr.oldest(), sub_ = 0;
+    } else if (!folding()) {
       // The live screen. When it is larger than the view, the view goes along with the cursor.
       const int64_t cy = scr.first_live() + scr.cursor_y();
       top_ = std::clamp(top_, std::max(scr.first_live(), cy - rows + 1), std::min(cy, scr.first_live() + scr.rows() - rows));
@@ -224,9 +300,22 @@ class TerminalScreen : public Screen {
 
   void scroll(int lines) {
     const auto& scr = s_->screen;
+    if (folding()) {
+      const int64_t t = top_;
+      const int ts = sub_;
+      top_to_live();
+      const int64_t live = top_;
+      const int live_sub = sub_;
+      if (scrolled_) top_ = t, sub_ = ts;
+      move_top(lines);
+      scrolled_ = top_ < live || (top_ == live && sub_ < live_sub);
+      draw_ = true;
+      return;
+    }
     const int64_t live = scr.first_live() + scr.rows() - view_rows();
     const int64_t from = scrolled_ ? top_ : live;
     top_ = std::max(from + lines, scr.oldest());
+    sub_ = 0;
     scrolled_ = top_ < live;
     draw_ = true;
   }
@@ -271,7 +360,7 @@ class TerminalScreen : public Screen {
       case Key::Prev: case Key::PageUp: mark_id_ -= view_rows() - 1; break;
       case Key::Next: case Key::PageDown: mark_id_ += view_rows() - 1; break;
       case Key::Home: mark_x_ = 0; break;
-      case Key::End: mark_x_ = s_->screen.cols() - 1; break;
+      case Key::End: mark_x_ = std::max(0, term::line_length(s_->screen.line(mark_id_)) - 1); break;
       case Key::Char:
         if (k.ch == ' ') selecting_ = !selecting_, from_id_ = mark_id_, from_x_ = mark_x_;
         break;
@@ -411,6 +500,7 @@ class TerminalScreen : public Screen {
   std::vector<uint16_t> pixels_;
   lv_obj_t *canvas_, *status_;
   int64_t top_ = 0, mark_id_ = 0, from_id_ = 0;
+  int sub_ = 0;  // folded lines: the piece of the line top_ that is at the top
   int left_ = 0, mark_x_ = 0, from_x_ = 0;
   bool scrolled_ = false, copying_ = false, selecting_ = false, draw_ = true, probing_ = false;
   uint32_t drawn_ = 0, hide_at_ = 0, flash_ = 0;

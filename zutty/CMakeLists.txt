@@ -41,7 +41,7 @@ add_library(zutty_core STATIC
   src/core/files.cpp
   src/store/profile.cpp
   src/term/screen.cpp
-  src/term/render.cpp
+  src/term/render.cpp src/term/fold.cpp
   src/term/fonts_data.cpp
   src/net/link.cpp
   src/net/program.cpp

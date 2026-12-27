@@ -53,6 +53,12 @@ while True:
                 for i, (l, v, n) in enumerate([("up", "1000", "uplink"), ("up", "100", "plc-1"), ("down", "-", ""), ("up", "100", "hmi")]):
                     c = b"32" if l == "up" else b"31"
                     out += b"%-5d \x1b[%sm%-5s\x1b[0m %-6s %s\r\n" % (i + 1, c, l.encode(), v.encode(), n.encode())
+            elif cmd == "show system":  # the way real switches write it: for 80 columns, values right after 44 columns of dots
+                for n, v in [("Description", "Demo switch"), ("Device", "Demonstration Rail Switch"), ("Name", "press-line-4"), ("Location", "Hall 2, cabinet 14, behind the press"), ("Up time", "12 days 3 hours")]:
+                    out += (n.ljust(44, ".") + v).encode() + b"\r\n"
+                out += b"Port   Name        Link   Speed   Duplex   Flow    VLAN   Description     State\r\n" + b"-" * 80 + b"\r\n"
+                for i in range(1, 9):
+                    out += b"1/%-4d port-%-6d up     1000    full     off     %-6d machine %-7d forward\r\n" % (i, i, 10 * i, i)
             elif cmd == "unplug":
                 os.write(m, out)
                 time.sleep(0.2)

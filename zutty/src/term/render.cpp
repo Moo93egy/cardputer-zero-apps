@@ -121,14 +121,17 @@ void render(const Screen& s, const View& v, const Scheme& sc, uint16_t* px, int 
   int64_t a_id = v.from_id, b_id = v.mark_id;
   int a_x = v.from_x, b_x = v.mark_x;
   if (a_id > b_id || (a_id == b_id && a_x > b_x)) std::swap(a_id, b_id), std::swap(a_x, b_x);
-  const int cols = std::min(w / f.w, s.cols() - v.left), rows = h / f.h;
+  const bool folded = !v.rows.empty();
+  const int rows = folded ? std::min(h / f.h, static_cast<int>(v.rows.size())) : h / f.h;
   const int ox = (w % f.w) / 2, oy = (h % f.h) / 2;  // what is left over goes around it
   const Cell none;
   for (int y = 0; y < rows; ++y) {
-    const int64_t id = v.top + y;
-    const Line& l = s.line(id);
-    for (int i = 0; i < cols; ++i) {
-      const int x = v.left + i;
+    const Piece p = folded ? v.rows[static_cast<size_t>(y)] : Piece{v.top + y, v.left, s.cols(), 0};
+    for (int i = p.indent; i < w / f.w && p.x0 + i - p.indent < p.x1; ++i) {
+      int x = p.x0 + i - p.indent;
+      const int64_t id = p.id + x / s.cols();
+      x %= s.cols();
+      const Line& l = s.line(id);
       const Cell& c = x < static_cast<int>(l.size()) ? l[static_cast<size_t>(x)] : none;
       uint32_t fg = color(c.fg, true, c.attr & kBold), bg = color(c.bg, false, false);
       if (c.attr & kDim) fg = (fg >> 1 & 0x7F7F7F) + (bg >> 1 & 0x7F7F7F);

@@ -57,6 +57,59 @@ static void test_terminal() {
     EQ(s.first_live() - s.oldest(), static_cast<int64_t>(term::Screen::kHistory));
     CHECK(s.line(s.oldest() - 1).empty());
   }
+  {  // a switch writes for 80 columns: the picture folds long lines at spaces
+    term::Screen s(80, 5);
+    const auto rows = [&](int64_t id, int w, int keep) {
+      std::string r;
+      for (const auto& p : term::fold(s, id, w, keep)) r += "[" + std::string(static_cast<size_t>(p.indent), '>') + s.text(id, p.x0, id, p.x1 - 1) + "]";
+      return r;
+    };
+    s.feed("Name........ line-4\r\nshort\r\n----------------------\r\n");
+    EQ(rows(0, 18, -1), "[Name........][>>line-4]");
+    EQ(rows(0, 19, -1), "[Name........ line-4]");
+    EQ(rows(1, 18, -1), "[short]");
+    EQ(rows(2, 18, -1), "[------------------][>>----]");
+    EQ(rows(4, 18, -1), "[]");
+    // The way a Hirschmann RSP does it: dots up to column 44, the value right behind them, and lines of up to 194 letters.
+    const std::string label = "System description" + std::string(26, '.');
+    s.feed("\x1b[2J\x1b[H" + label + "Hirschmann Rail Switch Power\r\n" + label + "x\r\n");
+    const int64_t at = s.first_live();
+    EQ(rows(at, 53, -1), "[" + label + "][>>Hirschmann Rail Switch Power]");
+    EQ(rows(at, 45, -1), "[" + label + "][>>Hirschmann Rail Switch Power]");
+    EQ(rows(at + 1, 44, -1), "[" + label + "][>>x]");
+    EQ(rows(at, 80, -1), "[" + label + "Hirschmann Rail Switch Power]");
+    std::string words;
+    while (words.size() < 194) words += "word" + std::to_string(words.size()) + " ";
+    s.feed("\x1b[2J\x1b[H" + words + "\r\n");
+    std::string joined;
+    for (const auto& p : term::fold(s, s.first_live(), 53, -1)) {
+      std::string t;
+      for (int x = p.x0; x < p.x1; ++x) {
+        const auto& l = s.line(p.id + x / 80);
+        t += static_cast<size_t>(x % 80) < l.size() ? static_cast<char>(l[static_cast<size_t>(x % 80)].ch) : ' ';
+      }
+      while (!t.empty() && t.back() == ' ') t.pop_back();
+      CHECK(t.rfind("word", 0) == 0);  // no word is cut
+      joined += t + " ";
+    }
+    EQ(joined, words);
+    EQ(term::fold(s, 0, 19, 19).size(), 2u);  // the cursor behind the last letter needs a cell too
+    EQ(term::fold(s, 1, 18, 5).size(), 1u);
+    s.feed("\x1b[2J\x1b[H" + std::string(80, 'x') + "\r\ny");  // exactly full: no empty line
+    EQ(s.text(1), "y");
+    CHECK(!s.wrapped(s.first_live()));
+    s.feed("\x1b[2J\x1b[H" + std::string(76, 'x') + " forward\r\ny");  // longer than 80: joined again
+    const int64_t top = s.first_live();
+    CHECK(s.wrapped(top) && !s.wrapped(top + 1));
+    const auto p = term::fold(s, top, 53, -1);
+    EQ(p.size(), 2u);
+    EQ(p[1].x0, 53);
+    EQ(p[1].x1, 104);
+    s.feed("\x1b[2J\x1b[H" + std::string(79, 'x') + " forward\r\ny");
+    EQ(s.text(s.first_live(), 0, s.first_live() + 2, 79), std::string(79, 'x') + " forward\ny");
+    s.feed("\x1b[2J\x1b[H" + std::string(76, 'x') + " forward\r\ny");
+    EQ(s.text(top, 0, top + 2, 79), std::string(76, 'x') + " forward\ny");
+  }
   {  // a larger font cuts lines; the smaller one brings them back
     term::Screen s(20, 5);
     s.feed("0123456789abcdefghij\r\nend");
@@ -125,7 +178,24 @@ static void test_terminal() {
       }
       s.feed(b);
       if (i % 9 == 0) s.resize(2 + static_cast<int>(r >> 20) % 80, 2 + static_cast<int>(r >> 12) % 30);
-      if (i % 50 == 0) term::render(s, term::View{i / 50 % 5, s.first_live() - 3, 0, true, true, s.first_live(), 3, true, s.oldest(), 1}, term::kSchemes[i % 5], px.data(), 320, 170);
+      if (i % 50 == 0) {
+        term::View v{i / 50 % 5, s.first_live() - 3, 0, {}, true, true, s.first_live(), 3, true, s.oldest(), 1};
+        term::render(s, v, term::kSchemes[i % 5], px.data(), 320, 170);
+        for (int64_t id = s.oldest(); id < s.first_live() + s.rows(); id = term::line_after(s, id)) {  // every cell once, in order
+          const auto p = term::fold(s, id, 1 + i % 60, -1);
+          int at = 0;
+          for (const auto& q : p) {
+            CHECK(q.x0 >= at && q.x1 > q.x0 && q.indent + q.x1 - q.x0 <= std::max(1 + i % 60, 1));
+            for (; at < q.x0; ++at) EQ(s.text(id + at / s.cols(), at % s.cols(), id + at / s.cols(), at % s.cols()), "");
+            at = q.x1;
+          }
+          const int64_t last = term::line_after(s, id) - 1;
+          EQ(term::line_start(s, last), id);
+          CHECK(at >= (last - id) * s.cols() + std::min(s.cols(), term::line_length(s.line(last))));
+          v.rows.insert(v.rows.end(), p.begin(), p.end());
+        }
+        term::render(s, v, term::kSchemes[i % 5], px.data(), 320, 170);
+      }
     }
     CHECK(s.cursor_x() < s.cols() && s.cursor_y() < s.rows());
   }

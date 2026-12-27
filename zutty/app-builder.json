@@ -1,6 +1,6 @@
 {
   "package_name": "zutty-zero",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "app_name": "Zutty",
   "bin_name": "zutty-zero",
   "description": "SSH, Telnet, raw TCP and USB serial terminal with saved sessions, in the manner of PuTTY.",

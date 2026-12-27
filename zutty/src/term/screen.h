@@ -11,7 +11,7 @@ namespace zutty::term {
 constexpr uint32_t kDefault = 0xFF000000u;
 constexpr uint32_t kIndexed = 0x01000000u;
 
-enum Attr : uint8_t { kBold = 1, kUnderline = 2, kInverse = 4, kDim = 8, kWideTail = 16 };
+enum Attr : uint8_t { kBold = 1, kUnderline = 2, kInverse = 4, kDim = 8, kWideTail = 16, kWrapped = 32 /* last cell: the line goes on below */ };
 
 struct Cell {
   uint32_t ch = ' ';
@@ -43,6 +43,8 @@ class Screen {
   const Line& line(int64_t id) const;
   int cursor_x() const { return cx_; }
   int cursor_y() const { return cy_; }
+  bool wrapped(int64_t id) const;  // the text goes on in the next line, because it didn't fit
+  bool full_screen() const { return alt_; }  // the alternate screen, as editors use it
   bool cursor_visible() const { return cursor_visible_; }
   bool app_cursor_keys() const { return app_cursor_; }
   bool bracketed_paste() const { return bracketed_; }

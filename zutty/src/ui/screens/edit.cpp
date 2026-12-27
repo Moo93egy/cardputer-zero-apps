@@ -11,6 +11,8 @@ namespace zutty::ui {
 void terminal_size(const Profile& p, int& cols, int& rows) {
   const auto& f = term::kFonts[std::clamp(p.font, 0, term::kFontCount - 1)];
   cols = p.fixed_size ? 80 : platform::kScreenW / f.w;
+  // Nothing tells the other side how wide the picture is, so it writes for 80 columns. The view folds long lines.
+  if (p.kind == Kind::Serial || p.kind == Kind::Raw) cols = std::max(cols, 80);
   rows = p.fixed_size ? 24 : platform::kScreenH / f.h;
 }
 
