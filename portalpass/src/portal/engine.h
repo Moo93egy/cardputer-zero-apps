@@ -100,6 +100,7 @@ class Engine {
   std::vector<std::string> hosts_;   // every host met on the way
   std::vector<Finding> met_;         // found while following
   std::string last_url_;
+  std::vector<std::pair<std::string, std::string>> sources_;  // pages a person would see: address, source
   long long clock_error_ = 0;        // seconds this device is ahead of the network's date
   bool plain_http_form_ = false;
   bool quiet_ = false;

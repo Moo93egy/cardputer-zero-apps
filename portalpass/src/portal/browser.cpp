@@ -9,8 +9,10 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 
 #include "core/log.h"
 #include "net/url.h"
@@ -56,6 +58,38 @@ const char* kFillScript = R"JS(
   }
   return n;
 }))JS";
+
+std::string memory_available() {
+  std::ifstream f("/proc/meminfo");
+  std::string line;
+  while (std::getline(f, line)) {
+    if (line.rfind("MemAvailable:", 0) == 0) return std::to_string(std::atol(line.c_str() + 13) / 1024) + " MB";
+  }
+  return "unknown";
+}
+
+// Clears away ended Chromium helpers that were handed to us. Only those: other children belong to whoever started them.
+void collect_helpers() {
+  const std::string me = std::to_string(::getpid());
+  for (int round = 0; round < 10; ++round) {
+    bool left = false;
+    std::error_code ec;
+    for (const auto& e : std::filesystem::directory_iterator("/proc", ec)) {
+      const std::string id = e.path().filename().string();
+      if (!std::isdigit(static_cast<unsigned char>(id[0]))) continue;
+      std::ifstream f(e.path() / "stat");
+      std::string s;
+      std::getline(f, s);
+      const size_t a = s.find('('), b = s.rfind(')');
+      if (a == std::string::npos || b == std::string::npos || s.compare(a + 1, 4, "chro") != 0) continue;
+      const std::string rest = s.substr(b + 2);  // "Z 1234 ...": state, parent
+      if (rest.substr(2, rest.find(' ', 2) - 2) != me) continue;
+      if (::waitpid(std::atoi(id.c_str()), nullptr, WNOHANG) <= 0) left = true;
+    }
+    if (!left) return;
+    ::usleep(50000);
+  }
+}
 
 std::string short_value(const nlohmann::json& p, const char* a, const char* b = nullptr) {
   if (!p.contains(a)) return "";
@@ -143,6 +177,7 @@ bool Browser::start(const std::string& url, const Options& o, std::string& error
     return false;
   }
   opt_ = o;
+  started_ = std::chrono::steady_clock::now();
   first_url_ = url;
   std::error_code ec;
   std::filesystem::remove_all(o.profile_dir, ec);
@@ -207,9 +242,10 @@ bool Browser::start(const std::string& url, const Options& o, std::string& error
     return false;
   }
   ::setpgid(pid_, pid_);
+  ::prctl(PR_SET_CHILD_SUBREAPER, 1);  // Chromium's helpers come to us when it ends, see stop()
   running_ = true;
   info_.loading = true;
-  add_log("started " + exe);
+  add_log("started " + exe + ", memory available: " + memory_available());
   thread_ = std::thread([this] { reader(); });
   send("Target.setDiscoverTargets", {{"discover", true}}, false);
   return true;
@@ -225,6 +261,7 @@ void Browser::stop() {
     }
     ::kill(-pid_, SIGKILL);  // helpers of our own browser that stayed
     if (!gone) ::waitpid(pid_, nullptr, 0);
+    collect_helpers();
     pid_ = -1;
   }
   running_ = false;
@@ -292,7 +329,8 @@ void Browser::reader() {
 void Browser::add_log(const std::string& line) {
   std::lock_guard<std::mutex> lock(mutex_);
   if (log_.size() > 250) log_.pop_front();
-  log_.push_back(line.substr(0, 400));
+  const auto s = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - started_).count();
+  log_.push_back("+" + std::to_string(s) + "s " + line.substr(0, 400));
 }
 
 void Browser::trouble(const std::string& what) {
@@ -389,7 +427,10 @@ void Browser::on_event(const std::string& method, const json& p, const std::stri
     std::lock_guard<std::mutex> lock(mutex_);
     if (session != session_) return;
   }
-  if (method == "Page.screencastFrame") {
+  if (method == "Inspector.targetCrashed") {
+    add_log("the page crashed, memory available: " + memory_available());
+    trouble("The page crashed (out of memory?)");
+  } else if (method == "Page.screencastFrame") {
     send("Page.screencastFrameAck", {{"sessionId", p.value("sessionId", 0)}});
     Frame f;
     if (decode_png(base64_decode(p.value("data", "")), f)) {
@@ -430,12 +471,16 @@ void Browser::on_event(const std::string& method, const json& p, const std::stri
     if (status >= 400 && r.value("url", "").find("favicon") == std::string::npos) trouble(status == 502 && !reason(host).empty() ? host + ": " + reason(host) : "Error " + std::to_string(status) + " from " + host);
   } else if (method == "Network.loadingFailed") {
     const std::string why = short_value(p, "errorText"), blocked = short_value(p, "blockedReason");
-    if (p.value("canceled", false) && blocked.empty()) return;
+    const bool canceled = p.value("canceled", false) && blocked.empty();
     std::string line;
     {
       std::lock_guard<std::mutex> lock(mutex_);
       line = requests_[p.value("requestId", "")];
-      ++info_.failed;
+      if (!canceled) ++info_.failed;
+    }
+    if (canceled) {
+      add_log("  given up by the page or the person: " + line);
+      return;
     }
     std::string cors;
     if (p.contains("corsErrorStatus")) cors = ", " + short_value(p, "corsErrorStatus", "corsError");
@@ -472,6 +517,7 @@ void Browser::on_event(const std::string& method, const json& p, const std::stri
     std::lock_guard<std::mutex> lock(mutex_);
     info_.loading = false;
   }
+  if (method == "Page.loadEventFired") add_log("page shown");
 }
 
 void Browser::key(const std::string& dom_key, const std::string& text, int code, int modifiers) {

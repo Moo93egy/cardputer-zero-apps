@@ -63,7 +63,7 @@ set it in the Zero's Wi-Fi settings, there is no page.
 
 - Every step is written to `~/PortalPass/report-<date>.txt`: addresses, answers, field names, errors. Passwords, typed
   names, cookies, tokens and link values are left out. It does hold the Wi-Fi's name and the portal's addresses and text,
-  so look through it before you share it.
+  so look through it before you share it. The source of the login page is at its end, without what the fields hold.
 - "Remember" keeps the sign-in in `~/.config/portalpass/config.json`, **not encrypted**, readable by your user account
   only. It is only offered on the same Wi-Fi name for the same server.
 - "Automatic" signs in by itself, only over an encrypted connection with a trusted certificate.
@@ -72,7 +72,8 @@ set it in the Zero's Wi-Fi settings, there is no page.
 
 ## Limits
 
-- Tested against simulated portals and in the test VM, not yet against a real one.
+- Tested against simulated portals and in the test VM. On one real network 0.1.0 found the login page but could not
+  sign in; 0.1.1 handles that kind of page (Cisco, for visitors), and has not been back there yet.
 - Sign-in with a Google or Microsoft account works at best in Chromium.
 - IPv4 only.
 

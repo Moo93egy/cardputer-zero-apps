@@ -40,6 +40,19 @@ b.onclick = go; b.onkeydown = e => { if (e.key == 'Enter') go(); };
 </script></body></html>"""
 
 
+# Like the page of a Cisco controller for visitors: the form has no address, a script fills the hidden boxes.
+CISCO = """<html><head><title>Lab Works Guest Portal</title><script>
+function submitAction() { const f = document.forms[0];
+  if (!document.getElementById('ok').checked) { alert('Please accept the terms'); return; }
+  f.redirect_url.value = location.href.split('redirect=')[1] || ''; f.username.value = f.lastname.value; f.password.value = f.visitid.value;
+  f.buttonClicked.value = 4; f.action = ''; f.submit(); }
+</script></head><body>%s<form method="post" action="javascript:submitAction()">
+<input type="hidden" name="buttonClicked" value="0"><input type="hidden" name="redirect_url" value=""><input type="hidden" name="err_flag" value="0">
+<p>Last name: <input type="text" name="lastname"></p><p>Visitor ID: <input type="text" name="visitid"></p>
+<p><input type="checkbox" id="ok"> I accept terms and conditions</p><input type="submit" name="Submit" value="Submit">
+<input type="hidden" name="username"><input type="hidden" name="password"></form></body></html>"""
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -62,19 +75,26 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/generate_204":
                 return self.answer(204)
             return self.answer(200, "success\n")
+        if MODE == "cisco" and IP not in host:
+            return self.answer(302, Location="http://%s/login.html?redirect=http://%s%s" % (IP, host, self.path))
         if IP not in host:
             return self.answer(302, Location="http://%s/guest?mac=02-00-00-00-00-01&sid=1234567890abcdef1234" % IP)
         self.page("")
 
     def page(self, message):
-        if MODE in ("script", "dead"):
+        if MODE == "cisco":
+            self.answer(200, CISCO % message)
+        elif MODE in ("script", "dead"):
             self.answer(200, SCRIPT.replace("%API%", "http://gone.lab:81/api" if MODE == "dead" else "http://ctl.lab/api"))
         else:
             self.answer(200, FORM % (message, ("https" if MODE == "cert" else "http") + "://ctl.lab/login"))
 
     def do_POST(self):
         body = self.rfile.read(int(self.headers.get("Content-Length", 0))).decode()
-        if self.path == "/api":
+        if MODE == "cisco":
+            q = dict(urllib.parse.parse_qsl(body))
+            ok = (q.get("username"), q.get("password"), q.get("buttonClicked")) == ("worker", "4711", "4") and q.get("redirect_url", "").startswith("http://")
+        elif self.path == "/api":
             q = json.loads(body)
             ok = q == {"user": "worker", "id": "4711"}
         else:

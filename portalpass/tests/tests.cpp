@@ -319,6 +319,65 @@ void test_flows() {
   }
 }
 
+// A controller's page whose visible boxes are copied into hidden ones, as seen on a guest network.
+const char* kVisitor = R"H(<html><head><title>Guest Portal</title><script>
+function submitAction(){
+  var link = document.location.href; var redirectUrl = "";
+  if (document.forms[0].action == "") { document.forms[0].action = args.switch_url; }
+  document.forms[0].redirect_url.value = redirectUrl;
+  document.forms[0].password.value = document.forms[0].visitid.value;
+  document.forms[0].username.value = document.getElementById("ln").value;
+  document.forms[0].buttonClicked.value = 4;
+  document.forms[0].submit();
+}</script></head><body><form method="post" action="%A%">
+<input type="hidden" name="buttonClicked" value="0"><input type="hidden" name="redirect_url" value=""><input type="hidden" name="err_flag" value="0">
+Last name: <input type="text" name="lastname" id="ln"> Visitor ID: <input type="text" name="visitid">
+<label><input type="checkbox" id="ok"> I accept terms and conditions</label><input type="submit" name="Submit" value="Submit" onclick="submitAction()">
+<input type="hidden" name="username"><input type="hidden" name="password"></form></body></html>)H";
+
+std::string visitor_page(const std::string& action) {
+  std::string h = kVisitor;
+  return h.replace(h.find("%A%"), 3, action);
+}
+
+void test_visitor_page() {
+  const std::string url = "https://guest.example/login.html?redirect=http://check.example/a?b=1";
+  {
+    Table t;
+    t.redirect(k204, url);
+    t.page("GET " + url, visitor_page("javascript:submitAction()"));
+    t.page("POST " + url, visitor_page("javascript:submitAction()"));
+    portal::Engine e(env_of(t));
+    auto s = e.check();
+    CHECK(s.kind == Kind::SignIn && s.sign_in_form() && s.sign_in_form()->action == url && s.sign_in_form()->is_login());
+    CHECK(s.sign_in_form()->inputs[5].type == "checkbox" && s.sign_in_form()->key(5) == "#5" && s.sign_in_form()->inputs[5].label == "I accept terms and conditions");
+    s = e.submit(s, {{"lastname", "Smithson"}, {"visitid", "998877"}, {"#5", "1"}}, 6);
+    std::string sent;
+    for (const auto& q : t.asked) if (q.method == "POST") sent = q.body;
+    CHECK(sent == "buttonClicked=4&redirect_url=http%3A%2F%2Fcheck.example%2Fa%3Fb%3D1&err_flag=0&lastname=Smithson&visitid=998877&username=Smithson&password=998877");
+    CHECK(s.kind == Kind::SignIn && has(s.message, "asks for the sign-in again"));
+    const std::string r = e.report(s, {});
+    CHECK(has(r, "function submitAction()") && has(r, "action=javascript:submitAction()") && !has(r, "Smithson") && !has(r, "998877"));
+  }
+  {  // the controller's address comes in the link
+    const std::string u = "https://guest.example/p?switch_url=https%3A%2F%2F192.0.2.1%2Flogin.html&redirect=x";
+    auto p = portal::parse_page(visitor_page(""), u);
+    CHECK(portal::prepare_cisco_form(p, p.forms[0]) && p.forms[0].action == "https://192.0.2.1/login.html");
+    p = portal::parse_page(visitor_page("/login.html"), u);
+    CHECK(portal::prepare_cisco_form(p, p.forms[0]) && p.forms[0].action == "https://guest.example/login.html");
+  }
+  const auto loose = portal::parse_page("<form><p>Rules<p><input type=checkbox id=a> I accept <a href=/t>the terms</a><p>Name<input name=n></form>", url);
+  CHECK(loose.forms[0].inputs[0].label == "I accept the terms" && loose.forms[0].inputs[1].label == "Name");
+  auto other = portal::parse_page("<form method=post action=javascript:go()><input name=a><input type=submit></form>", url);
+  CHECK(!portal::prepare_cisco_form(other, other.forms[0]) && other.forms[0].action.empty());
+  // What a server wrote into a box stays out of the report.
+  Table t;
+  t.page(k204, "<form method=post><input name=a value='abcdef'><input type=hidden name=b value=ghijk><input type=submit value=Continue></form>");
+  portal::Engine e(env_of(t));
+  const std::string r = e.report(e.check(), {});
+  CHECK(!has(r, "abcdef") && !has(r, "ghijk") && has(r, "value=Continue"));
+}
+
 void test_config() {
   const std::string dir = std::filesystem::temp_directory_path() / ("portalpass-test-" + std::to_string(::getpid()));
   std::filesystem::create_directories(dir);
@@ -352,6 +411,7 @@ int main() {
   test_page();
   test_scripts();
   test_quirks();
+  test_visitor_page();
   test_redaction();
   test_network_text();
   test_demo_flow();

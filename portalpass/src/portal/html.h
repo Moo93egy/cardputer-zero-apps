@@ -17,6 +17,7 @@ struct Input {
   bool checked = false;
   bool disabled = false;
   std::vector<std::pair<std::string, std::string>> options;  // select, radio: value, label
+  std::string copy_of;  // hidden, filled by the page's script from this visible field (its key)
 
   bool visible() const { return type != "hidden" && !disabled; }
   bool is_button() const { return type == "submit" || type == "button"; }
@@ -25,12 +26,16 @@ struct Input {
 
 struct Form {
   std::string action;  // absolute; empty when it is not a web address
+  std::string raw_action;  // as written in the page
+  bool scripted = false;   // the page's script sends it, see prepare_cisco_form
   std::string method = "GET";
   std::string name;
   std::string onsubmit;
   std::vector<Input> inputs;
 
   bool has_password() const;
+  bool is_login() const;     // asks who you are: a password box, or a hidden password a script fills
+  std::string key(size_t input) const;  // the input's name, or "#3" for one without a name
   bool has_entries() const;  // anything to fill in or tick
   Input* find(const std::string& name);
   const Input* find(const std::string& name) const;
@@ -40,6 +45,7 @@ struct Form {
 struct Page {
   std::string url;
   std::string title;
+  std::string source;   // the page itself, for the report
   std::string text;     // visible text, one block per line
   std::vector<Form> forms;
   std::string refresh;  // <meta http-equiv=refresh>, absolute
@@ -58,6 +64,10 @@ struct Page {
   int auto_form() const;
 };
 
+// Cisco controllers: does what the script of their sample page does when the button is pressed. Finds the
+// address the form goes to, fills redirect_url, and pairs hidden user name and password boxes with the
+// visible ones ("Last name", "Visitor ID"). False: not such a form.
+bool prepare_cisco_form(const Page& page, Form& form);
 Page parse_page(const std::string& html, const std::string& url);
 std::string decode_entities(const std::string& s);
 // Sentences that look like an error message ("Invalid user name or password").

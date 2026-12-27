@@ -157,6 +157,10 @@ std::string decode_entities(const std::string& s) {
 bool Form::has_password() const {
   return std::any_of(inputs.begin(), inputs.end(), [](const Input& i) { return i.type == "password" && i.visible(); });
 }
+bool Form::is_login() const {
+  return has_password() || std::any_of(inputs.begin(), inputs.end(), [](const Input& i) { return !i.copy_of.empty(); });
+}
+std::string Form::key(size_t i) const { return inputs[i].name.empty() ? "#" + std::to_string(i) : inputs[i].name; }
 bool Form::has_entries() const {
   return std::any_of(inputs.begin(), inputs.end(), [](const Input& i) { return i.is_entry(); });
 }
@@ -180,6 +184,89 @@ int Page::main_form() const {
     if (score > best_score) best = static_cast<int>(i), best_score = score;
   }
   return best;
+}
+
+namespace {
+
+bool word_char(char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_' || c == '$'; }
+
+size_t find_word(const std::string& s, const std::string& w, size_t from = 0) {
+  for (size_t p = from; !w.empty() && (p = s.find(w, p)) != std::string::npos; ++p) {
+    if ((p == 0 || !word_char(s[p - 1])) && (p + w.size() >= s.size() || !word_char(s[p + w.size()]))) return p;
+  }
+  return std::string::npos;
+}
+
+// The right-hand sides of "<what> = ...;" in a script, for example of "action" or "username.value".
+std::vector<std::string> assigned(const std::string& js, const std::string& name, const std::string& property) {
+  std::vector<std::string> out;
+  for (size_t p = 0; (p = find_word(js, name, p)) != std::string::npos; ++p) {
+    size_t q = p + name.size();
+    if (!property.empty()) {
+      // username.value, ['username'].value, getElementById("username").value
+      while (q < js.size() && (js[q] == '"' || js[q] == '\'' || js[q] == ')' || js[q] == ']' || space(js[q]))) ++q;
+      if (js.compare(q, property.size() + 1, "." + property) != 0) continue;
+      q += property.size() + 1;
+    }
+    while (q < js.size() && space(js[q])) ++q;
+    if (q + 1 >= js.size() || js[q] != '=' || js[q + 1] == '=') continue;
+    const size_t e = js.find_first_of(";\n}", q);
+    out.push_back(js.substr(q + 1, e == std::string::npos ? std::string::npos : e - q - 1));
+  }
+  return out;
+}
+
+std::string query_value(const std::string& url, const std::string& key) {
+  const size_t q = url.find('?');
+  if (q == std::string::npos) return "";
+  for (const auto& [k, v] : net::parse_query(url.substr(q + 1))) if (k == key) return v;
+  return "";
+}
+
+}  // namespace
+
+bool prepare_cisco_form(const Page& page, Form& form) {
+  const Input* clicked = form.find("buttonClicked");
+  Input* back = form.find("redirect_url");
+  if (!clicked || !back || form.method != "POST") return false;
+
+  const bool no_address = form.action.empty();
+  if (no_address || form.raw_action.empty()) {
+    std::string to = net::resolve(page.url, query_value(page.url, "switch_url"));
+    if (query_value(page.url, "switch_url").empty()) to.clear();
+    for (const auto& v : assigned(page.scripts, "action", "")) {
+      if (!to.empty()) break;
+      const std::string t = squash(v);
+      if (t.size() > 2 && (t[0] == '"' || t[0] == '\'') && t.find(t[0], 1) == t.size() - 1) to = net::resolve(page.url, t.substr(1, t.size() - 2));
+    }
+    form.action = to.empty() ? page.url : to;  // a form without an address goes back to its own page
+  }
+  form.scripted = no_address || page.scripts.find(".submit(") != std::string::npos;
+
+  if (back->type == "hidden" && back->value.empty()) {
+    // As the script does it: everything after "redirect=", not decoded.
+    if (const size_t p = page.url.find("redirect="); p != std::string::npos) back->value = page.url.substr(p + 9, 255);
+  }
+
+  std::vector<size_t> boxes;
+  for (size_t i = 0; i < form.inputs.size(); ++i) {
+    const Input& in = form.inputs[i];
+    if (in.is_entry() && !in.name.empty() && in.type != "checkbox" && in.type != "radio" && in.type != "select") boxes.push_back(i);
+  }
+  size_t nth = 0;
+  for (const char* name : {"username", "password"}) {
+    Input* in = form.find(name);
+    const size_t order = nth++;
+    if (!in || in->type != "hidden" || !in->value.empty()) continue;
+    for (const auto& v : assigned(page.scripts, name, "value")) {
+      for (size_t b : boxes) {
+        const Input& box = form.inputs[b];
+        if (find_word(v, box.name) != std::string::npos || find_word(v, box.id) != std::string::npos) in->copy_of = box.name;
+      }
+    }
+    if (in->copy_of.empty() && boxes.size() == 2) in->copy_of = form.inputs[boxes[order]].name;
+  }
+  return true;
 }
 
 std::string Page::script_redirect() const {
@@ -214,6 +301,7 @@ int Page::auto_form() const {
 Page parse_page(const std::string& html, const std::string& url) {
   Page page;
   page.url = url;
+  page.source = html.substr(0, 40000);
   std::string base = url;
   Form* form = nullptr;
   std::string line, pending_label, label_for, label_text;
@@ -227,10 +315,14 @@ Page parse_page(const std::string& html, const std::string& url) {
   size_t hidden_until = 0;  // depth counting for display:none blocks
   std::string hidden_tag;
 
+  Input* box = nullptr;  // a checkbox without a label: the text after it says what it is
+
   auto flush = [&] {
     const std::string t = squash(line);
     line.clear();
     if (!t.empty()) {
+      if (box && box->label.empty()) box->label = t;
+      box = nullptr;
       if (page.text.size() < 8000) page.text += t + "\n";
       pending_label = t;
     }
@@ -326,9 +418,11 @@ Page parse_page(const std::string& html, const std::string& url) {
       } else {
         Form f;
         f.action = t.attr("action").empty() ? url : net::resolve(base, t.attr("action"));
+        f.raw_action = t.attr("action");
         f.method = lower(t.attr("method")) == "post" ? "POST" : "GET";
         f.name = t.has("name") ? t.attr("name") : t.attr("id");
         f.onsubmit = t.attr("onsubmit");
+        box = nullptr;
         page.forms.push_back(f);
         form = &page.forms.back();
       }
@@ -373,6 +467,8 @@ Page parse_page(const std::string& html, const std::string& url) {
         if (in.type == "password" || (in.type == "text" && in.visible())) page.loose_password = page.loose_password || in.type == "password";
         continue;
       }
+      if (in.type == "checkbox") flush();
+      box = nullptr;
       if (in.type == "radio") {
         Input* group = nullptr;
         for (auto& o : form->inputs) if (o.type == "radio" && o.name == in.name) group = &o;
@@ -387,6 +483,7 @@ Page parse_page(const std::string& html, const std::string& url) {
         continue;
       }
       form->inputs.push_back(in);
+      if (in.type == "checkbox" && !in_label) box = &form->inputs.back();
       if (in_label && in.is_entry()) in_labels.emplace_back(page.forms.size() - 1, form->inputs.size() - 1);
     } else if (t.name == "select" || t.name == "textarea") {
       if (t.closing) {
@@ -399,6 +496,7 @@ Page parse_page(const std::string& html, const std::string& url) {
         in.type = t.name;
         in.label = pending_label;
         in.disabled = t.has("disabled");
+        box = nullptr;
         form->inputs.push_back(in);
         if (t.name == "select") select = &form->inputs.back();
       }
@@ -418,6 +516,7 @@ Page parse_page(const std::string& html, const std::string& url) {
         in.onclick = t.attr("onclick");
         in.disabled = false;  // often enabled by a script after "I agree"
         if (lower(t.attr("type")) == "reset") continue;
+        box = nullptr;
         form->inputs.push_back(in);
         button = &form->inputs.back();
         button_text.clear();

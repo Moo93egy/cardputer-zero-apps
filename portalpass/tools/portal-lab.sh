@@ -1,11 +1,11 @@
 #!/bin/bash
 # Signs in to a pretend captive portal over a virtual cable, with the real network code, the simulator and
 # Chromium. The "Zero" side has Tailscale's name server in /etc/resolv.conf, which never answers there.
-# Needs root (network namespaces), openssl, python3 and Chromium. Usage: sudo tools/portal-lab.sh [build-dir] [out-dir] [form cert script dead]
+# Needs root (network namespaces), openssl, python3 and Chromium. Usage: sudo tools/portal-lab.sh [build-dir] [out-dir] [form cert cisco script dead]
 # Several can run at the same time.
 set -u
 cd "$(dirname "$0")/.."
-BUILD="$(realpath "${1:-build/sim}")"; OUT="${2:-/tmp/portal-lab}"; MODES="${*:3}"; MODES="${MODES:-form cert script dead}"
+BUILD="$(realpath "${1:-build/sim}")"; OUT="${2:-/tmp/portal-lab}"; MODES="${*:3}"; MODES="${MODES:-form cert cisco script dead}"
 mkdir -p "$OUT"; OUT="$(realpath "$OUT")"
 W="$(mktemp -d)"; P=; FAILED=0
 Z=ppz$$; G=ppg$$
@@ -112,6 +112,49 @@ expect cert "is not trusted"
 expect cert "RESULT: online (after signing in)"
 }
 
+# The terms are not ticked at first, then the ID is wrong once.
+cisco() {
+run cisco cisco <<'K'
+idle
+wait 300
+shot cisco-1
+type worker
+key down
+type 1111
+key down
+key down
+key down
+key enter
+wait 300
+shot cisco-2
+key enter
+key down
+key down
+key enter
+idle
+wait 300
+shot cisco-3
+key up
+key up
+key up
+key bs
+key bs
+key bs
+key bs
+type 4711
+key down
+key down
+key down
+key enter
+idle
+wait 500
+shot cisco-4
+quit
+K
+expect cisco "Cisco controller form"
+expect cisco "RESULT: online (after signing in)"
+}
+
 # The page is opened in Chromium, filled in from the menu, and its own button is pressed.
 in_browser() {
 run "$1" "$1" <<K
@@ -155,7 +198,7 @@ dead() { in_browser dead; expect dead "connection to gone.lab:81 FAILED: refuses
 
 for m in $MODES; do
   case "$m" in
-    form|cert) $m ;;
+    form|cert|cisco) $m ;;
     script|dead) if [ -n "${PORTALPASS_CHROMIUM:-}" ] || command -v chromium >/dev/null; then $m; else echo "skip $m: no Chromium"; fi ;;
   esac
 done

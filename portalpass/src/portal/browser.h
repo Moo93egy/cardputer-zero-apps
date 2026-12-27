@@ -3,6 +3,7 @@
 #include <sys/types.h>
 
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <deque>
 #include <functional>
@@ -93,6 +94,7 @@ class Browser {
   std::string session_, target_;
   std::vector<std::string> targets_;
   std::map<std::string, std::string> requests_;  // id -> "POST https://..."
+  std::chrono::steady_clock::time_point started_ = std::chrono::steady_clock::now();
   std::map<std::string, std::string> unreachable_;  // host -> why our proxy could not connect
   std::map<int, std::string> replies_;           // id -> what it was for
   Info info_;

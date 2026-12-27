@@ -102,6 +102,32 @@ std::string join(const std::vector<std::string>& v) {
   return out.empty() ? "none" : out;
 }
 
+// What fields hold in a page's source can be a session id, or what the person typed.
+std::string mask_input_values(const std::string& html) {
+  std::string out, low = html;
+  for (char& c : low) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+  size_t i = 0;
+  while (true) {
+    const size_t a = low.find("<input", i), e = a == std::string::npos ? a : low.find('>', a);
+    if (e == std::string::npos) return out + html.substr(i);
+    const std::string tag = low.substr(a, e - a);
+    const size_t v = tag.find("value=");
+    size_t from = v == std::string::npos ? v : a + v + 6, to = from;
+    if (from != std::string::npos && tag.find("submit") == std::string::npos && tag.find("button\"") == std::string::npos) {
+      const char q = from < e ? html[from] : ' ';
+      if (q == '"' || q == '\'') to = html.find(q, ++from);
+      else to = html.find_first_of(" \t\r\n>", from);
+      if (to != std::string::npos && to > from + 3) {
+        out += html.substr(i, from - i) + "<" + std::to_string(to - from) + ">";
+        i = to;
+        continue;
+      }
+    }
+    out += html.substr(i, e + 1 - i);
+    i = e + 1;
+  }
+}
+
 const char* kind_name(Kind k) {
   switch (k) {
     case Kind::NoNetwork: return "not connected to a network";
@@ -300,20 +326,23 @@ State Engine::arrived(net::Response a, const std::string& start, State s) {
         // Here is the page a person would see.
         s.page = std::move(page);
         s.host = net::parse_url(url).host;
+        const bool cisco = main >= 0 && prepare_cisco_form(s.page, s.page.forms[static_cast<size_t>(main)]);
+        if (sources_.empty() || sources_.back().second != s.page.source) sources_.emplace_back(url, s.page.source);
+        if (sources_.size() > 3) sources_.erase(sources_.begin() + 1);  // the first and the latest tell the most
         if (main >= 0 && !script_only(s.page, s.page.forms[static_cast<size_t>(main)])) {
           s.kind = Kind::SignIn;
           s.form = main;
           const net::Url to = net::parse_url(s.page.forms[static_cast<size_t>(main)].action);
           if (to.ok && std::find(hosts_.begin(), hosts_.end(), to.host) == hosts_.end()) hosts_.push_back(to.host);
-          plain_http_form_ = s.page.forms[static_cast<size_t>(main)].has_password() && !to.tls();
+          plain_http_form_ = s.page.forms[static_cast<size_t>(main)].is_login() && !to.tls();
         } else if (!s.page.wispr_login.empty() && s.page.forms.empty()) {
           Form f;  // the machine-readable sign-in many hotspots offer
           f.action = s.page.wispr_login;
           f.method = "POST";
-          f.inputs = {{"UserName", "text", "", "User name", "", "", false, false, {}},
-                      {"Password", "password", "", "Password", "", "", false, false, {}},
-                      {"button", "hidden", "Login", "", "", "", false, false, {}},
-                      {"OriginatingServer", "hidden", kProbe204, "", "", "", false, false, {}}};
+          f.inputs = {{"UserName", "text", "", "User name", "", "", false, false, {}, {}},
+                      {"Password", "password", "", "Password", "", "", false, false, {}, {}},
+                      {"button", "hidden", "Login", "", "", "", false, false, {}, {}},
+                      {"OriginatingServer", "hidden", kProbe204, "", "", "", false, false, {}, {}}};
           s.page.forms.push_back(f);
           s.kind = Kind::SignIn;
           s.form = 0;
@@ -327,11 +356,13 @@ State Engine::arrived(net::Response a, const std::string& start, State s) {
         for (const auto& f : s.page.forms) {
           fields += " [" + f.method + " " + redactor_.url(f.action) + ":";
           for (const auto& in : f.inputs) fields += " " + redactor_.text(in.name.empty() ? "(no name)" : in.name) + "/" + in.type;
+          for (const auto& in : f.inputs) if (!in.copy_of.empty()) fields += " " + in.name + "=copy of " + redactor_.text(in.copy_of);
+          if (net::resolve(url, f.raw_action).empty()) fields += " action=" + redactor_.text(f.raw_action.substr(0, 80));
           if (!f.onsubmit.empty()) fields += " onsubmit=" + redactor_.text(f.onsubmit.substr(0, 80));
           fields += "]";
         }
         add_step({"   page \"" + redactor_.text(s.page.title) + "\"",
-                  std::to_string(s.page.forms.size()) + " forms" + fields + ", " + std::to_string(s.page.script_files.size()) + " script files", 0});
+                  std::to_string(s.page.forms.size()) + " forms" + fields + ", " + std::to_string(s.page.script_files.size()) + " script files" + (cisco ? ", Cisco controller form" : ""), 0});
         diagnose(s);
         return s;
       }
@@ -372,7 +403,8 @@ net::Params Engine::build_params(const Page& page, const Form& form, const Value
     const Input& in = form.inputs[i];
     if (in.name.empty() || in.disabled) continue;
     if (in.is_button()) {
-      if (static_cast<int>(i) == button && in.type == "submit") out.emplace_back(in.name, in.value);
+      // A script's form.submit() leaves the button out.
+      if (!form.scripted && static_cast<int>(i) == button && in.type == "submit") out.emplace_back(in.name, in.value);
       continue;
     }
     if (in.type == "checkbox") {
@@ -382,6 +414,10 @@ net::Params Engine::build_params(const Page& page, const Form& form, const Value
     }
     if (in.type == "radio" && typed(in).empty()) continue;
     std::string v = typed(in);
+    if (!in.copy_of.empty()) {
+      auto it = values.find(in.copy_of);
+      if (it != values.end()) v = it->second;
+    }
     if (chap.found && in.type == "password") v = md5_hex(chap.id + v + chap.challenge);
     // Cisco wireless controllers: the page's script writes 4 here when "Submit" is pressed.
     if (in.name == "buttonClicked" && in.type == "hidden" && (v.empty() || v == "0")) v = "4";
@@ -422,11 +458,22 @@ State Engine::submit(const State& at, const Values& values, int button) {
       diagnose(s);
       return s;
     }
-    if (s.kind == Kind::SignIn && s.page.forms[static_cast<size_t>(s.form)].has_password()) break;  // asked again: refused
+    if (s.kind == Kind::SignIn && s.page.forms[static_cast<size_t>(s.form)].is_login()) break;  // asked again: refused
   }
-  const std::string said = error_text(s.page);
+  std::string said = error_text(s.page);
+  // Cisco controllers put a number in the address and leave the words to the page's script.
+  const size_t code = s.page.url.find("statusCode=");
+  if (said.empty() && code != std::string::npos) {
+    switch (s.page.url[code + 11]) {
+      case '1': said = "The portal says: already signed in"; break;
+      case '2': said = "The portal says: this device can't sign in on a web page"; break;
+      case '3': said = "The portal says: this name can't be used now, maybe it is signed in already"; break;
+      case '4': case '5': said = "The portal says: wrong name or ID"; break;
+      default: break;
+    }
+  }
   if (!said.empty()) s.message = said;
-  else if (s.kind == Kind::SignIn && s.page.forms[static_cast<size_t>(s.form)].has_password()) s.message = "The portal asks for the sign-in again";
+  else if (s.kind == Kind::SignIn && s.page.forms[static_cast<size_t>(s.form)].is_login()) s.message = "The portal asks for the sign-in again";
   if (s.kind == Kind::Blocked && s.message.empty()) s.message = "The portal took the sign-in, but there is no internet yet";
   diagnose(s);
   return s;
@@ -535,6 +582,9 @@ std::string Engine::report(const State& s, const std::vector<std::string>& brows
   if (!browser_log.empty()) {
     o += "\nFULL BROWSER\n";
     for (const auto& l : browser_log) o += redactor_.text(l) + "\n";
+  }
+  for (const auto& [url, source] : sources_) {
+    o += "\nSOURCE OF " + redactor_.url(url) + "\n" + redactor_.text(mask_input_values(source)) + "\n";
   }
   return o;
 }

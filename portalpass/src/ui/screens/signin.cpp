@@ -21,11 +21,11 @@ std::unique_ptr<Screen> make_sign_in_screen(App& app, const std::string& error, 
   std::string first_empty, first_button;
   for (size_t i = 0; i < form.inputs.size(); ++i) {
     const portal::Input& in = form.inputs[i];
-    if (!in.is_entry() || in.name.empty()) continue;
+    if (!in.is_entry() || (in.name.empty() && in.type != "checkbox")) continue;
     const std::string id = "f" + std::to_string(i);
-    const std::string* v = known(in.name);
+    const std::string* v = known(form.key(i));
     if (in.type == "checkbox") {
-      f.push_back(toggle_field(id, in.label, v ? !v->empty() : in.checked, in.label));
+      f.push_back(toggle_field(id, in.label.empty() ? "I agree" : in.label, v ? !v->empty() : in.checked, in.label));
     } else if (in.type == "select" || in.type == "radio") {
       std::vector<std::string> names;
       int at = 0;
@@ -41,7 +41,7 @@ std::unique_ptr<Screen> make_sign_in_screen(App& app, const std::string& error, 
       f.push_back(t);
     }
   }
-  const bool login = form.has_password() || std::any_of(form.inputs.begin(), form.inputs.end(), [](const portal::Input& i) { return i.type == "text" || i.type == "email" || i.type == "tel"; });
+  const bool login = form.is_login() || std::any_of(form.inputs.begin(), form.inputs.end(), [](const portal::Input& i) { return i.type == "text" || i.type == "email" || i.type == "tel"; });
   if (login) {
     f.push_back(toggle_field("remember", "Remember", saved != nullptr, "Keep it on this device for " + app.state.net.ssid));
     if (to.tls()) f.push_back(toggle_field("auto", "Automatic", saved && saved->automatic, "Sign in without asking when the app opens"));
@@ -61,7 +61,13 @@ std::unique_ptr<Screen> make_sign_in_screen(App& app, const std::string& error, 
       const portal::Input& in = form.inputs[i];
       const std::string id = "f" + std::to_string(i);
       if (!fs.field(id)) continue;
-      if (in.type == "checkbox") v[in.name] = fs.on(id) ? "1" : "";
+      // A box without a name is never sent: the page's script only lets you go on once it is ticked.
+      if (in.type == "checkbox" && in.name.empty() && !fs.on(id)) {
+        fs.focus(id);
+        fs.set_status("Tick \"" + (in.label.empty() ? "I agree" : in.label) + "\" first", true);
+        return;
+      }
+      if (in.type == "checkbox") v[form.key(i)] = fs.on(id) ? "1" : "";
       else if (in.type == "select" || in.type == "radio") v[in.name] = in.options.empty() ? "" : in.options[static_cast<size_t>(fs.choice(id))].first;
       else v[in.name] = fs.value(id);
     }
