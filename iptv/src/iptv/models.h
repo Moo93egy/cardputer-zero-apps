@@ -46,6 +46,9 @@ struct Category {
   int count = -1;  // -1: unknown
 };
 
+// Providers send any number they like. A longer archive than this is a mistake on their side.
+constexpr int kMaxArchiveDays = 3650;
+
 // A channel, a film, a show or an episode. One shape for all of them, so lists, favorites, the
 // history and the player all take the same thing.
 struct Entry {
@@ -60,7 +63,7 @@ struct Entry {
   // Live
   std::string epg_id;       // epg_channel_id / tvg-id
   bool archive = false;     // catch-up available
-  int archive_days = 0;
+  int archive_days = 0;     // 0..kMaxArchiveDays
   std::string catchup;         // M3U catchup type: default, append, shift, flussonic
   std::string catchup_source;  // M3U catchup-source template
   // Films and shows
