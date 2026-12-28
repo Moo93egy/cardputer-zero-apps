@@ -1,6 +1,6 @@
 # ZeroRouter: a router for the Ethernet ports
 
-**Version 0.1.1**, not in the store. [Install](#install)
+**Version 0.1.1**, waiting for review in the Cardputer Zero store, available here now. [Install](#install)
 
 ZeroRouter makes a router of the Cardputer Zero and its Ethernet ports: the built-in one and USB Ethernet adapters. You
 choose which port is the internet side; the others belong to networks behind the Zero, with their own addresses, DHCP

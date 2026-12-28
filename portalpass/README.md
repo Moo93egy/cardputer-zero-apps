@@ -1,6 +1,6 @@
 # PortalPass: sign in to Wi-Fi with a login page
 
-**Version 0.1.2**, not in the store. [Install](#install)
+**Version 0.1.2**, waiting for review in the Cardputer Zero store, available here now. [Install](#install)
 
 Some Wi-Fi networks, at work, in hotels or on campus, open only after you sign in on a web page. On the
 Cardputer Zero that page may not appear, or its login button does nothing. PortalPass finds the page, signs in
