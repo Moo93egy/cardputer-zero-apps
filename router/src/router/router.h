@@ -1,6 +1,7 @@
 // The router: compares what the settings ask for with what is there, twice a second, and changes what differs.
 #pragma once
 
+#include <deque>
 #include <functional>
 #include <map>
 #include <nlohmann/json.hpp>
@@ -42,6 +43,29 @@ class Router {
     net::Counters last;
     int64_t at = 0;
     double in = 0, out = 0;  // bytes per second
+    std::deque<std::pair<float, float>> past;  // one per second, the newest last
+  };
+  struct Reach {  // does the internet answer on this port?
+    int ms = -1, failed = 0;
+    int64_t next = 0, since = 0;
+    bool known = false, busy = false;
+    std::deque<int> past;  // the last answers in ms, -1: none
+  };
+  struct Radio {  // what NetworkManager says about a Wi-Fi port
+    int ap = -1;  // can be a hotspot: 1 yes, 0 no, -1 not known
+    bool five = false;
+    std::string network;  // the profile in use
+  };
+  struct Usage {  // of one machine, by its address
+    uint64_t up = 0, down = 0, last_up = 0, last_down = 0;
+    double up_rate = 0, down_rate = 0;
+  };
+  struct Event {
+    int64_t at;
+    std::string kind, text;
+  };
+  struct Seen {
+    int64_t first = 0, last = 0;
   };
   void switch_to(bool on);
   void clean();
@@ -66,6 +90,23 @@ class Router {
   bool ran(const std::vector<std::string>& argv, const std::string& in = "");
   bool vtysh(const std::string& commands, std::string& out);
   void rates();
+  void choose_outside();     // the main port or its backup
+  void check_internet();
+  void take(const Config& c);  // the settings from now on
+  bool usable(const std::string& key) const;
+  void read_radios();
+  void read_usage(bool force);
+  void watch();              // notes what changed, for the list of events
+  void note(const std::string& kind, const std::string& text);
+  json hints(const json& networks) const;
+  json suggestion() const;
+  json fix(const std::string& id);
+  json setup(const json& how);
+  json scan(const std::string& key);
+  const net::Port* find(const std::string& key) const;
+  json internet_state(const std::string& key) const;
+  json history() const;
+  const Config& active() const { return on_backup_ ? standby_ : config_; }
 
   net::Env env_;
   Folders dir_;
@@ -87,6 +128,17 @@ class Router {
   std::string ports_hash_;  // the plan that NetworkManager has
   int64_t agent_seen_ = 0;
   std::vector<std::pair<std::string, Reply>> waiting_;
+  bool on_backup_ = false;
+  Config standby_;  // the settings with the backup as the internet side
+  int64_t main_bad_ = 0, main_good_ = 0, radios_at_ = 0, usage_at_ = 0, watch_at_ = 0, on_since_ = 0;
+  std::map<std::string, Reach> reach_;
+  std::map<std::string, Radio> radios_;
+  std::map<std::string, Usage> usage_;
+  std::deque<Event> events_;
+  std::map<std::string, Seen> seen_;
+  std::map<std::string, std::pair<bool, bool>> ports_before_;  // plugged in, cable
+  std::string internet_before_;
+  bool watched_ = false;
 };
 
 }  // namespace zerorouter

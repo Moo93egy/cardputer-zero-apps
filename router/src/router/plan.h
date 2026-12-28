@@ -17,6 +17,7 @@ struct Live {
   std::map<std::string, std::string> ports;  // hardware address or Wi-Fi name -> "eth0"
   uint32_t out_ip = 0;                       // the Zero's address on the outside port, 0: none yet
   int out_prefix = 24;
+  std::string standby;                       // the other port to the outside (main or backup), not in use now
   std::vector<std::string> dns;              // name servers of the outside
   std::set<int> dhcp_paused;                 // networks where somebody else hands out addresses
   bool forwarding_before = false;            // the system passed packets on before we did
