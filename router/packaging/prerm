@@ -1,0 +1,13 @@
+#!/bin/sh
+set -e
+if [ "$1" = "remove" ] && [ -d /run/systemd/system ]; then
+  # Settings stay, for a later installation. Rules, routes and bridges go.
+  systemctl disable --now zerorouter.socket >/dev/null 2>&1 || true
+  systemctl stop zerorouter.service >/dev/null 2>&1 || true
+  if command -v nmcli >/dev/null 2>&1; then
+    nmcli -t -f UUID,NAME connection show 2>/dev/null | while IFS=: read -r id name; do
+      case "$name" in zerorouter-*) nmcli connection delete "$id" >/dev/null 2>&1 || true ;; esac
+    done
+  fi
+fi
+exit 0
