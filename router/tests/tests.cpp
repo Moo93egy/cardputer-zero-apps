@@ -108,55 +108,6 @@ static void test_plan() {
   CHECK(frr_conf(c, l).set.empty());
 }
 
-// What the older version saved has to work unchanged.
-static void test_old_settings() {
-  const json old = json::parse(R"({"boot":false,"tailnet":false,"revision":20,"vlans":[],"hotspots":[],"machines":[],"forwards":[],"maps":[],"routes":[],"names":[],
-    "out":{"port":"wlan0","fixed":false,"address":"","gateway":"","dns":"","nat":true,"main":true,"ssh":true},
-    "networks":[{"id":1,"name":"Network 1","address":"192.168.10.1/24","ports":["02:00:00:00:0a:01","02:00:00:00:0b:01"],"dhcp":true,"first":"","last":"","lease":3600,"internet":true,"reach":false,"open":false,"no_gateway":false,"limit":0},
-                {"id":2,"name":"Network 2","address":"192.168.20.1/24","ports":["02:00:00:00:0e:01"],"dhcp":true,"first":"","last":"","lease":3600,"internet":true,"reach":false,"open":false,"no_gateway":false,"limit":0}],
-    "dyn":{"protocol":"off","announce":true,"inside":false,"area":"0.0.0.0","key":"","hello":10,"dead":40,"own_as":65001,"peer_as":65000,"peer":""},
-    "web":{"on":true,"port":80,"outside":false,"tailscale":false,"password":"kept"}})");
-  Config c = from_json(old);
-  CHECK(check(c).empty());
-  const json now = to_json(c);
-  for (const auto& [k, v] : old.items()) {
-    if (k == "networks") for (size_t i = 0; i < v.size(); ++i) for (const auto& [f, x] : v[i].items()) CHECK(now[k][i][f] == x);
-    else if (v.is_object()) for (const auto& [f, x] : v.items()) CHECK(now[k][f] == x);
-    else CHECK(now[k] == v);
-  }
-  CHECK(!c.advanced && c.probe && !c.networks[0].guest);
-}
-
-static void test_setup() {
-  Config c;
-  CHECK(!quick_setup(c, {{"from", "wlan0"}}, {}).empty() && !quick_setup(c, {{"from", A}, {"to", {A}}}, {}).empty());
-  CHECK(quick_setup(c, {{"from", "wlan0"}, {"to", {A, B}}}, {"192.168.10.0/24"}).empty());
-  CHECK(c.networks.size() == 1 && c.networks[0].address == "192.168.11.1/24" && c.networks[0].dhcp && c.networks[0].internet && c.out.nat);
-  // It repairs what is there, and keeps the rest.
-  c = sample();
-  c.networks[0].dhcp = c.networks[0].internet = false, c.machines = {{"00:1b:1b:00:00:01", "PLC", "192.168.20.7", false}};
-  CHECK(quick_setup(c, {{"from", "wlan0"}, {"to", {A, E0}}}, {}).empty());
-  CHECK(c.out.port == "wlan0" && c.networks.size() == 2 && c.networks[0].dhcp && c.networks[0].internet && c.networks[1].ports.size() == 1 && c.machines.size() == 1);
-  // A dongle joins a Wi-Fi, another one is the hotspot.
-  const std::string d1 = "wl00c0caa1b2c3", d2 = "wl00c0caa1b2c4";
-  CHECK(good_key(d1));
-  CHECK(!quick_setup(c, {{"from", d1}, {"to", {d2}}}, {}).empty());  // a hotspot needs a name
-  CHECK(quick_setup(c, {{"from", d1}, {"wifi_name", "Cafe"}, {"wifi_password", "long enough"}, {"to", {A, d2}}, {"hotspot", {{"name", "Zero"}, {"password", "long enough"}, {"five", true}}}}, {}).empty());
-  const json p = nm_plan(c, {{A, "usb0"}, {B, "usb1"}, {d1, "wlan1"}, {d2, "wlan2"}}).add;
-  const std::string plan = p.dump();
-  CHECK(has(plan, "\"zerorouter-outside\",\"ifname\",\"wlan1\"") && has(plan, "\"ssid\",\"Cafe\"") && has(plan, "\"ifname\",\"wlan2\"") && has(plan, "\"802-11-wireless.channel\",\"36\""));
-  CHECK(!has(plan, "\"ifname\",\"wl00"));
-  c.networks[0].guest = true, c.networks[0].limit_up = 8;
-  Live l;
-  l.ports = {{A, "usb0"}, {d1, "wlan1"}}, l.standby = "eth0";
-  const std::string rules = nft_rules(c, l);
-  CHECK(has(rules, "iifname { \"zr1\" } goto guest") && has(rules, "limit rate over 1000 kbytes/second") && has(rules, "iifname \"eth0\" goto outside"));
-  c.dns = "9.9.9.9 1.1.1.1";
-  CHECK(check(c).empty() && c.dns == "9.9.9.9, 1.1.1.1" && has(dnsmasq_conf(c, l, "x"), "server=9.9.9.9@wlan1\nserver=1.1.1.1@wlan1\n"));
-  c.dns = "9.9.9.9\nx";
-  CHECK(!check(c).empty());
-}
-
 static void test_web() {
   using namespace web;
   CHECK(hex(sha256("abc")) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
@@ -254,86 +205,8 @@ static void test_router() {
   std::filesystem::remove_all(dir);
 }
 
-// Hints with a cure, the internet check, and the backup.
-static void test_help() {
-  char dir[] = "/tmp/zerorouter-test-XXXXXX";
-  if (!mkdtemp(dir)) std::abort();
-  int64_t now = 100000;
-  std::map<std::string, int> answers{{"eth0", 12}, {"wlan0", 30}};
-  bool somebody = false;
-  Env e;
-  e.real = false;
-  e.ports = [] { return std::vector<Port>{{E0, "eth0", "", false, true, true, 100, 1}, {A, "usb0", "", false, false, true, 1000, 1}, {"wlan0", "wlan0", "", true, true, true, 0, 1}}; };
-  e.address = [](const std::string& i) { return i == "eth0" ? Address{ip("10.0.0.100"), 24} : i == "wlan0" ? Address{ip("172.16.0.9"), 24} : i == "zr1" ? Address{ip("192.168.10.1"), 24} : Address{}; };
-  e.gateway = [](const std::string& i) { return i == "eth0" ? ip("10.0.0.1") : i == "wlan0" ? ip("172.16.0.1") : 0u; };
-  e.neighbours = [&] { return somebody ? std::map<uint32_t, Neighbour>{{ip("192.168.10.7"), {"00:1b:1b:00:00:01", "zr1"}}} : std::map<uint32_t, Neighbour>{}; };
-  e.counters = [](const std::string&) { return Counters{}; };
-  uint64_t bytes = 1000;
-  e.run = [&](const std::vector<std::string>& a, const std::string&, std::string& out) {
-    if (a[0] == "nft") return out = R"({"nftables":[{"metainfo":{}},{"set":{"name":"up","elem":[{"elem":{"val":"192.168.10.7","counter":{"packets":1,"bytes":)" + std::to_string(bytes) + "}}}]}}]}", 0;
-    if (a[0] == "nmcli" && a[4] == "device" && a[5] == "wifi") return out = "70:2437 MHz:WPA2:My\\:Net\n90:5180 MHz:WPA2:Fast\n40:2437 MHz::Fast\n", 0;
-    if (a[0] == "nmcli" && a[3].find("WIFI") != std::string::npos) return out = "GENERAL.CONNECTION:My Net\nWIFI-PROPERTIES.AP:no\nWIFI-PROPERTIES.5GHZ:yes\n", 0;
-    return -1;
-  };
-  e.read = [](const std::string&) { return std::string(); };
-  e.write = [](const std::string&, const std::string&) { return true; };
-  e.search_dhcp = [](const std::string&, const std::function<void(Search)>& done) { done({}); };
-  e.taken = [](const std::string&, const std::vector<uint32_t>&) { return std::set<uint32_t>{}; };
-  e.probe = [&](const std::string& i, const std::function<void(int)>& done) { done(answers[i]); };
-  e.now_ms = [&] { return now; };
-  e.unix_time = [&] { return now / 1000; };
-  Router r(e, {dir, dir});
-  const auto ask = [&](const json& q) {
-    json a;
-    r.request(q, [&](const json& j) { a = j; });
-    return a;
-  };
-  const auto wait = [&](int seconds) { for (int i = 0; i < seconds * 2; ++i) now += 500, r.tick(); };
-  r.tick();
-  json s = ask({{"do", "status"}});
-  CHECK(s["hints"][0]["id"] == "setup" && s["set_up"] == false && s["suggestion"]["from"] == E0 && s["suggestion"]["to"] == json{A});
-  s = ask({{"do", "setup"}, {"from", E0}, {"to", {A}}, {"web", true}, {"web_password", "long enough"}});
-  CHECK(s["ok"] == true && s["on"] == true && s["web"]["password"] == true && s["web"]["urls"][0] == "http://192.168.10.1");
-  wait(3);
-  s = ask({{"do", "status"}});
-  CHECK(s["outside"]["online"]["state"] == "yes" && s["outside"]["online"]["ms"] == 12 && s["state"] == "on");
-  // 0.1.0 said "Working" here.
-  json c = ask({{"do", "config"}})["config"];
-  c["networks"][0]["dhcp"] = false, c["out"]["backup"] = "wlan0";
-  CHECK(ask({{"do", "set"}, {"config", c}})["ok"] == true);
-  s = ask({{"do", "status"}});
-  CHECK(s["state"] == "waiting" && s["hints"][0]["id"] == "dhcp:1" && s["text"] == s["hints"][0]["text"]);
-  CHECK(ask({{"do", "fix"}, {"id", "dhcp:1"}})["hints"].empty() && ask({{"do", "fix"}, {"id", "dhcp:9"}})["ok"] == false);
-  // The internet goes away, and comes back.
-  answers["eth0"] = -1, wait(45);
-  s = ask({{"do", "status"}});
-  CHECK(s["outside"]["on_backup"] == true && s["outside"]["port"] == "wlan0" && s["state"] == "on");
-  answers["eth0"] = 15, wait(10);
-  CHECK(ask({{"do", "status"}})["outside"]["on_backup"] == true);  // not at the first sign
-  wait(30);
-  CHECK(ask({{"do", "status"}})["outside"]["on_backup"] == false);
-  answers["eth0"] = answers["wlan0"] = -1, wait(60);
-  s = ask({{"do", "status"}});
-  CHECK(s["state"] == "waiting" && s["outside"]["online"]["state"] == "none" && s["outside"]["on_backup"] == false);
-  // Who used how much, also when the counters start again.
-  somebody = true, wait(3);
-  ask({{"do", "machines"}}), bytes = 5000, now += 2000;
-  CHECK(ask({{"do", "machines"}})["machines"][0]["up"] == 5000);
-  bytes = 100, now += 2000;
-  CHECK(ask({{"do", "machines"}})["machines"][0]["up"] == 5100);
-  const std::string events = ask({{"do", "events"}}).dump();
-  CHECK(has(events, "joined for the first time") && has(events, "Internet is back on Built-in port"));
-  CHECK(ask({{"do", "history"}})["series"]["outside"]["in"].size() > 10);
-  const json near = ask({{"do", "scan"}, {"port", "wlan0"}})["networks"];
-  CHECK(near.size() == 2 && near[0]["name"] == "Fast" && near[0]["five"] == true && near[1]["name"] == "My:Net");
-  std::filesystem::remove_all(dir);
-}
-
 int main() {
   test_config();
-  test_old_settings();
-  test_setup();
-  test_help();
   test_plan();
   test_web();
   test_router();

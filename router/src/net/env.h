@@ -13,7 +13,7 @@
 namespace zerorouter::net {
 
 struct Port {
-  std::string key;    // hardware address, or a name for Wi-Fi (see router/config.h)
+  std::string key;    // hardware address, or the name for Wi-Fi (see router/config.h)
   std::string iface;  // "eth0"
   std::string model;  // "USB 10/100/1000 LAN"
   bool wifi = false;
@@ -21,7 +21,6 @@ struct Port {
   bool cable = false;
   int speed = 0;        // Mbit/s
   int64_t changes = 0;  // goes up each time a cable is plugged in or out
-  std::string driver = "";  // "r8152"
 };
 struct Address {
   uint32_t ip = 0;
@@ -64,9 +63,6 @@ struct Env {
   // Asks on the port, as a new machine would, whether somebody hands out addresses. Takes some seconds.
   std::function<void(const std::string& iface, std::function<void(Search)>)> search_dhcp;
   std::function<std::set<uint32_t>(const std::string& iface, const std::vector<uint32_t>&)> taken;  // who else has them (ARP)
-  // Opens a connection to a well-known address over this interface. The answer is the time it took in ms, or -1.
-  std::function<void(const std::string& iface, std::function<void(int)>)> probe;
-  std::function<bool(const std::string& iface, const std::string& mac)> wake;  // Wake on LAN
   std::function<int64_t()> now_ms;  // steady
   std::function<int64_t()> unix_time;
   bool real = true;  // false: no programs and no sockets (demo, unit tests)

@@ -63,8 +63,7 @@ std::vector<Port> read_ports() {
     if (std::atoi(read_file(dir + "/type").c_str()) != 1) continue;  // 1: Ethernet, and Wi-Fi
     Port p;
     p.iface = name, p.wifi = exists(dir + "/wireless") || exists(dir + "/phy80211");
-    // The address of a Wi-Fi interface may be a random one, that of its radio stays.
-    p.key = lower(line_of(dir + (p.wifi ? "/phy80211/macaddress" : "/address")));
+    p.key = p.wifi ? name : lower(line_of(dir + "/address"));
     if (!p.wifi && mac_from_text(p.key).empty()) continue;
     char real[PATH_MAX];
     if (realpath((dir + "/device").c_str(), real)) {
@@ -73,7 +72,6 @@ std::vector<Port> read_ports() {
       // The Zero's own port sits at the first place of its inner USB hub; adapters come after it.
       p.built_in = p.wifi ? !exists(usb + "/devpath") : !exists(usb + "/devpath") || line_of(usb + "/devpath") == "1.1";
     }
-    if (const ssize_t n = readlink((dir + "/device/driver").c_str(), real, sizeof(real) - 1); n > 0) p.driver = std::string(real, static_cast<size_t>(n)), p.driver.erase(0, p.driver.rfind('/') + 1);
     // Reading these fails while the port is switched off.
     p.cable = std::atoi(read_file(dir + "/carrier").c_str()) == 1;
     p.speed = p.cable && !p.wifi ? std::max(0, std::atoi(read_file(dir + "/speed").c_str())) : 0;
@@ -82,12 +80,6 @@ std::vector<Port> read_ports() {
   }
   closedir(d);
   std::sort(out.begin(), out.end(), [](const Port& a, const Port& b) { return std::make_tuple(a.wifi, !a.built_in, a.iface) < std::make_tuple(b.wifi, !b.built_in, b.iface); });
-  bool first = true;
-  for (auto& p : out) {
-    if (!p.wifi) continue;
-    if (p.built_in && first) p.key = "wlan0", first = false;
-    else p.key.erase(std::remove(p.key.begin(), p.key.end(), ':'), p.key.end()), p.key = p.key.empty() ? p.iface : "wl" + p.key;
-  }
   return out;
 }
 
@@ -295,67 +287,6 @@ class DhcpSearch {
   uint8_t mac_[6]{};
   std::function<void(Search)> done_;
 };
-
-// Is the internet there? Opens a connection to two well-known addresses and closes it again. Nothing is sent.
-class Prober {
- public:
-  explicit Prober(Loop& loop) : loop_(loop) {}
-  void start(const std::string& iface, std::function<void(int)> done) {
-    end(-1);
-    done_ = std::move(done), began_ = steady_ms();
-    const char* own = std::getenv("ZEROROUTER_PROBE");  // "address:port ...", for the test lab
-    std::stringstream list(own ? own : "1.1.1.1:443 9.9.9.9:443");
-    for (std::string s; list >> s;) {
-      const size_t c = s.find(':');
-      sockaddr_in to{};
-      to.sin_family = AF_INET, to.sin_port = htons(static_cast<uint16_t>(std::atoi(s.c_str() + c + 1)));
-      const int fd = socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
-      if (fd < 0) continue;
-      if (inet_pton(AF_INET, s.substr(0, c).c_str(), &to.sin_addr) != 1 || setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE, iface.c_str(), static_cast<socklen_t>(iface.size())) != 0 ||
-          (connect(fd, reinterpret_cast<const sockaddr*>(&to), sizeof(to)) != 0 && errno != EINPROGRESS)) {
-        close(fd);
-        continue;
-      }
-      if (const uint64_t id = loop_.add(fd, EPOLLOUT, [this, fd](uint32_t) { hear(fd); })) io_[fd] = id;
-    }
-  }
-  void step() {
-    if (done_ && (io_.empty() || steady_ms() - began_ > 4000)) end(-1);
-  }
-
- private:
-  void hear(int fd) {
-    int error = 0;
-    socklen_t len = sizeof(error);
-    getsockopt(fd, SOL_SOCKET, SO_ERROR, &error, &len);
-    // "Refused" is an answer as well.
-    if (!error || error == ECONNREFUSED) return end(static_cast<int>(std::max<int64_t>(1, steady_ms() - began_)));
-    loop_.remove(io_[fd]), io_.erase(fd);
-  }
-  void end(int ms) {
-    for (const auto& [fd, id] : io_) loop_.remove(id);
-    io_.clear();
-    if (const auto d = std::move(done_)) done_ = nullptr, d(ms);
-  }
-  Loop& loop_;
-  std::map<int, uint64_t> io_;
-  int64_t began_ = 0;
-  std::function<void(int)> done_;
-};
-
-bool wake_up(const std::string& iface, const std::string& mac) {
-  uint8_t m[6];
-  const int fd = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0), yes = 1;
-  if (fd < 0) return false;
-  sockaddr_in to{};
-  to.sin_family = AF_INET, to.sin_port = htons(9), to.sin_addr.s_addr = INADDR_BROADCAST;
-  std::string b(6, '\xFF');
-  bool ok = mac_to_bytes(mac, m) && setsockopt(fd, SOL_SOCKET, SO_BROADCAST, &yes, sizeof(yes)) == 0 && setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE, iface.c_str(), static_cast<socklen_t>(iface.size())) == 0;
-  for (int i = 0; ok && i < 16; ++i) b.append(reinterpret_cast<const char*>(m), 6);
-  ok = ok && sendto(fd, b.data(), b.size(), 0, reinterpret_cast<const sockaddr*>(&to), sizeof(to)) == static_cast<ssize_t>(b.size());
-  close(fd);
-  return ok;
-}
 }  // namespace
 
 bool Child::start(const std::vector<std::string>& argv, int fd, bool plain) {
@@ -420,10 +351,7 @@ uint32_t parse_gateway(const std::string& text, const std::string& iface) {
 Env system_env(Loop& loop) {
   Env e;
   const auto search = std::make_shared<DhcpSearch>(loop);
-  const auto prober = std::make_shared<Prober>(loop);
-  e.ports = [search, prober] { return search->step(), prober->step(), read_ports(); };
-  e.probe = [prober](const std::string& i, std::function<void(int)> done) { prober->start(i, std::move(done)); };
-  e.wake = wake_up;
+  e.ports = [search] { return search->step(), read_ports(); };
   e.address = read_address;
   e.gateway = [](const std::string& i) { return i.empty() ? 0 : parse_gateway(read_file("/proc/net/route"), i); };
   e.neighbours = [] { return parse_arp(read_file("/proc/net/arp")); };

@@ -3,7 +3,7 @@
 # NetworkManager, dnsmasq, nftables and FRRouting. Nothing of this machine's own network is touched.
 #   sudo tools/net-lab.sh <folder with zerorouterd, zerorouter-agent, zerorouter-web>
 # LAB_ROOT: a folder with Debian 13 (debootstrap), to use its versions of the programs. It needs a user with uid 1000.
-# LAB_ONLY="rules cables web routes help vlan": only these parts. Several labs can run at the same time.
+# LAB_ONLY="rules cables web routes vlan": only these parts. Several labs can run at the same time.
 set -u
 [ "$(id -u)" = 0 ] || { echo "needs root"; exit 1; }
 # Processes and mounts of its own: when the script ends, everything of the lab is gone.
@@ -67,7 +67,7 @@ z nmcli dev set wan9 managed no
 
 daemon() {
   z setpriv --reuid 1000 --regid 1000 --init-groups --inh-caps +net_admin,+net_raw,+net_bind_service --ambient-caps +net_admin,+net_raw,+net_bind_service --bounding-set -all,+net_admin,+net_raw,+net_bind_service --no-new-privs \
-    env ZEROROUTER_IFACES=eth0,usb0,usb1,usb7 ZEROROUTER_PROBE=203.0.113.1:80 ZEROROUTER_SOCKET=/run/zr/sock ZEROROUTER_PROGRAMS=/mnt/bin STATE_DIRECTORY=/run/zrstate RUNTIME_DIRECTORY=/run/zr /mnt/bin/zerorouterd >>$W/daemon.log 2>&1 &
+    env ZEROROUTER_IFACES=eth0,usb0,usb1,usb7 ZEROROUTER_SOCKET=/run/zr/sock ZEROROUTER_PROGRAMS=/mnt/bin STATE_DIRECTORY=/run/zrstate RUNTIME_DIRECTORY=/run/zr /mnt/bin/zerorouterd >>$W/daemon.log 2>&1 &
   DAEMON=$!; RUNNING="$RUNNING $DAEMON"; until_ 5 z test -S /run/zr/sock; }
 agent() { moo env ZEROROUTER_SOCKET=/run/zr/sock /mnt/bin/zerorouter-agent >>$W/agent.log 2>&1 & AGENT=$!; RUNNING="$RUNNING $AGENT"; }
 lease() { in_ "$1" timeout "${2:-12}" busybox udhcpc -i eth0 -n -q -t "${3:-8}" -T 1 -s $W/udhcpc.sh >$W/udhcpc.log 2>&1; }
@@ -194,38 +194,6 @@ if part routes; then
     try RIP "{'protocol':'rip','key':''}" rip -c 'router rip' -c 'network eth0' -c 'network lo' -c 'timers basic 5 15 10'
     for d in mgmtd zebra ospfd ripd bgpd; do z sh -c "[ -f /run/frr/$d.pid ] && awk '/VmRSS/{print \"        memory $d \" \$2 \" kB\"}' /proc/\$(cat /run/frr/$d.pid)/status"; done
   else echo "  (no FRRouting here)"; fi
-fi
-
-if part help; then
-  until_ 10 test "$(state outside.online.state)" = yes; is "the internet answers" "$(state outside.online.state)" yes
-  profile() { z nmcli -t -f NAME,UUID con show | grep "^$1:"; }
-  BEFORE=$(profile zerorouter-zr1)
-  is "a guest network with a limit is saved" "$(change "c['networks'][1].update({'guest':True,'no_gateway':False,'limit_up':20}); c['networks'][0]['reach']=True")" true; sleep 1
-  ip -n zrm2 route replace default via 192.168.20.1
-  is "a guest reaches the internet" "$(hello zrm2 203.0.113.1 80)" "10.0.0.100 zrisp"
-  is "but not the other network" "$(hello zrm2 "$M1" 80)" ""; no_ "nor private addresses outside" in_ zrm2 sh -c "timeout 3 ncat --recv-only -w 2 10.0.0.1 80 | grep ."
-  in_ zrisp iperf3 -s -1 -D >/dev/null; RATE=$(in_ zrm2 iperf3 -c 203.0.113.1 -O 2 -t 3 -J | python3 -c 'import json,sys; print(int(json.load(sys.stdin)["end"]["sum_received"]["bits_per_second"]/1e6))')
-  if [ "$RATE" -ge 12 ] && [ "$RATE" -le 22 ]; then ok "limit of 20 Mbit/s from the machines: $RATE"; else bad "limit of 20 Mbit/s from the machines" "$RATE"; fi
-  UP=$(ask '{"do":"machines"}' | python3 -c 'import json,sys; print(max([int(m.get("up",0)) for m in json.load(sys.stdin)["machines"] if m["ip"]=="192.168.20.50"]+[0])>>20)')
-  if [ "$UP" -ge 9 ] && [ "$UP" -le 18 ]; then ok "a machine's traffic is counted: $UP MB"; else bad "a machine's traffic is counted" "$UP MB"; fi
-  change "c['networks'][1]['ports']=[]" >/dev/null; sleep 2
-  is "a change of one network leaves the other alone" "$(profile zerorouter-zr1)" "$BEFORE"
-  # A second way to the internet. The first one keeps its cable and still loses the internet.
-  ip link add usb7 netns zrzero address 02:00:00:00:0c:01 type veth peer name eth1 netns zrother; ip -n zrother link set eth1 up; ip -n zrother addr add 10.8.0.1/24 dev eth1
-  in_ zrother dnsmasq --conf-file=/dev/null --pid-file= --no-daemon --port=0 --interface=eth1 --bind-interfaces --dhcp-range=10.8.0.50,10.8.0.60,1h --dhcp-leasefile=$W/other.leases >/dev/null 2>&1 & RUNNING="$RUNNING $!"
-  is "a backup is saved" "$(change "c['out']['backup']='02:00:00:00:0c:01'")" true
-  yes_ "the backup gets an address" until_ 25 sh -c "ip -n zrzero -4 addr show usb7 | grep -q 10.8.0"
-  is "the first way is still used" "$(hello zrm1 203.0.113.1 80 | cut -d' ' -f2)" zrisp
-  ip -n zrisp addr del 203.0.113.1/32 dev lo; in_ zrisp nft 'add table ip gone; add chain ip gone f { type filter hook forward priority 0; policy drop; }'
-  yes_ "the backup takes over" until_ 60 sh -c "ip netns exec zrm1 timeout 2 ncat --recv-only -w 1 203.0.113.1 80 | grep -q zrother"
-  ip -n zrisp addr add 203.0.113.1/32 dev lo
-  yes_ "and hands back" until_ 60 sh -c "ip netns exec zrm1 timeout 2 ncat --recv-only -w 1 203.0.113.1 80 | grep -q zrisp"
-  has "events tell about it" "$(ask '{"do":"events"}')" "Internet is back"
-  # The guided setup turns everything around.
-  is "guided setup" "$(ask "{\"do\":\"setup\",\"from\":\"02:00:00:00:0c:01\",\"to\":[\"$A\",\"$B\"],\"web\":true,\"web_password\":\"correct horse\"}" | get on)" true
-  yes_ "both machines are in one network" until_ 25 sh -c "ip -n zrzero link show usb1 | grep -q 'master zr1'"
-  until_ 20 lease zrm2 4 3; is "and get internet the new way" "$(hello zrm2 203.0.113.1 80 | cut -d' ' -f2)" zrother
-  yes_ "the web page is on" in_ zrm2 curl -s -m 3 http://192.168.10.1/
 fi
 
 if part vlan; then

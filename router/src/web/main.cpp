@@ -50,7 +50,7 @@ class Site {
     if (what == "login") return login(q, who, now);
     if (!sessions_.valid(token, now)) return answer(401, "application/json", R"({"ok":false,"error":"Sign in first"})");
     if (what == "logout") return sessions_.close(token), answer(200, "application/json", R"({"ok":true})", cookie("", 0));
-    static const std::set<std::string> allowed{"status", "config", "set", "machines", "routes", "rules", "switch", "password", "history", "setup", "fix", "scan", "events", "wake", "ping"};
+    static const std::set<std::string> allowed{"status", "config", "set", "machines", "routes", "rules", "switch", "password"};
     if (!allowed.count(what)) return answer(403, "application/json", R"({"ok":false,"error":"Not from the web page"})");
     json a = link_->call(q);
     if (a.contains("config")) a["config"]["web"].erase("password");
