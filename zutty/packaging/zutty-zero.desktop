@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Zutty
+Comment=Serial, SSH, Telnet and raw terminal
+Exec=/usr/share/APPLaunch/bin/zutty-zero
+Terminal=false
+Icon=share/images/zutty-zero.png
+Type=Application
+Categories=System;
