@@ -144,7 +144,7 @@ curl -fLo /tmp/zutty-zero.deb https://raw.githubusercontent.com/Moo93egy/cardput
 **SiteBox** 0.1.0, only here
 
 ```sh
-curl -fLo /tmp/sitebox.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/@COMMIT@/dist/sitebox_0.1.0_arm64.deb && sudo apt install -y /tmp/sitebox.deb
+curl -fLo /tmp/sitebox.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/9521ed17c5a22cf0df005969026accedcd9f2281/dist/sitebox_0.1.0_arm64.deb && sudo apt install -y /tmp/sitebox.deb
 ```
 
 **LabDash** 0.3.0, only here
