@@ -88,7 +88,7 @@ ok "nothing is passed on" "[ \$(cat /proc/sys/net/ipv4/ip_forward) = 0 ]"
 until_ 40 "[ \$(systemctl is-active zerorouter.service) = inactive ]"
 ok "switched off it ends by itself" "[ \$(systemctl is-active zerorouter.service) = inactive ]"
 ok "the app can start it again" "systemctl is-active zerorouter.socket && ask '{\"do\":\"status\"}'"
-[ $bad = 0 ] || { journalctl -u zerorouter --no-pager -o cat | tail -30; cat /tmp/agent.log; head -12 /tmp/frr.log; tail -5 /tmp/frr.log; nmcli dev; nmcli con; nft list table inet zerorouter; }
+[ $bad = 0 ] || { ask '{"do":"routes"}' | grep -o "\"note.*"; vtysh -c "show version" 2>&1 | head -3; ls -ld /run/frr; journalctl -u zerorouter --no-pager -o cat | grep -v "pam_unix\|user info" | tail -30; cat /tmp/agent.log; head -12 /tmp/frr.log; tail -5 /tmp/frr.log; nmcli dev; nmcli con; nft list table inet zerorouter; }
 exit $bad
 S
 $CZ ssh "$(cat "$OUT/vm-steps.sh")" | tee "$OUT/vm-test.txt"
