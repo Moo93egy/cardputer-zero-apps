@@ -20,7 +20,7 @@ and rules. You manage it on the screen or from a browser.
 Paste this into a terminal on the Cardputer Zero:
 
 ```sh
-INSTALL_COMMAND
+curl -fLo /tmp/zerorouter.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/64e39b037aef86490fe72525acd6a67a45125ee4/dist/zerorouter_0.1.0_arm64.deb && sudo apt install -y /tmp/zerorouter.deb
 ```
 
 ## Use
