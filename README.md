@@ -43,6 +43,7 @@ Each app has its own folder, and its README explains the keys and features.
 | **SiteBox** | The small server for setting up switches and PLCs: DHCP, TFTP and FTP, time (NTP) and syslog on the Ethernet port | [`sitebox/`](sitebox/) | [`dist/`](dist/) |
 | **ZeroFlasher** | Writes firmware to ESP32 boards over USB, backs them up, and has a serial monitor | [`zeroflasher/`](zeroflasher/) | [`dist/`](dist/) |
 | **LabDash** | The whole homelab on one screen: Proxmox, Home Assistant, TrueNAS, Jellyfin, Wazuh, Hermes Agent, Pi-hole, Docker and more | [`homelab-dashboard/`](homelab-dashboard/) | [`dist/`](dist/) |
+| **PortalPass** | Signs in to Wi-Fi networks with a login page and says why it fails | [`portalpass/`](portalpass/) | [`dist/`](dist/) |
 | **ZeroLink** | Phone companion for Android, and for iPhone in the browser: Wi-Fi setup, app installs, files and device info | [`companion/`](companion/) | [`dist/`](dist/), with the [Android app](https://github.com/Moo93egy/cardputer-zero-apps/raw/main/dist/ZeroLink.apk) |
 
 ## Install
@@ -151,6 +152,12 @@ curl -fLo /tmp/sitebox.deb https://raw.githubusercontent.com/Moo93egy/cardputer-
 
 ```sh
 curl -fLo /tmp/labdash.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/bc8a8094ec96b3b8f27f3e0f878de9397f0551d1/dist/labdash_0.3.0_arm64.deb && sudo apt install -y /tmp/labdash.deb
+```
+
+**PortalPass** 0.1.2, only here
+
+```sh
+curl -fLo /tmp/portalpass.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/6e6ec2a63545501432ee6692286e58eb6aa06bd2/dist/portalpass_0.1.2_arm64.deb && sudo apt install -y /tmp/portalpass.deb
 ```
 
 **ZeroLink** 0.6.0, store review pending
