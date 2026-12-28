@@ -131,6 +131,52 @@ bool LiveList::on_key(const KeyEvent& k) {
   return list_.handle_key(k);
 }
 
+// ---------- menus ----------
+
+void save_now(App& app, const Worker::Alive& alive, std::function<void(json&)> edit, const std::string& said) {
+  app.change(alive, std::move(edit), [&app, said](const std::string& e) { e.empty() ? app.info(said) : app.error(e); });
+}
+
+namespace {
+class MenuScreen : public LiveList {
+ public:
+  MenuScreen(App& app, std::function<Menu(const Worker::Alive&)> read) : LiveList(app, "", "Enter: open"), read_(std::move(read)) { fill(); }
+
+ protected:
+  void refresh() override {
+    app_.refresh(alive_, [this](bool ok) {
+      loaded();
+      if (ok) fill();
+    });
+  }
+  void open(size_t row) override {
+    if (row < menu_.lines.size() && menu_.lines[row].open) menu_.lines[row].open();
+  }
+
+ private:
+  void fill() {
+    if (!app_.config.is_object() || !app_.status.contains("ports")) return;
+    menu_ = read_(alive_);
+    if (menu_.lines.empty()) {
+      if (app_.nav->top() == this) app_.nav->pop();
+      return;
+    }
+    header_.set_title(menu_.title);
+    foot(menu_.foot);
+    std::vector<ListView::Row> rows;
+    for (const auto& l : menu_.lines) {
+      rows.push_back({l.text, l.now, false, 0, 0});
+      rows.back().icon = l.icon, rows.back().icon_color = color::kAccent;
+    }
+    list_.set_rows(std::move(rows), true);
+  }
+  std::function<Menu(const Worker::Alive&)> read_;
+  Menu menu_;
+};
+}  // namespace
+
+std::unique_ptr<Screen> make_menu_screen(App& app, std::function<Menu(const Worker::Alive&)> read) { return std::make_unique<MenuScreen>(app, std::move(read)); }
+
 // ---------- entries ----------
 
 namespace {

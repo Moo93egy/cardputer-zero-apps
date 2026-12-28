@@ -1,6 +1,6 @@
 {
   "package_name": "zerorouter",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "app_name": "ZeroRouter",
   "bin_name": "zerorouter",
   "description": "Router for the Ethernet ports and Wi-Fi, set up with two questions. Any port can be the internet side, the others are networks of their own with DHCP, VLANs, firewall, 1:1 addresses and OSPF, BGP or RIP. Managed on the screen or from a browser.",

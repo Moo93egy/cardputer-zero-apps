@@ -117,3 +117,6 @@ pre { font-size: 12px; margin: 12px 0 0; }
   .map { flex-direction: column; } .map .wire { width: 2px; height: 18px; flex: none; min-width: 0; } .map .wire.on::after { animation: none; display: none; }
   .port { width: calc(50% - 5px); }
 }
+details { margin: 14px 0; }
+summary { cursor: pointer; color: var(--accent); font-size: 14px; padding: 4px 0; }
+details[open] > summary { margin-bottom: 10px; }

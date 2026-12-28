@@ -43,6 +43,8 @@ const [url, password] = process.argv.slice(2), shots = process.env.PAGE_SHOTS;
   await name.fill('Office <b>1</b>'); await button('Save').first().click(); await said('Saved');
   await page.getByRole('heading', { name: 'Office <b>1</b>' }).waitFor();
   await name.fill(old); await button('Save').first().click(); await page.getByRole('heading', { name: old, exact: true }).waitFor();
+  await page.getByLabel('Upload limit').first().waitFor({ state: 'hidden' }); await page.getByText('More settings').first().click(); await page.getByLabel('Upload limit').first().fill('7'); await button('Save').first().click(); await said('Saved');
+  await page.getByText('More settings').first().click(); if (await page.getByLabel('Upload limit').first().inputValue() !== '7') wrong.push('the folded settings are not saved');
   await shot('networks');
 
   await tab('Rules');

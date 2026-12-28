@@ -224,7 +224,7 @@ std::string check(Config& c) {
     if (m.ip.empty()) continue;
     if (!ip_from_text(m.ip, a)) return "An address must look like 192.168.10.20";
     const Network* n = network_of(c, a);
-    if (!n) return m.ip + " is in none of your networks";
+    if (!n) return m.ip + (m.name.empty() ? "" : " (" + m.name + ")") + " is in none of your networks";
     address_from_text(n->address, b, q);
     if (a == b) return m.ip + " is the Zero's own address";
     if (a == (b & mask_of(q)) || a == (b | ~mask_of(q))) return m.ip + " can't be given to a machine";

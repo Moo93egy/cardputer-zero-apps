@@ -37,6 +37,21 @@ struct EntryKind {
 };
 std::unique_ptr<Screen> make_entries_screen(App& app, EntryKind kind);
 
+// Changes one setting right away and says so, without a form.
+void save_now(App& app, const Worker::Alive& alive, std::function<void(json&)> edit, const std::string& said = "Saved");
+
+// A short menu: each line says how it is set now and leads one step deeper. It is asked for its lines again every second.
+struct MenuLine {
+  std::string text, now;  // `now` on the right
+  Icon icon;
+  std::function<void()> open;
+};
+struct Menu {
+  std::string title, foot;
+  std::vector<MenuLine> lines;  // none: what the menu was about is gone, and it closes
+};
+std::unique_ptr<Screen> make_menu_screen(App& app, std::function<Menu(const Worker::Alive&)> read);
+
 // A screen with a list that is filled again every second.
 class LiveList : public Screen {
  public:

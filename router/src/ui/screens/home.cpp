@@ -13,11 +13,12 @@ struct Item {
   Icon icon;
   std::unique_ptr<Screen> (*open)(App&);
 };
-// The first five are the simple mode.
-constexpr int kSimple = 5, kAll = 10;
-const Item kList[kAll] = {{"Set up", Icon::Setup, make_setup_screen}, {"Machines", Icon::Machines, make_machines_screen}, {"Traffic", Icon::Traffic, make_traffic_screen},
-                          {"Web page", Icon::Web, make_connect_screen}, {"Settings", Icon::Settings, make_settings_screen}, {"Ports", Icon::Ports, make_ports_screen},
-                          {"Networks", Icon::Networks, make_networks_screen}, {"Rules", Icon::Rules, make_rules_screen}, {"Routes", Icon::Routes, make_routes_screen}, {"Events", Icon::Events, make_events_screen}};
+// Simple: a row of tiles. Advanced: a menu in two columns, everything else is deeper.
+constexpr int kSimple = 5, kMenu = 6;
+const Item kTiles[kSimple] = {{"Set up", Icon::Setup, make_setup_screen}, {"Machines", Icon::Machines, make_machines_screen}, {"Traffic", Icon::Traffic, make_traffic_screen},
+                              {"Web page", Icon::Web, make_connect_screen}, {"Settings", Icon::Settings, make_settings_screen}};
+const Item kLines[kMenu] = {{"Ports", Icon::Ports, make_ports_screen}, {"Networks", Icon::Networks, make_networks_screen}, {"Machines", Icon::Machines, make_machines_screen},
+                            {"Rules", Icon::Rules, make_rules_screen}, {"Routes", Icon::Routes, make_routes_screen}, {"Settings", Icon::Settings, make_settings_screen}};
 constexpr int kDots = 3;
 
 lv_obj_t* box(lv_obj_t* parent, int x, int y, int w, int h, int radius, uint32_t c) {
@@ -71,11 +72,10 @@ class HomeScreen : public Screen {
     fix_ = make_label(banner_, app.fonts.small, color::kAccent, "");
     lv_obj_align(fix_, LV_ALIGN_RIGHT_MID, -6, 0);
 
-    for (int i = 0; i < kAll; ++i) {
-      Tile& t = tiles_[static_cast<size_t>(i)];
-      t.box = box(root_, 4 + i % 5 * 63, 105, 60, 62, 6, color::kPanel);
-      t.icon = make_icon(t.box, kList[i].icon, 24, color::kAccent);
-      t.title = make_label(t.box, app.fonts.small, color::kText, kList[i].title);
+    for (Tile& t : tiles_) {
+      t.box = box(root_, 4, 105, 60, 62, 6, color::kPanel);
+      t.icon = make_icon(t.box, Icon::Setup, 24, color::kAccent);
+      t.title = make_label(t.box, app.fonts.small, color::kText, "");
       t.small = make_label(t.box, app.fonts.small, color::kDim, "");
     }
     fill();
@@ -97,20 +97,20 @@ class HomeScreen : public Screen {
       return true;
     }
     esc_ = 0;
-    const int count = app_.advanced() ? kAll : kSimple;
+    const int count = app_.advanced() ? kMenu : kSimple, wide = app_.advanced() ? 2 : 5;
     const auto go = [&](int to) { return sel_ = to, fill(), true; };
     if (sel_ < 0) {
-      if (k.key == Key::Down || k.key == Key::Up) return go(k.key == Key::Down ? 0 : count - 5);
+      if (k.key == Key::Down || k.key == Key::Up) return go(k.key == Key::Down ? 0 : count - wide);
     } else {
-      if (k.key == Key::Up) return go(sel_ >= 5 ? sel_ - 5 : cure() ? -1 : count > 5 ? sel_ + 5 : sel_);
-      if (k.key == Key::Down) return go(sel_ + 5 < count ? sel_ + 5 : cure() ? -1 : sel_ % 5);
+      if (k.key == Key::Up) return go(sel_ >= wide ? sel_ - wide : cure() ? -1 : sel_ + count - wide);
+      if (k.key == Key::Down) return go(sel_ + wide < count ? sel_ + wide : cure() ? -1 : sel_ % wide);
       if (k.key == Key::Left) return go((sel_ + count - 1) % count);
       if (k.key == Key::Right) return go((sel_ + 1) % count);
     }
     if (k.key == Key::Enter) {
       if (!ready_) details();
       else if (sel_ < 0) mend();
-      else app_.nav->push(kList[sel_].open(app_));
+      else app_.nav->push((app_.advanced() ? kLines : kTiles)[sel_].open(app_));
       return true;
     }
     if (k.key != Key::Char) return false;
@@ -120,8 +120,8 @@ class HomeScreen : public Screen {
       const bool more = !app_.advanced();
       app_.change(alive_, [more](json& c) { c["advanced"] = more; }, [this, more](const std::string& e) {
         if (!e.empty()) return app_.error(e);
-        app_.info(more ? "Advanced: everything is shown" : "Simple: what most people need");
-        sel_ = std::min(sel_, more ? kAll - 1 : kSimple - 1), fill();
+        app_.info(more ? "Advanced: the whole menu" : "Simple: what most people need");
+        sel_ = std::min(sel_, 0), fill();
       });
       return true;
     }
@@ -247,26 +247,33 @@ class HomeScreen : public Screen {
   void fill() {
     const json& s = app_.status;
     const bool more = app_.advanced();
-    for (int i = 0; i < kAll; ++i) {
-      Tile& t = tiles_[static_cast<size_t>(i)];
+    if (sel_ >= (more ? kMenu : kSimple)) sel_ = 0;  // the mode was changed elsewhere
+    for (int i = 0; i < kMenu; ++i) {
+      const Tile& t = tiles_[static_cast<size_t>(i)];
       if (i >= kSimple && !more) {
         lv_obj_add_flag(t.box, LV_OBJ_FLAG_HIDDEN);
         continue;
       }
       lv_obj_remove_flag(t.box, LV_OBJ_FLAG_HIDDEN);
+      const Item& it = (more ? kLines : kTiles)[i];
       const bool chosen = i == sel_;
       paint(t.box, chosen ? color::kSelect : color::kPanel);
       lv_obj_set_style_border_width(t.box, chosen ? 1 : 0, 0);
       lv_obj_set_style_border_color(t.box, lv_color_hex(color::kAccent), 0);
-      lv_obj_set_pos(t.box, 4 + i % 5 * 63, 105 + (more ? i / 5 * 32 : 0));
-      lv_obj_set_height(t.box, more ? 30 : 62);
-      lv_obj_set_size(t.icon, more ? 16 : 24, more ? 16 : 24);
-      set_icon(t.icon, kList[i].icon, more ? 16 : 24, chosen ? color::kText : color::kAccent);
-      lv_obj_align(t.icon, LV_ALIGN_TOP_MID, 0, more ? 1 : 6);
-      lv_obj_align(t.title, LV_ALIGN_TOP_MID, 0, more ? 16 : 32);
-      lv_obj_align(t.small, LV_ALIGN_TOP_MID, 0, 46);
-      if (more) lv_obj_add_flag(t.small, LV_OBJ_FLAG_HIDDEN);
-      else lv_obj_remove_flag(t.small, LV_OBJ_FLAG_HIDDEN);
+      lv_label_set_text(t.title, it.title);
+      lv_obj_set_style_text_font(t.title, more ? app_.fonts.bold : app_.fonts.small, 0);
+      const int size = more ? 16 : 24;
+      lv_obj_set_size(t.icon, size, size);
+      set_icon(t.icon, it.icon, size, chosen ? color::kText : color::kAccent);
+      if (more) {
+        lv_obj_set_pos(t.box, 4 + i % 2 * 158, 105 + i / 2 * 21);
+        lv_obj_set_size(t.box, 154, 20);
+        lv_obj_align(t.icon, LV_ALIGN_LEFT_MID, 6, 0), lv_obj_align(t.title, LV_ALIGN_LEFT_MID, 28, 0), lv_obj_align(t.small, LV_ALIGN_RIGHT_MID, -8, 0);
+      } else {
+        lv_obj_set_pos(t.box, 4 + i * 63, 105);
+        lv_obj_set_size(t.box, 60, 62);
+        lv_obj_align(t.icon, LV_ALIGN_TOP_MID, 0, 6), lv_obj_align(t.title, LV_ALIGN_TOP_MID, 0, 32), lv_obj_align(t.small, LV_ALIGN_TOP_MID, 0, 46);
+      }
     }
 
     lv_label_set_text(keys_, !ready_ ? "" : on() ? (more ? "Space: off   A: simple" : "Space: off   A: advanced") : more ? "Space: on   A: simple" : "Space: on   A: advanced");
@@ -314,11 +321,26 @@ class HomeScreen : public Screen {
       lv_label_set_text(wires_[0].above, running && ms >= 0 ? (std::to_string(ms) + " ms").c_str() : "");
       lv_label_set_text(wires_[1].above, running && machines ? (short_speed(std::max(down, up)) + "bit/s").c_str() : "");
       const auto small = [&](int i, const std::string& t) { lv_label_set_text(tiles_[static_cast<size_t>(i)].small, t.c_str()); };
-      small(0, s["set_up"].get<bool>() ? "done" : "start here");
-      small(1, running ? std::to_string(machines) + " here" : "");
-      small(2, running ? short_speed(o["in"].get<double>() + o["out"].get<double>()) : "");
-      small(3, s["web"]["on"].get<bool>() ? "on" : "off");
-      small(4, app_.config["boot"].get<bool>() ? "starts itself" : "");
+      if (more) {
+        const json& cfg = app_.config;
+        const auto count = [](size_t n) { return n ? std::to_string(n) : std::string(); };
+        size_t free = 0;
+        for (const auto& p : s["ports"]) free += p["job"] == "";
+        std::string p = s["dynamic"];
+        std::transform(p.begin(), p.end(), p.begin(), [](unsigned char x) { return static_cast<char>(std::toupper(x)); });
+        small(0, free ? std::to_string(free) + " free" : count(s["ports"].size()));
+        small(1, count(nets.size()));
+        small(2, running ? count(static_cast<size_t>(machines)) : "");
+        small(3, count(cfg["forwards"].size() + cfg["maps"].size() + cfg["names"].size()));
+        small(4, p != "OFF" ? p : count(cfg["routes"].size()));
+        small(5, "");
+      } else {
+        small(0, s["set_up"].get<bool>() ? "done" : "start here");
+        small(1, running ? std::to_string(machines) + " here" : "");
+        small(2, running ? short_speed(o["in"].get<double>() + o["out"].get<double>()) : "");
+        small(3, s["web"]["on"].get<bool>() ? "on" : "off");
+        small(4, app_.config["boot"].get<bool>() ? "starts itself" : "");
+      }
     }
     const json* h = cure();
     if (!h && sel_ < 0) sel_ = 0;
@@ -341,7 +363,7 @@ class HomeScreen : public Screen {
   lv_obj_t *keys_, *pill_, *state_, *hero_, *banner_, *sign_, *text_, *fix_;
   std::array<Node, 3> nodes_{};
   std::array<Wire, 2> wires_{};
-  std::array<Tile, kAll> tiles_{};
+  std::array<Tile, kMenu> tiles_{};
   int sel_ = 0, esc_ = 0;  // sel_ -1: the banner
   uint32_t last_ = 0, drawn_ = 0;
   bool loading_ = false, busy_ = false, ready_ = false;

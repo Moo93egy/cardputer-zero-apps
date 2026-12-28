@@ -1,6 +1,6 @@
 # ZeroRouter: a router for the Ethernet ports and Wi-Fi
 
-**Version 2.0.0**, not in the store. [Install](#install)
+**Version 2.1.0**, not in the store. [Install](#install)
 
 ZeroRouter makes a router of the Cardputer Zero and its ports: the built-in Ethernet port, USB Ethernet adapters and
 Wi-Fi. You answer two questions and it runs. You manage it on the screen or from a browser.
@@ -42,13 +42,17 @@ main screen says what it is, and **Enter** fixes it. **Space** switches the rout
 | **Web page** | its address and password, with a QR code |
 | **Settings** | simple or advanced, starting with the Zero, name servers |
 
-| Advanced, with the A key | What is there |
+**A** switches to the advanced mode: a menu with six lines. Each opens a short list that says how things are set, and
+the details are one step deeper.
+
+| Advanced | What is there |
 |---|---|
-| **Ports** | what each port does: internet side, backup internet, or part of a network. VLANs, hotspots with channel and band |
-| **Networks** | addresses, DHCP range, guests (only the internet), who may reach whom, speed limits down and up |
-| **Rules** | port forwards, 1:1 addresses, and names that the Zero answers |
-| **Routes** | fixed routes, and OSPF, BGP or RIP with their neighbours and what they learned |
-| **Events** | what happened: machines that joined, internet lost and back, switched on and off |
+| **Ports** | what each port is used for: internet side, backup internet, or part of a network. In a port: its address, sharing, VLANs, the hotspot with band and channel |
+| **Networks** | in a network: name and address, ports, giving addresses, who may reach what (guests too), speed limits |
+| **Machines** | as in the simple mode |
+| **Rules** | port forwards, 1:1 addresses, names that the Zero answers, the firewall as text |
+| **Routes** | fixed routes, OSPF, BGP or RIP, the routes in use and the neighbours |
+| **Settings** | the setup again, the web page and who may open it, traffic and events, name servers, start and access |
 
 The router goes on when the app is closed. After a restart of the Zero it is off, unless **At start** is chosen.
 

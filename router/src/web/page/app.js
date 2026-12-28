@@ -234,6 +234,9 @@ const eventList = (events) => (events.length ? el('ul', { className: 'log' }, ev
 // ---------- pages ----------
 
 const simple = ['Overview', 'Machines', 'Set up', 'Settings'];
+const pick = (o, ...keys) => Object.fromEntries(keys.map((k) => [k, o[k]]));
+// What few people need stays folded away.
+const more = (...parts) => el('details', {}, el('summary', {}, 'More settings'), ...parts);
 const look = { Overview: 'overview', Machines: 'machines', 'Set up': 'setup', Settings: 'settings', Ports: 'ports', Networks: 'networks', Rules: 'rules', Routes: 'routes', Events: 'events' };
 let search = '', asTable = false;
 
@@ -322,7 +325,7 @@ const pages = {
     const state = (p) => (!p.here ? 'not plugged in' : p.wifi ? (p.address ? 'connected' : 'ready') : p.cable ? p.speed + ' Mbit/s' : 'no cable');
     return [section('Ports', 'Click one to change its job. Green: a fast cable, orange: 100 Mbit/s or less.', faceplate()),
       section('All ports and VLANs', '', table(['Port', 'Link', 'Address', 'Job', '>In', '>Out'], status.ports.map((p) => el('tr', { className: 'open', onclick: () => portDrawer(p) }, el('td', {}, dot(p.cable && p.here ? 'good' : ''), p.label, el('div', { className: 'dim' }, [p.model, p.driver, p.iface].filter(Boolean).join(', '))), el('td', {}, state(p)), el('td', {}, p.address || '-'), el('td', {}, jobName(p.job)), el('td', { className: 'num' }, speed(p.in)), el('td', { className: 'num' }, speed(p.out)))))),
-      section('Internet side', 'Without a fixed address the Zero gets one by DHCP. For a backup, give a second port the job "Backup internet".', grid(f), grid(g), el('div', { className: 'row' }, el('button', { onclick: () => save((c) => { take(f, c.out); take(g, c.out); }) }, 'Save')))];
+      section('Internet side', 'Without a fixed address the Zero gets one by DHCP. For a backup, give a second port the job "Backup internet".', grid(f), more(grid(g)), el('div', { className: 'row' }, el('button', { onclick: () => save((c) => { take(f, c.out); take(g, c.out); }) }, 'Save')))];
   },
 
   Networks() {
@@ -330,7 +333,8 @@ const pages = {
       const a = { name: text('Name', n.name), address: text('Address of the Zero', n.address), first: text('First address by DHCP', n.first, { placeholder: 'automatic' }), last: text('Last address by DHCP', n.last, { placeholder: 'automatic' }), limit: number('Download limit in Mbit/s, 0 for none', n.limit), limit_up: number('Upload limit in Mbit/s, 0 for none', n.limit_up) };
       const b = { dhcp: check('Hand out addresses (DHCP)', n.dhcp), internet: check('Machines may use the internet side', n.internet), guest: check('For guests: only the internet', n.guest), reach: check('Machines may reach the other networks', n.reach), open: check('The internet side may reach the machines', n.open), no_gateway: check('Machines have no router set', n.no_gateway) };
       const s = status.networks.find((x) => x.id === n.id);
-      return section(n.name, s && `${s.machines} machine${s.machines === 1 ? '' : 's'} here, ${n.ports.length} port${n.ports.length === 1 ? '' : 's'}`, grid(a), grid(b), el('div', { className: 'row' },
+      return section(n.name, s && `${s.machines} machine${s.machines === 1 ? '' : 's'} here, ${n.ports.length} port${n.ports.length === 1 ? '' : 's'}`, grid(pick(a, 'name', 'address')), grid(pick(b, 'dhcp', 'internet', 'guest')),
+        more(grid(pick(a, 'first', 'last', 'limit', 'limit_up')), grid(pick(b, 'reach', 'open', 'no_gateway'))), el('div', { className: 'row' },
         el('button', { onclick: () => save((c) => { const x = c.networks.find((y) => y.id === n.id); take(a, x); take(b, x); }) }, 'Save'),
         el('button', { className: 'remove', onclick: () => confirm('Remove ' + n.name + '?') && save((c) => { c.networks = c.networks.filter((x) => x.id !== n.id); }, 'Network removed') }, 'Remove')));
     });

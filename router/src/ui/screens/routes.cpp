@@ -12,38 +12,104 @@ EntryKind fixed() {
           [](FormScreen& fs) { return json{{"to", fs.value("to")}, {"via", fs.value("via")}}; }};
 }
 
-std::unique_ptr<Screen> make_protocol_form(App& app) {
-  const json d = app.config["dyn"];
-  int which = 0;
-  for (int i = 0; i < 4; ++i) if (d["protocol"] == kProtocols[i]) which = i;
-  const auto number = [](const char* id, const char* label, const json& v, const char* hint) {
-    Field f = text_field(id, label, std::to_string(v.get<int64_t>()), hint);
-    f.digits_only = true;
-    return f;
-  };
-  auto form = std::make_unique<FormScreen>(app, "Routing protocol", std::vector<Field>{
-      choice_field("protocol", "Protocol", {"off", "OSPF", "BGP", "RIP"}, which, "Routers tell each other their networks"), text_field("area", "Area", d["area"], "The same as the neighbour's"),
-      number("own_as", "Own AS", d["own_as"], ""), text_field("peer", "Neighbour", d["peer"], "Its address"), number("peer_as", "Neighbour's AS", d["peer_as"], ""),
-      text_field("key", "Key", d["key"], "The same on both sides. Empty: none"), number("hello", "Hello, s", d["hello"], "The same as the neighbour's"), number("dead", "Dead, s", d["dead"], "The same as the neighbour's"),
-      toggle_field("announce", "Tell mine", d["announce"], "Announces the networks behind the Zero"), toggle_field("inside", "Behind too", d["inside"], "Neighbours may also be behind the Zero"),
-      button_field("save", "Save"), note_field("Works with FRRouting. Install it once in a terminal:"), note_field("sudo /usr/share/zerorouter/setup-frr")},
-      [&app](FormScreen& fs, const std::string&) {
-    json n = {{"protocol", kProtocols[fs.choice("protocol")]}, {"announce", fs.on("announce")}, {"inside", fs.on("inside")}};
-    for (const char* k : {"area", "peer", "key"}) n[k] = fs.value(k);
-    for (const char* k : {"own_as", "peer_as", "hello", "dead"}) {
-      const std::string v = fs.value(k);
-      n[k] = v.empty() ? int64_t{0} : static_cast<int64_t>(std::stoll(v.substr(0, 11)));
-    }
-    save_form(app, fs, [n](json& c) { c["dyn"].update(n); });
-  });
-  FormScreen* raw = form.get();
-  const auto only = [raw](std::vector<const char*> ids, std::vector<int> when) {
-    for (const char* k : ids) raw->field(k)->visible = [raw, when] { return std::find(when.begin(), when.end(), raw->choice("protocol")) != when.end(); };
-  };
-  only({"area", "hello", "dead"}, {1}), only({"own_as", "peer", "peer_as"}, {2}), only({"key", "announce"}, {1, 2, 3}), only({"inside"}, {1, 3});
-  raw->redraw();
-  return form;
+Field number(const char* id, const char* label, const json& d, const char* hint) {
+  Field f = text_field(id, label, std::to_string(d[id].get<int64_t>()), hint);
+  f.digits_only = true;
+  return f;
 }
+// Saves the numbers and texts of a form, and what `also` holds.
+void save_dyn(App& app, FormScreen& fs, const std::vector<const char*>& numbers, const std::vector<const char*>& texts, json also = json::object()) {
+  for (const char* k : texts) also[k] = fs.value(k);
+  for (const char* k : numbers) also[k] = fs.value(k).empty() ? int64_t{0} : static_cast<int64_t>(std::stoll(fs.value(k).substr(0, 11)));
+  save_form(app, fs, [also](json& c) { c["dyn"].update(also); });
+}
+
+std::unique_ptr<Screen> make_bgp_form(App& app) {
+  const json d = app.config["dyn"];
+  return std::make_unique<FormScreen>(app, "BGP neighbour", std::vector<Field>{number("own_as", "Own AS", d, ""), text_field("peer", "Neighbour", d["peer"], "Its address"), number("peer_as", "Neighbour's AS", d, ""), button_field("save", "Save")},
+                                      [&app](FormScreen& fs, const std::string&) { save_dyn(app, fs, {"own_as", "peer_as"}, {"peer"}, {{"protocol", "bgp"}}); });
+}
+std::unique_ptr<Screen> make_ospf_form(App& app) {
+  const json d = app.config["dyn"];
+  return std::make_unique<FormScreen>(app, "Area and timers", std::vector<Field>{text_field("area", "Area", d["area"], "The same as the neighbour's"), number("hello", "Hello, s", d, "The same as the neighbour's"), number("dead", "Dead, s", d, "The same as the neighbour's"), button_field("save", "Save")},
+                                      [&app](FormScreen& fs, const std::string&) { save_dyn(app, fs, {"hello", "dead"}, {"area"}); });
+}
+std::unique_ptr<Screen> make_key_form(App& app) {
+  return std::make_unique<FormScreen>(app, "Key", std::vector<Field>{text_field("key", "Key", app.config["dyn"]["key"], "The same on both sides. Empty: none"), button_field("save", "Save")},
+                                      [&app](FormScreen& fs, const std::string&) { save_dyn(app, fs, {}, {"key"}); });
+}
+std::unique_ptr<Screen> make_announce_form(App& app) {
+  const json d = app.config["dyn"];
+  std::vector<Field> f{toggle_field("announce", "Tell mine", d["announce"], "Announces the networks behind the Zero")};
+  const bool inside = d["protocol"] != "bgp";
+  if (inside) f.push_back(toggle_field("inside", "Behind too", d["inside"], "Neighbours may also be behind the Zero"));
+  f.push_back(button_field("save", "Save"));
+  return std::make_unique<FormScreen>(app, "What is told to whom", std::move(f), [&app, inside](FormScreen& fs, const std::string&) {
+    json also = {{"announce", fs.on("announce")}};
+    if (inside) also["inside"] = fs.on("inside");
+    save_dyn(app, fs, {}, {}, also);
+  });
+}
+
+std::string protocol_text(const App& app) {
+  const std::string p = app.config["dyn"]["protocol"];
+  return p == "ospf" ? "OSPF" : p == "bgp" ? "BGP" : p == "rip" ? "RIP" : "off";
+}
+
+std::unique_ptr<Screen> make_protocol_menu(App& app) {
+  return make_menu_screen(app, [&app](const Worker::Alive& alive) {
+    const json d = app.config["dyn"];
+    const std::string p = d["protocol"];
+    Menu m{"Routing protocol", "Routers tell each other their networks", {}};
+    m.lines.push_back({"Protocol", protocol_text(app), Icon::Routes, [&app, alive, p] {
+      int now = 0;
+      for (int i = 0; i < 4; ++i) if (p == kProtocols[i]) now = i;
+      app.nav->push(make_picker_screen(app, "Protocol", {"off", "OSPF", "BGP", "RIP"}, [&app, alive, now](int to) {
+        if (to == now) return;
+        if (to == 2) return app.nav->push(make_bgp_form(app));  // needs a neighbour first
+        save_now(app, alive, [to](json& c) { c["dyn"]["protocol"] = kProtocols[to]; });
+      }, now));
+    }});
+    if (p == "ospf") m.lines.push_back({"Area and timers", d["area"], Icon::Networks, [&app] { app.nav->push(make_ospf_form(app)); }});
+    if (p == "bgp") m.lines.push_back({"Neighbour", d["peer"], Icon::Router, [&app] { app.nav->push(make_bgp_form(app)); }});
+    if (p != "off") {
+      m.lines.push_back({"Key", d["key"] == "" ? "none" : "set", Icon::Rules, [&app] { app.nav->push(make_key_form(app)); }});
+      m.lines.push_back({"What is told to whom", d["announce"].get<bool>() ? "my networks" : "nothing", Icon::Settings, [&app] { app.nav->push(make_announce_form(app)); }});
+    }
+    m.lines.push_back({"What it needs", "", Icon::Bolt, [&app] {
+      app.show_text("What it needs", "OSPF, BGP and RIP work with FRRouting. Install it once, in a terminal on the Zero:\n sudo /usr/share/zerorouter/setup-frr\n\nIt needs about 50 MB of memory while it runs.");
+    }});
+    return m;
+  });
+}
+
+// The neighbours, or the routes in use.
+class FoundScreen : public LiveList {
+ public:
+  FoundScreen(App& app, bool routes) : LiveList(app, routes ? "Routes in use" : "Neighbours", ""), routes_(routes) { list_.set_empty_text(routes ? "None. Is the router on?" : "Nobody yet."); }
+
+ protected:
+  void refresh() override {
+    app_.ask(alive_, {{"do", "routes"}}, [this](json r) {
+      loaded();
+      if (!r.value("ok", false)) return app_.error(r.value("error", ""));
+      std::vector<ListView::Row> rows;
+      if (!routes_) {
+        for (const auto& n : r["neighbours"]) rows.push_back({n["who"], n["state"], false, n["good"].get<bool>() ? color::kGood : color::kWarn, 0});
+      } else {
+        for (const auto& x : r["routes"]) {
+          const std::string via = x["via"], how = x["how"];
+          rows.push_back({x["to"] == "default" ? "Everything else" : x["to"].get<std::string>(), (via.empty() ? "" : via + ", ") + how, how == "connected", 0, 0});
+        }
+      }
+      list_.set_rows(std::move(rows), true);
+    });
+  }
+  void open(size_t) override {}
+
+ private:
+  bool routes_;
+};
 
 class RoutesScreen : public LiveList {
  public:
@@ -59,25 +125,22 @@ class RoutesScreen : public LiveList {
   }
   void open(size_t i) override {
     if (i == 0) app_.nav->push(make_entries_screen(app_, fixed()));
-    else if (i == 1) app_.nav->push(make_protocol_form(app_));
-    else if (!note_.empty()) app_.show_text("Routing protocol", note_);
+    else if (i == 1) app_.nav->push(make_protocol_menu(app_));
+    else if (i == 2) app_.nav->push(std::make_unique<FoundScreen>(app_, true));
+    else if (note_.empty()) app_.nav->push(std::make_unique<FoundScreen>(app_, false));
+    else app_.show_text("Routing protocol", note_);
   }
 
  private:
   void fill(const json& r) {
-    const std::string p = app_.config["dyn"]["protocol"];
-    std::vector<ListView::Row> rows{{"Fixed routes", std::to_string(app_.config["routes"].size()), false, 0, 0},
-                                    {"Routing protocol", p == "off" ? "off" : p == "ospf" ? "OSPF" : p == "bgp" ? "BGP" : "RIP", false, 0, p == "off" ? 0 : color::kAccent}};
-    for (const auto& n : r.value("neighbours", json::array())) {
-      const bool good = n["good"];
-      rows.push_back({"Neighbour " + n["who"].get<std::string>(), n["state"], false, good ? color::kGood : color::kWarn, 0});
-    }
-    for (const auto& x : r.value("routes", json::array())) {
-      const std::string via = x["via"], how = x["how"];
-      rows.push_back({x["to"] == "default" ? "Everything else" : x["to"].get<std::string>(), (via.empty() ? "" : via + ", ") + how, how == "connected", 0, 0});
-    }
-    note_ = r.value("note", "");
-    foot(note_.empty() ? "Below: the routes in use" : note_, note_.empty() ? color::kDim : color::kBad);
+    const bool off = app_.config["dyn"]["protocol"] == "off";
+    const auto count = [&](const char* k) { return std::to_string(r.value(k, json::array()).size()); };
+    std::vector<ListView::Row> rows{{"Fixed routes", std::to_string(app_.config["routes"].size()), false, 0, 0}, {"Routing protocol", protocol_text(app_), false, 0, off ? 0 : color::kAccent}, {"Routes in use", count("routes"), false, 0, 0}};
+    const Icon icons[] = {Icon::Routes, Icon::Router, Icon::Events, Icon::Networks};
+    if (!off) rows.push_back({"Neighbours", count("neighbours"), false, 0, 0});
+    for (size_t i = 0; i < rows.size(); ++i) rows[i].icon = icons[i], rows[i].icon_color = color::kAccent;
+    note_ = off ? "" : r.value("note", "");
+    foot(note_, color::kBad);
     list_.set_rows(std::move(rows), true);
   }
   std::string note_;
