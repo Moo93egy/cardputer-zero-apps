@@ -22,7 +22,7 @@ are responsible for what you watch with it.
 From the store app on the Cardputer Zero: search for **IPTV SmartZeros**. Or paste this into a terminal on the device:
 
 ```sh
-curl -fLo /tmp/iptv-smartzeros.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/iptv-smartzeros_0.4.1_arm64.deb && sudo apt install -y /tmp/iptv-smartzeros.deb
+curl -fLo /tmp/iptv-smartzeros.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/03fac0316b0e2cd2516687a2c4682c3327df44bb/dist/iptv-smartzeros_0.4.2_arm64.deb && sudo apt install -y /tmp/iptv-smartzeros.deb
 ```
 
 The same command updates an older version.

@@ -67,7 +67,7 @@ curl -fLo /tmp/finch-jellyfin.deb https://raw.githubusercontent.com/Moo93egy/car
 **IPTV SmartZeros** 0.4.2, the store has 0.4.1
 
 ```sh
-curl -fLo /tmp/iptv-smartzeros.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/iptv-smartzeros_0.4.1_arm64.deb && sudo apt install -y /tmp/iptv-smartzeros.deb
+curl -fLo /tmp/iptv-smartzeros.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/03fac0316b0e2cd2516687a2c4682c3327df44bb/dist/iptv-smartzeros_0.4.2_arm64.deb && sudo apt install -y /tmp/iptv-smartzeros.deb
 ```
 
 **ZLC** 0.2.1, store review pending
