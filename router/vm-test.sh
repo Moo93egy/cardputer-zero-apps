@@ -53,10 +53,12 @@ P=$(systemctl show -p MainPID --value zerorouter)
 grep -E '^(Uid|VmRSS|CapEff|NoNewPrivs)' /proc/$P/status
 ok "not root" "grep -q '^Uid:[[:space:]]*1000' /proc/$P/status"
 ok "only network rights" "grep -q '^CapEff:[[:space:]]*0000000000003400' /proc/$P/status"
-page() { ip netns exec ${1:-m1} bash -c 'exec 3<>/dev/tcp/'"${2:-192.168.110.1}"'/80; printf "GET / HTTP/1.1\r\n\r\n" >&3; timeout 5 cat <&3 | grep -q ZeroRouter'; }
-ok "the web page answers" "page"
-ok "but not on the internet side" "! timeout 4 bash -c '$(declare -f page); page isp 10.77.0.2'"
-W=$(pgrep -f zerorouter/zerorouter-web); ok "the web program has no rights" "grep -q '^CapEff:[[:space:]]*0000000000000000' /proc/$W/status"
+cat > /tmp/page.sh <<'P'
+exec 3<>"/dev/tcp/$1/80"; printf 'GET / HTTP/1.1\r\n\r\n' >&3; timeout 5 cat <&3 | grep -q ZeroRouter
+P
+ok "the web page answers" "ip netns exec m1 timeout 15 bash /tmp/page.sh 192.168.110.1"
+ok "but not on the internet side" "ip netns exec isp ping -c1 -W2 10.77.0.2 && ! ip netns exec isp timeout 5 bash /tmp/page.sh 10.77.0.2"
+W=$(pgrep -x zerorouter-web); ok "the web program has no rights" "grep -q '^CapEff:[[:space:]]*0000000000000000' /proc/$W/status"
 ok "DHCP and names have started" "until_ 20 'ss -lun | grep -q :67 && ss -lun | grep -q 192.168.110.1:53'"
 
 C=$(ask '{"do":"config"}' | python3 -c 'import json,sys; c=json.load(sys.stdin)["config"]; c["boot"]=True; print(json.dumps({"do":"set","config":c}))'); ask "$C" >/dev/null
@@ -86,7 +88,7 @@ ok "nothing is passed on" "[ \$(cat /proc/sys/net/ipv4/ip_forward) = 0 ]"
 until_ 40 "[ \$(systemctl is-active zerorouter.service) = inactive ]"
 ok "switched off it ends by itself" "[ \$(systemctl is-active zerorouter.service) = inactive ]"
 ok "the app can start it again" "systemctl is-active zerorouter.socket && ask '{\"do\":\"status\"}'"
-[ $bad = 0 ] || { journalctl -u zerorouter --no-pager -o cat | tail -30; cat /tmp/agent.log; tail -5 /tmp/frr.log; nmcli dev; nmcli con; nft list table inet zerorouter; }
+[ $bad = 0 ] || { journalctl -u zerorouter --no-pager -o cat | tail -30; cat /tmp/agent.log; head -12 /tmp/frr.log; tail -5 /tmp/frr.log; nmcli dev; nmcli con; nft list table inet zerorouter; }
 exit $bad
 S
 $CZ ssh "$(cat "$OUT/vm-steps.sh")" | tee "$OUT/vm-test.txt"
