@@ -9,7 +9,7 @@ namespace zeroshark::ui {
 
 namespace {
 
-const char* const kTabs[] = {"Summary", "Protocols", "Endpoints", "Conversations", "I/O graph"};
+const char* const kTabs[] = {"Summary", "Protocols", "Endpoints", "Conversations", "I/O"};
 constexpr int kTabCount = 5;
 constexpr int kBars = 120;
 
@@ -53,14 +53,28 @@ class StatsScreen : public Screen {
       lv_obj_set_style_bg_opa(bars_[i], LV_OPA_COVER, 0);
       lv_obj_set_width(bars_[i], 2);
     }
+    // Grid lines at the peak and half of it, with their values on the left.
+    for (int g = 0; g < 2; ++g) {
+      grid_[g] = lv_obj_create(graph_);
+      lv_obj_remove_style_all(grid_[g]);
+      lv_obj_set_style_bg_color(grid_[g], lv_color_hex(color::kTrack), 0);
+      lv_obj_set_style_bg_opa(grid_[g], LV_OPA_COVER, 0);
+      lv_obj_set_size(grid_[g], kBars * 2 + 4, 1);
+      lv_obj_set_pos(grid_[g], 38, kGraphBottom - (g + 1) * kGraphH / 2);
+      grid_label_[g] = make_label(graph_, app.fonts.small, color::kDim, "");
+      lv_obj_set_width(grid_label_[g], 34);
+      lv_obj_set_style_text_align(grid_label_[g], LV_TEXT_ALIGN_RIGHT, 0);
+      lv_obj_set_pos(grid_label_[g], 0, kGraphBottom - (g + 1) * kGraphH / 2 - 7);
+      lv_obj_move_background(grid_[g]);
+    }
     lv_obj_t* base = lv_obj_create(graph_);
     lv_obj_remove_style_all(base);
     lv_obj_set_style_bg_color(base, lv_color_hex(color::kBorder), 0);
     lv_obj_set_style_bg_opa(base, LV_OPA_COVER, 0);
-    lv_obj_set_pos(base, 18, kGraphBottom);
-    lv_obj_set_size(base, kBars * 2 + 44, 1);
+    lv_obj_set_pos(base, 38, kGraphBottom);
+    lv_obj_set_size(base, kBars * 2 + 4, 1);
     caption_ = make_label(graph_, app.fonts.small, color::kDim, "-2 min");
-    lv_obj_set_pos(caption_, 40, kGraphBottom + 2);
+    lv_obj_set_pos(caption_, 38, kGraphBottom + 2);
     lv_obj_t* now = make_label(graph_, app.fonts.small, color::kDim, "now");
     lv_obj_set_pos(now, 262, kGraphBottom + 2);
     show();
@@ -91,6 +105,7 @@ class StatsScreen : public Screen {
 
  private:
   static constexpr int kGraphBottom = 112;
+  static constexpr int kGraphH = kGraphBottom - 22;
 
   void show(bool keep = false) {
     for (int i = 0; i < kTabCount; ++i) {
@@ -105,13 +120,16 @@ class StatsScreen : public Screen {
     else lv_obj_add_flag(graph_, LV_OBJ_FLAG_HIDDEN);
     const cap::Stats& s = app_.stats;
     std::vector<ListView::Row> rows;
-    const auto row = [&rows](const std::string& t, const std::string& r, int indent = 0, uint32_t dot = 0) {
+    const auto row = [&rows](const std::string& t, const std::string& r, int indent = 0, float share = -1) {
       ListView::Row x;
       x.text = t;
       x.right = r;
       x.indent = indent;
-      x.dot = dot;
+      x.share = share;
       rows.push_back(x);
+    };
+    const auto share = [](uint64_t part, uint64_t whole) {
+      return whole ? static_cast<float>(static_cast<double>(part) / static_cast<double>(whole)) : 0.0f;
     };
     switch (tab_i_) {
       case 0: {
@@ -139,7 +157,8 @@ class StatsScreen : public Screen {
         for (const auto& [path, c] : s.hierarchy()) {
           const int depth = static_cast<int>(std::count(path.begin(), path.end(), '/'));
           const std::string name = path.substr(path.find_last_of('/') == std::string::npos ? 0 : path.find_last_of('/') + 1);
-          row(name, cap::human_count(c.packets) + "  " + pct(c.packets, s.packets()), depth * 9);
+          row(name, cap::human_count(c.packets) + "  " + pct(c.packets, s.packets()), depth * 9,
+              share(c.packets, s.packets()));
         }
         break;
       }
@@ -149,7 +168,11 @@ class StatsScreen : public Screen {
         std::vector<std::pair<std::string, cap::Counter>> v(m.begin(), m.end());
         std::sort(v.begin(), v.end(), [](const auto& a, const auto& b) { return a.second.bytes > b.second.bytes; });
         if (v.size() > 200) v.resize(200);
-        for (const auto& [k, c] : v) row(k, cap::human_count(c.packets) + " pkts  " + cap::human_bytes(c.bytes));
+        // Endpoints get a share bar; conversations need the room for both addresses.
+        const uint64_t top = v.empty() ? 0 : v.front().second.bytes;
+        for (const auto& [k, c] : v)
+          row(k, cap::human_count(c.packets) + " pkts  " + cap::human_bytes(c.bytes), 0,
+              tab_i_ == 2 ? share(c.bytes, top) : -1);
         break;
       }
       default: draw_graph(); break;
@@ -164,14 +187,28 @@ class StatsScreen : public Screen {
     const auto r = app_.stats.rate(app_.capture.running() && !app_.from_file ? app_.stats.last_us() : app_.stats.last_us());
     uint32_t peak = 1;
     for (uint32_t v : r) peak = std::max(peak, v);
-    const int h = kGraphBottom - 18;
+    // Round the scale up to a tidy number so the grid values read well (1 2 5 10 20 50 ...).
+    uint32_t scale = 2;
+    for (uint32_t step = 1; scale < peak; step *= 10) {
+      for (uint32_t m : {1u, 2u, 5u}) {
+        scale = std::max(2u, m * step);
+        if (scale >= peak) break;
+      }
+    }
+    uint64_t total = 0;
     for (int i = 0; i < kBars; ++i) {
       const uint32_t v = r[static_cast<size_t>(i)];
-      const int bh = v ? std::max(1, static_cast<int>(static_cast<int64_t>(v) * h / peak)) : 0;
-      lv_obj_set_pos(bars_[i], 20 + i * 2 + 20, kGraphBottom - bh);
+      total += v;
+      const int bh = v ? std::max(1, static_cast<int>(static_cast<int64_t>(v) * kGraphH / scale)) : 0;
+      lv_obj_set_pos(bars_[i], 40 + i * 2, kGraphBottom - bh);
       lv_obj_set_height(bars_[i], bh);
+      lv_obj_set_style_bg_color(bars_[i], lv_color_hex(v == peak && peak > 1 ? color::kAccent2 : color::kAccent), 0);
     }
-    lv_label_set_text(axis_, ("Packets per second, peak " + std::to_string(peak)).c_str());
+    lv_label_set_text(grid_label_[0], std::to_string(scale / 2).c_str());
+    lv_label_set_text(grid_label_[1], std::to_string(scale).c_str());
+    char b[80];
+    snprintf(b, sizeof b, "Packets per second   peak %u   avg %.1f", peak, static_cast<double>(total) / kBars);
+    lv_label_set_text(axis_, b);
   }
 
   Header header_;
@@ -182,6 +219,8 @@ class StatsScreen : public Screen {
   lv_obj_t* axis_;
   lv_obj_t* caption_;
   lv_obj_t* bars_[kBars];
+  lv_obj_t* grid_[2];
+  lv_obj_t* grid_label_[2];
   int tab_i_ = 0;
   uint32_t last_ = 0;
 };

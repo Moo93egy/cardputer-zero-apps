@@ -5,6 +5,7 @@
 extern const uint32_t scene_roof[BE_NATIONS];
 
 #define SCENE_DAY_MS 108000u
+void scene_age(uint16_t *buf, const be_game_t *g, uint32_t ms);
 int scene_season(const be_game_t *g);                // 0 spring, 1 summer, 2 autumn, 3 winter
 int scene_phase(uint32_t ms, int map_x);             // time of day at a column of the map, see p_sky_light
 static inline int scene_night(int phase) { return p_night(phase); }

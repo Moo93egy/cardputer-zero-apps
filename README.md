@@ -28,8 +28,8 @@ Each app has its own folder, and its README explains the keys and features.
 |---|---|---|---|
 | **CardPing** | Ping pong over Wi-Fi, also against a Cardputer or Cardputer ADV, or solo | [`cardping/`](cardping/) | Store |
 | **Beyond Earth** | A living civilization, from the first towns to Mars, in four eras | [`beyond-earth/`](beyond-earth/) | Store |
-| **Dirt Duel** | Turn-based tank battles with 20 weapons: over Wi-Fi, on one device or solo | [`dirt-duel/`](dirt-duel/) | [`dist/`](dist/), store review pending |
-| **ZeroKick** | Six-a-side football in 3D, solo, two on one Zero or over Wi-Fi, with controllers and HDMI | [`soccer/`](soccer/) | [`dist/`](dist/), store review pending |
+| **Dirt Duel** | Turn-based tank battles with 20 weapons: over Wi-Fi, on one device or solo | [`dirt-duel/`](dirt-duel/) | Store |
+| **ZeroKick** | Six-a-side football in 3D, solo, two on one Zero or over Wi-Fi, with controllers and HDMI | [`soccer/`](soccer/) | Store |
 
 ### Tools
 
@@ -38,6 +38,7 @@ Each app has its own folder, and its README explains the keys and features.
 | **ProxZero** | Manage Proxmox VE: VMs, containers, consoles, backups and snapshots | [`proxmox/`](proxmox/) | Store |
 | **KeeZero** | KeePass password manager with editing, 2FA codes and a web console | [`keepass/`](keepass/) | Store |
 | **ZeroShark** | Wireshark-style packet capture that saves `.pcap` to SD card or USB | [`zeroshark/`](zeroshark/) | Store |
+| **ZeroFlasher** | Writes firmware to ESP32 boards over USB, backs them up, and has a serial monitor | [`zeroflasher/`](zeroflasher/) | [`dist/`](dist/) |
 | **LabDash** | The whole homelab on one screen: Proxmox, Home Assistant, TrueNAS, Jellyfin, Wazuh, Hermes Agent, Pi-hole, Docker and more | [`homelab-dashboard/`](homelab-dashboard/) | [`dist/`](dist/) |
 | **ZeroLink** | Phone companion for Android, and for iPhone in the browser: Wi-Fi setup, app installs, files and device info | [`companion/`](companion/) | [`dist/`](dist/), with the [Android app](https://github.com/Moo93egy/cardputer-zero-apps/raw/main/dist/ZeroLink.apk) |
 
@@ -83,19 +84,19 @@ curl -fLo /tmp/cloudstream-zr.deb https://raw.githubusercontent.com/Moo93egy/car
 curl -fLo /tmp/cardping.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/cardping_0.4.0_arm64.deb && sudo apt install -y /tmp/cardping.deb
 ```
 
-**Beyond Earth** 0.6.0, also in the store
+**Beyond Earth** 0.7.0, also in the store
 
 ```sh
-curl -fLo /tmp/beyond-earth.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/beyond-earth_0.6.0_arm64.deb && sudo apt install -y /tmp/beyond-earth.deb
+curl -fLo /tmp/beyond-earth.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/c3b7a8be273133330a19f7e19e9cb0cc349f44fa/dist/beyond-earth_0.7.0_arm64.deb && sudo apt install -y /tmp/beyond-earth.deb
 ```
 
-**Dirt Duel** 0.2.0, store review pending
+**Dirt Duel** 0.2.0, also in the store
 
 ```sh
 curl -fLo /tmp/dirt-duel.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/dirt-duel_0.2.0_arm64.deb && sudo apt install -y /tmp/dirt-duel.deb
 ```
 
-**ZeroKick** 0.8.4, store review pending
+**ZeroKick** 0.8.4, also in the store
 
 ```sh
 curl -fLo /tmp/zerokick.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/zerokick_0.8.4_arm64.deb && sudo apt install -y /tmp/zerokick.deb
@@ -113,10 +114,16 @@ curl -fLo /tmp/proxzero.deb https://raw.githubusercontent.com/Moo93egy/cardputer
 curl -fLo /tmp/keezero.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/KeeZero_0.2.0_rev1_arm64.deb && sudo apt install -y /tmp/keezero.deb
 ```
 
-**ZeroShark** 0.1.0, also in the store
+**ZeroShark** 0.2.0, also in the store
 
 ```sh
-curl -fLo /tmp/zeroshark.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/zeroshark_0.1.0_arm64.deb && sudo apt install -y /tmp/zeroshark.deb
+curl -fLo /tmp/zeroshark.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/7fa19e8b0e4a2fb7bf5f7993d70ee8656cdc204e/dist/zeroshark_0.2.0_arm64.deb && sudo apt install -y /tmp/zeroshark.deb
+```
+
+**ZeroFlasher** 0.1.3, only here
+
+```sh
+curl -fLo /tmp/zeroflasher.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/4d8d844f53ba37dadcd82947bfd5811065783635/dist/zeroflasher_0.1.3_arm64.deb && sudo apt install -y /tmp/zeroflasher.deb
 ```
 
 **LabDash** 0.3.0, only here

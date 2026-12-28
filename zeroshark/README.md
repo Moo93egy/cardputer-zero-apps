@@ -1,6 +1,6 @@
 # ZeroShark
 
-**Version 0.1.0**, in the Cardputer Zero store. [Install](#install)
+**Version 0.2.0** (light and dark theme), in the Cardputer Zero store. [Install](#install)
 
 A pocket network analyzer for the M5Stack Cardputer Zero, in the style of Wireshark: capture
 packets on the Ethernet port (or a USB Ethernet adapter, Wi-Fi, any interface), watch them
@@ -11,21 +11,28 @@ Unofficial app, not affiliated with or endorsed by the Wireshark Foundation.
 
 ![screens](screenshots/sheet.png)
 
+Dark theme (Settings > Theme):
+
+![dark screens](screenshots/dark/sheet.png)
+
 ## Install
 
 From the store app on the Cardputer Zero: search for **ZeroShark**. Or paste this into a terminal on the device:
 
 ```sh
-curl -fLo /tmp/zeroshark.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/zeroshark_0.1.0_arm64.deb && sudo apt install -y /tmp/zeroshark.deb
+curl -fLo /tmp/zeroshark.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/7fa19e8b0e4a2fb7bf5f7993d70ee8656cdc204e/dist/zeroshark_0.2.0_arm64.deb && sudo apt install -y /tmp/zeroshark.deb
 ```
 
 The same command updates an older version.
 
 ## Features
 
+- **Two themes**: Wireshark's light look or a dark theme with dark tints of the colouring rules
+  (Settings > Theme, applied at once).
 - **Packet list** with Wireshark's default colouring rules (TCP lavender, UDP blue, HTTP green,
   ARP tan, ICMP pink, TCP SYN/FIN grey, TCP RST red, ICMP errors black). Columns No., Time,
-  Protocol, Info; Tab switches to Source, Destination, Length. The list follows new packets.
+  Protocol, Info; Tab switches to Source, Destination, Length. The list follows new packets. The
+  toolbar shows the state (REC, LIVE, STOPPED, FILE), the running time and a packets/s sparkline.
 - **Packet details**: protocol layers as a foldable tree; **packet bytes** in hex + ASCII with
   the selected field highlighted. N / P step through packets.
 - **Decoders**: Ethernet, 802.1Q, ARP, IPv4, IPv6 (extension headers), ICMP, ICMPv6, IGMP, TCP
@@ -42,7 +49,8 @@ The same command updates an older version.
 - **Drives**: mounted USB sticks, SSDs and card readers are listed with their free space;
   unmounted ones are mounted from the app (udisks2) and can be ejected safely.
 - **Open** saved `.pcap` / `.pcapng` files again on the device.
-- **Statistics**: summary, protocol hierarchy, endpoints, conversations, packets per second graph.
+- **Statistics**: summary, protocol hierarchy and endpoints with share bars, conversations,
+  packets per second graph with a scale.
 - **Demo** interface with built-in sample traffic (no cable needed).
 
 ## Keys
@@ -96,7 +104,7 @@ Environment: `ZEROSHARK_IFACE` (interface to use), `ZEROSHARK_HOME` (settings), 
 
 ## Install your own build
 
-    scp dist/zeroshark_0.1.0_arm64.deb pi@<cardputer>:/tmp/
-    ssh pi@<cardputer> sudo apt install -y /tmp/zeroshark_0.1.0_arm64.deb
+    scp dist/zeroshark_0.2.0_arm64.deb pi@<cardputer>:/tmp/
+    ssh pi@<cardputer> sudo apt install -y /tmp/zeroshark_0.2.0_arm64.deb
 
 Only capture on networks you are allowed to monitor.

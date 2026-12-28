@@ -64,7 +64,7 @@ class StartScreen : public Screen {
     ListView::Row start;
     start.text = app_.capture.running() && !app_.from_file ? "\xE2\x96\xA0  Back to the running capture"
                                                           : "\xE2\x96\xB6  Start capturing on " + app_.config.iface;
-    start.bg = 0xE4FFC7;
+    start.bg = color::kStartRow;
     rows.push_back(start);
     ListView::Row iface;
     iface.text = "Interface";
@@ -412,7 +412,7 @@ class FilterScreen : public Screen {
     } else if (err.empty()) {
       const std::string bpf = cap::to_bpf(field_.text());
       lv_label_set_text(status_, (bpf == field_.text() ? std::string("Valid filter") : "Valid: " + bpf).c_str());
-      lv_obj_set_style_text_color(status_, lv_color_hex(0x1A7F37), 0);
+      lv_obj_set_style_text_color(status_, lv_color_hex(color::kGoodText), 0);
     } else {
       lv_label_set_text(status_, err.c_str());
       lv_obj_set_style_text_color(status_, lv_color_hex(color::kBad), 0);
@@ -471,6 +471,7 @@ class FilterScreen : public Screen {
 std::unique_ptr<Screen> make_settings_screen(App& app) {
   const store::Config& c = app.config;
   std::vector<Field> fields{
+      choice_field("theme", "Theme", {"Light (Wireshark)", "Dark"}, c.theme_choice, "Colours of every screen"),
       toggle_field("promisc", "Promiscuous", c.promiscuous, "Also capture packets for other devices on the link"),
       choice_field("snaplen", "Bytes / packet", {"All (262144)", "1518 (Ethernet)", "256 (headers)", "96 (tiny)"},
                    c.snaplen_choice, "Smaller keeps files small; payloads get cut"),
@@ -493,9 +494,17 @@ std::unique_ptr<Screen> make_settings_screen(App& app) {
     c.stop_choice = f.choice("stop");
     c.time_choice = f.choice("time");
     c.autoscroll = f.on("autoscroll");
+    const bool theme_changed = c.theme_choice != f.choice("theme");
+    c.theme_choice = f.choice("theme");
     app.packets.set_limit(c.memory_limit());
     app.save();
-    app.nav->pop();
+    if (theme_changed) {
+      // Screens take their colours when they are built, so rebuild from the start page.
+      app.apply_theme();
+      app.nav->reset(make_start_screen(app));
+    } else {
+      app.nav->pop();
+    }
     app.info("Settings saved");
   });
 }

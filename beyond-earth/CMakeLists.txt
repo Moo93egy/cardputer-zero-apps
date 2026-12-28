@@ -24,7 +24,7 @@ endif()
 find_package(Threads REQUIRED)
 
 # The game itself: pure C without LVGL, so the tests build fast and run anywhere.
-add_library(beyond_game STATIC src/game/be_sim.c src/game/be_era.c src/game/be_view.c src/game/be_art.c
+add_library(beyond_game STATIC src/game/be_sim.c src/game/be_era.c src/game/be_rival.c src/game/be_age.c src/game/be_picture.c src/game/be_view.c src/game/be_art.c
   src/game/be_paint.c src/game/be_scene.c src/game/be_world.c src/game/be_town.c src/game/be_title.c src/game/be_colony.c)
 target_include_directories(beyond_game PUBLIC src src/game)
 target_compile_options(beyond_game PRIVATE -Wall -Wno-format-truncation -O2)
@@ -82,9 +82,11 @@ if(BEYOND_BUILD_TESTS)
   foreach(t sim view art)
     add_executable(test_${t} tests/test_${t}.c)
     target_link_libraries(test_${t} PRIVATE beyond_game)
+    target_compile_definitions(test_${t} PRIVATE TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
     add_test(NAME ${t} COMMAND test_${t})
   endforeach()
   add_executable(test_storage tests/test_storage.cpp)
   target_link_libraries(test_storage PRIVATE beyond_core)
+  target_compile_definitions(test_storage PRIVATE TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
   add_test(NAME storage COMMAND test_storage)
 endif()

@@ -10,24 +10,40 @@
 
 namespace zeroshark::ui {
 
-// Wireshark-style light look: white panes, grey toolbars, Wireshark blue accent and its selection blue.
+// Two looks: Wireshark's light one (white panes, grey toolbars, its blue accent and selection blue)
+// and a dark one. The values change when apply_theme() runs; screens built afterwards use them.
 namespace color {
-constexpr uint32_t kBg = 0xFFFFFF;
-constexpr uint32_t kPanel = 0xECECEC;   // toolbars, header, status bar
-constexpr uint32_t kCard = 0xF6F6F6;
-constexpr uint32_t kBorder = 0xC4C4C4;
-constexpr uint32_t kText = 0x12272E;    // Wireshark's default packet-list foreground
-constexpr uint32_t kDim = 0x67737E;
-constexpr uint32_t kAccent = 0x1679A7;  // the shark-fin blue
-constexpr uint32_t kAccent2 = 0x0E5A82;
-constexpr uint32_t kSelect = 0x3875D7;  // selected row (white text on it)
-constexpr uint32_t kSelectText = 0xFFFFFF;
-constexpr uint32_t kGood = 0x2DA44E;
-constexpr uint32_t kWarn = 0xBF7A00;
-constexpr uint32_t kBad = 0xCF222E;
-constexpr uint32_t kInfo = 0x1679A7;
-constexpr uint32_t kStopped = 0x8C959F;
+inline uint32_t kBg = 0xFFFFFF;
+inline uint32_t kPanel = 0xECECEC;   // toolbars, header, status bar
+inline uint32_t kCard = 0xF6F6F6;
+inline uint32_t kBorder = 0xC4C4C4;
+inline uint32_t kText = 0x12272E;    // Wireshark's default packet-list foreground
+inline uint32_t kDim = 0x67737E;
+inline uint32_t kAccent = 0x1679A7;  // the shark-fin blue
+inline uint32_t kAccent2 = 0x0E5A82;
+inline uint32_t kSelect = 0x3875D7;  // selected row (white text on it)
+inline uint32_t kSelectText = 0xFFFFFF;
+inline uint32_t kSelectDim = 0xC9D7EE;  // selected row of an unfocused list
+inline uint32_t kGood = 0x2DA44E;
+inline uint32_t kGoodText = 0x1A7F37;   // green text that stays readable on kBg
+inline uint32_t kWarn = 0xBF7A00;
+inline uint32_t kBad = 0xCF222E;
+inline uint32_t kInfo = 0x1679A7;
+inline uint32_t kStopped = 0x8C959F;
+inline uint32_t kColHead = 0xF2F2F2;    // packet-list column headings
+inline uint32_t kFilterOk = 0xAFFFAF;   // Wireshark's "valid filter" green
+inline uint32_t kStartRow = 0xE4FFC7;   // the Start row on the start page
+inline uint32_t kTreeLayer = 0xF0F0F0;  // protocol layer rows in the details tree
+inline uint32_t kTrack = 0xDDE1E6;      // empty part of meters, graph grid lines
 }  // namespace color
+
+enum class Theme { Light, Dark };
+// Switches the colour values above (and the packet colouring below) to a theme.
+void apply_theme(Theme t);
+Theme current_theme();
+// Packet colouring rules (Wireshark's, from cap::coloring) as shown in the current theme: the light
+// theme keeps them as they are, the dark theme maps each rule to a dark tint with light text.
+void themed_rule_colors(uint32_t bg, uint32_t fg, uint32_t* out_bg, uint32_t* out_fg);
 
 struct Fonts {
   const lv_font_t* small = nullptr;   // 12 px
@@ -67,6 +83,7 @@ class ListView {
     uint32_t bg = 0;           // row background (packet colouring rules); 0: none
     uint32_t fg = 0;           // text colour on that background; 0: the default
     int indent = 0;            // pixels (tree views)
+    float share = -1;          // 0..1: a small bar left of `right` shows this share; <0: none
   };
 
   ListView(lv_obj_t* parent, const Fonts& f, int x, int y, int w, int h, int row_h = 19, bool mono = false);
@@ -94,6 +111,8 @@ class ListView {
 
   struct Slot {
     lv_obj_t* box;
+    lv_obj_t* share;       // share bar track, left of the right-hand text (Row::share)
+    lv_obj_t* share_fill;
     lv_obj_t* dot;
     lv_obj_t* left;
     lv_obj_t* right;

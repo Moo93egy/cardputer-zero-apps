@@ -628,7 +628,7 @@ void art_town(uint16_t *buf, const be_game_t *g, int ci, int focus, uint32_t ms,
     s_snow = s_season == 3 || s_ter_kind == BE_TER_SNOW;
     bool coast = false;
     for (int d = 0; d < 4 && !coast; d++) coast = be_terrain(g, c->x + (d == 1) - (d == 2), c->y + (d == 0) - (d == 3)) <= BE_TER_COAST;
-    bool wet = !s_snow && s_ter_kind != BE_TER_DESERT && p_hash(g->months / 2, (uint32_t)ci, 5) % 6 == 0;
+    bool wet = !s_snow && s_ter_kind != BE_TER_DESERT && (g->ext4.age == BE_AGE_SEAS || p_hash(g->months / 2, (uint32_t)ci, 5) % 6 == 0);
     bool storm = wet && p_hash(g->months / 2, (uint32_t)ci, 6) % 3 == 0;
     bool famine = g->nation[c->owner].food <= 0;
 
@@ -652,9 +652,9 @@ void art_town(uint16_t *buf, const be_game_t *g, int ci, int focus, uint32_t ms,
     SITE(c->lvl[BE_B_LAB], I_LAB, 6, ROW1, BE_R_SCHOLAR, 17)
     SITE(c->lvl[BE_B_THEATRE], I_THEATRE, 48, ROW1, -1, 0)
     int wonder = be_city_wonder(g, ci), building = -1;
-    for (int n = 0; n < BE_NATIONS; n++) if (g->work[n] && g->work_city[n] == ci && c->owner == n) building = n;
+    for (int n = 0; n < BE_NATIONS; n++) if (g->ext2.work[n] && g->ext2.work_city[n] == ci && c->owner == n) building = n;
     if (wonder >= 0) put(I_WORK, 144, ROW1, wonder, BE_WORK_MONTHS);
-    else if (building >= 0) put(I_WORK, 144, ROW1, g->work[building] - 1, p_min(g->work_done[building], BE_WORK_MONTHS - 1));
+    else if (building >= 0) put(I_WORK, 144, ROW1, g->ext2.work[building] - 1, p_min(g->ext2.work_done[building], BE_WORK_MONTHS - 1));
     SITE(c->lvl[BE_B_REFINERY], I_REFINERY, 236, ROW1, BE_R_ASTRONAUT, 16)
     SITE(c->lvl[BE_B_MINE], I_MINE, 288, ROW1, BE_R_MINER, 19)
     SITE(c->lvl[BE_B_MARKET], I_MARKET, 122, ROW2, BE_R_MERCHANT, 15)
@@ -693,7 +693,7 @@ void art_town(uint16_t *buf, const be_game_t *g, int ci, int focus, uint32_t ms,
 
     /* life in the streets */
     int nwalk = p_min(c->pop / 250 + 4, 30);
-    if (s_night > 200) nwalk = nwalk / 5 + 1; else if (wet) nwalk /= 2;
+    if (s_night > 200) nwalk = nwalk / 5 + 1; else if (wet || g->ext4.age == BE_AGE_FEVER) nwalk /= 2;
     for (int i = 0; i < nwalk; i++) {
         uint32_t h = p_hash((uint32_t)i, (uint32_t)ci, 55);
         pt_t a = home[h % (uint32_t)nhome], b = i & 1 ? home[(h >> 8) % (uint32_t)nhome] : work[(h >> 8) % BE_R_COUNT], at;
@@ -707,7 +707,7 @@ void art_town(uint16_t *buf, const be_game_t *g, int ci, int focus, uint32_t ms,
         p->c = kid ? 0xf0a0c0 : p_mix(k_role[h % 5], 0x806a5a, 60);
         if ((h >> 12) % 7 == 0) put(I_DOG, at.x - dir * (there ? 8 : -8), at.y + 1, dir * (there ? 1 : -1) < 0, (int)(h & 1));
     }
-    int ncart = p_min(1 + c->pop / 2500 + c->lvl[BE_B_MARKET] / 3, 5);
+    int ncart = p_min(1 + c->pop / 2500 + c->lvl[BE_B_MARKET] / 3 + (g->ext4.age == BE_AGE_TRADE ? 2 : 0), 5);
     for (int i = 0; i < ncart; i++) {
         uint32_t h = p_hash((uint32_t)i, (uint32_t)ci, 12);
         int lane = i & 1, sp = 26 + (int)(h % 14), x = (int)((ms / (uint32_t)sp + (h >> 5) % 900) % (TW + 200)) - 60;
@@ -718,6 +718,16 @@ void art_town(uint16_t *buf, const be_game_t *g, int ci, int focus, uint32_t ms,
     if (c->lvl[BE_B_BARRACKS] && s_night < 200) {            // soldiers drill, more of them in wartime
         int n = g->nation[c->owner].war ? 8 : 3;
         for (int i = 0; i < n; i++) { int m = back_forth(ms, 5200) * 16 / 1024; item_t *p = put(I_PERSON, 234 + m + (i % 4) * 6, ROW2 + 2 + (i / 4) * 4, 1 | 8 | (ms % 10400 >= 5200 ? 2 : 0), 7 + i * 5); p->c = p_dark(art_nation_color[c->owner], 60); }
+    }
+    for (int k = 0; k < BE_BATTLES; k++) {                   // the attackers storm up the front street
+        const be_battle_t *b = &g->ext.battle[k];
+        if (!b->months || b->to != ci || b->att >= BE_NATIONS) continue;
+        for (int i = 0; i < 14; i++) {
+            int m = (int)((ms / 45 + (uint32_t)(i / 2 * 11)) % (TW / 2));
+            bool left = i & 1;
+            item_t *p = put(I_PERSON, left ? m : TW - m, (i & 2 ? ST2 : ST1) + 4 + i % 5, 1 | 8 | (left ? 0 : 2), 9 + i * 7);
+            p->c = p_dark(art_nation_color[b->att], 40);
+        }
     }
     // the people we know by name
     for (int i = 0; i < BE_CITIZENS; i++) {
@@ -773,8 +783,10 @@ void art_town(uint16_t *buf, const be_game_t *g, int ci, int focus, uint32_t ms,
     }
 
     /* fire, festivals and weather */
-    if (c->unrest > 3) for (int k = 0; k < 2; k++) {
-        int x = home[k % nhome].x, y = home[k % nhome].y - 16;
+    int fires = g->ext.burn[ci] ? 3 + g->ext.burn[ci] / 2 : c->unrest > 3 ? 2 : 0;      // after a battle, or in a revolt
+    for (int k = 0; k < fires; k++) {
+        const pt_t *at = &home[(k < 2 ? k : k * 3) % nhome];
+        int x = at->x, y = at->y - 16;
         for (int j = 0; j < 6; j++) { uint32_t q = p_hash((uint32_t)(j + k * 9), ms / 80, 3); p_disc(x - 4 + (int)(q % 9), y - (int)(q >> 4) % 7, 1 + (j < 3), j & 1 ? SHINE(0xff7020) : SHINE(0xffc848)); }
         p_glow(x, y, 34, 0xff7030, 230); smoke(x, y - 6, (uint32_t)k + 3, 0x3a3634, 2);
     }
@@ -804,4 +816,5 @@ void art_town(uint16_t *buf, const be_game_t *g, int ci, int focus, uint32_t ms,
     p_ox = cam;
     if (g->celebrate || scene_party_ms(ms) >= 0) if (c->owner == BE_PLAYER) { p_ox = 0; scene_fireworks(ART_W / 2, 22, 90, 10, ms, (uint32_t)ci); p_ox = cam; }
     p_finish(buf, s_phase, 256, 0, wet ? 46 : 0);
+    scene_age(buf, g, ms);
 }
