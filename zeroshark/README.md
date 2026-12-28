@@ -1,6 +1,6 @@
 # ZeroShark
 
-**Version 0.3.0** (network tap). The store has 0.2.0. [Install](#install)
+**Version 0.3.0** (network tap), in the Cardputer Zero store. [Install](#install)
 
 A pocket network analyzer for the M5Stack Cardputer Zero, in the style of Wireshark: capture
 packets on the Ethernet port (or a USB Ethernet adapter, Wi-Fi, any interface), watch them
