@@ -18,6 +18,7 @@
 | FieldRack | `fieldrack/` | fieldrack | FRCK | not submitted |
 | ZeroFlasher | `zeroflasher/` | zeroflasher | ZFLS | not submitted |
 | Zutty | `zutty/` | zutty-zero | ZTTY | not submitted |
+| SiteBox | `sitebox/` | sitebox | STBX | not submitted |
 | PortalPass | `portalpass/` | portalpass | PTPS | not submitted |
 | ZeroLink | `companion/` | zerolink | ZLNK | in review (0.6.0, which cannot remove other apps) |
 
