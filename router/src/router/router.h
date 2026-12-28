@@ -30,8 +30,8 @@ class Router {
   void tick();
   void request(const json& r, const Reply& reply);
   bool on() const { return on_; }
-  // Nothing left to do when it is off: NetworkManager's profiles are gone too.
-  bool idle() const { return !on_; }
+  // Nothing left to do. What Tailscale was told is taken back first, but a Tailscale that is gone is not waited for.
+  bool idle() const { return !on_ && (remote_.ours.empty() || env_.now_ms() - off_since_ > 120000); }
 
  private:
   struct Watch {  // looking for another DHCP server in one network
@@ -67,6 +67,28 @@ class Router {
   struct Seen {
     int64_t first = 0, last = 0;
   };
+  struct Access {  // from home
+    bool on = false;
+    int64_t since = 0, until = 0;   // unix time; until 0: no end
+    std::vector<std::string> ours;  // routes that we told Tailscale, to take back
+    int64_t next = 0;
+    std::string token, error, command;
+    bool denied = false;  // Tailscale lets only its operator change something
+  };
+  struct Tail {  // what Tailscale says about itself
+    std::string state, name, ip, ends;
+    bool port = true;  // it has a network port of its own, tailscale0
+    std::vector<std::string> led;  // addresses that lead here now
+  };
+  void load_remote(bool same_start);
+  void save_remote();
+  bool remote_open() const;
+  void switch_remote(bool on, const std::string& why);
+  void look_at_tailscale();
+  bool tell_tailscale(const std::vector<std::string>& want);
+  void apply_remote();
+  json remote_short() const;
+  json remote_state();
   void switch_to(bool on);
   void clean();
   void apply();
@@ -139,6 +161,9 @@ class Router {
   std::map<std::string, std::pair<bool, bool>> ports_before_;  // plugged in, cable
   std::string internet_before_;
   bool watched_ = false;
+  Access remote_;
+  Tail tail_;
+  int64_t off_since_ = 0;
 };
 
 }  // namespace zerorouter

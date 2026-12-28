@@ -43,6 +43,7 @@ struct Network {  // a network behind the Zero
   int limit = 0;           // Mbit/s towards the machines; 0: none
   int limit_up = 0;        // and from them
   bool guest = false;      // internet only: not the Zero, not other private networks
+  std::string away;        // from home the machines have these addresses, "10.77.1.0/24". Empty: their own ones
 };
 
 struct Hotspot {
@@ -83,6 +84,19 @@ struct Dynamic {  // open source routing protocols, by FRRouting
   std::string peer;
 };
 
+struct Share {  // what can be reached from home: a whole network, a machine, or one port of a machine
+  int net = 0;
+  std::string ip;
+  int port = 0;
+  bool udp = false;
+  int at = 0;  // the Zero's port that leads there
+};
+struct Remote {
+  std::vector<Share> shares;
+  int hours = 8;      // closes by itself after that. 0: never
+  bool keep = false;  // open again after a restart of the Zero
+};
+
 struct Web {
   bool on = false;
   int port = 80;
@@ -107,6 +121,7 @@ struct Config {
   std::vector<Route> routes;
   std::vector<Name> names;
   Dynamic dyn;
+  Remote remote;
   Web web;
   int64_t revision = 0;
 };

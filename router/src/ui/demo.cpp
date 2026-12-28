@@ -65,6 +65,14 @@ class DemoLink : public Link {
       const std::string until = std::to_string(std::time(nullptr) + 3000);
       return until + " b8:27:eb:33:08:15 192.168.10.102 raspberrypi *\n" + until + " 00:80:63:4a:10:02 192.168.10.103 * *\n" + until + " 00:d8:61:5c:21:90 192.168.10.117 office-laptop *\n";
     };
+    e.tailscale = [this](const std::string& method, const std::string& path, const std::string& body, std::string& out) {
+      if (method == "PATCH") told_ = nlohmann::json::parse(body)["AdvertiseRoutes"];
+      nlohmann::json led = told_;
+      led.push_back("100.64.0.7/32");
+      out = path == "prefs" ? nlohmann::json{{"AdvertiseRoutes", told_}}.dump()
+                            : nlohmann::json{{"BackendState", "Running"}, {"TUN", true}, {"Self", {{"DNSName", "zero.example.ts.net."}, {"TailscaleIPs", {"100.64.0.7"}}, {"AllowedIPs", led}, {"KeyExpiry", "2027-06-20T10:00:00Z"}}}}.dump();
+      return 200;
+    };
     e.write = [](const std::string&, const std::string&) { return true; };
     e.search_dhcp = [](const std::string&, const std::function<void(Search)>& done) { done({}); };
     e.taken = [](const std::string&, const std::vector<uint32_t>&) { return std::set<uint32_t>{}; };
@@ -83,6 +91,7 @@ class DemoLink : public Link {
       c.names = {{"nas.home", "192.168.10.102"}};
       c.routes = {{"172.16.8.0/24", "192.168.10.103"}};
       c.dyn.protocol = "ospf";
+      c.remote.shares = {{0, "192.168.20.11"}, {0, "192.168.20.12", 80, false, 8080}};
       std::ofstream(dir_ + "/config.json") << to_json(c);
     }
     router_ = std::make_unique<Router>(e, Folders{dir_, dir_});
@@ -103,6 +112,7 @@ class DemoLink : public Link {
 
  private:
   static int64_t e_now() { return static_cast<int64_t>(platform::tick_ms()) + 1000; }
+  nlohmann::json told_ = nlohmann::json::array();
   std::string dir_;
   std::unique_ptr<Router> router_;
 };

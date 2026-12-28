@@ -61,6 +61,13 @@ const [url, password] = process.argv.slice(2), shots = process.env.PAGE_SHOTS;
   await tab('Settings');
   await page.getByLabel('Name servers').selectOption('own'); await page.getByLabel('My own, one').fill('nonsense'); await button('Save').first().click(); await said('Type one to three name servers');
   await page.getByLabel('My own, one').fill('9.9.9.9'); await button('Save').first().click(); await said('Saved');
+  // Access from home. In the demo Tailscale says yes to everything, in the lab there is none.
+  const home = page.locator('section', { hasText: 'Reach machines behind this Zero' });
+  await home.getByRole('combobox').first().selectOption('p'); await home.getByRole('textbox', { name: 'Machine', exact: true }).fill('192.168.20.50'); await home.getByLabel('Its port').fill('22'); await button('Share it').click(); await said("Zero's own SSH");
+  await home.getByLabel('Port at the Zero').fill('2222'); await button('Share it').click(); await said('Shared');
+  await button('Open it').click(); await said('Opened'); await shot('home');
+  await tab('Overview'); await page.getByText('Open from home').first().waitFor(); await button('Close it').click(); await said('Closed');
+  await tab('Settings'); await button('Stop sharing 192.168.20.50, port 22').click(); await said('Removed');
   // A backup brings the older settings back.
   const [file] = await Promise.all([page.waitForEvent('download'), button('Save a backup').click()]), path = await file.path();
   const kept = require('fs').readFileSync(path, 'utf8');

@@ -2,6 +2,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 
 #include "router/router.h"
 #include "web/auth.h"
@@ -329,6 +330,137 @@ static void test_help() {
   std::filesystem::remove_all(dir);
 }
 
+// Access from home, with a Tailscale that only writes down what it is told.
+static void test_remote() {
+  CHECK(!wrong([](Config& x) { x.remote.shares = {{0, "192.168.10.5", 22}}; }).empty());        // the Zero's own SSH
+  CHECK(wrong([](Config& x) { x.remote.shares = {{0, "192.168.10.5", 22, false, 2222}}; }).empty());
+  CHECK(!wrong([](Config& x) { x.remote.shares = {{0, "10.1.1.1"}}; }).empty() && !wrong([](Config& x) { x.remote.shares = {{0, "192.168.10.1"}}; }).empty());
+  CHECK(!wrong([](Config& x) { x.remote.shares = {{1}, {1}}; }).empty() && !wrong([](Config& x) { x.remote.shares = {{0, "192.168.10.5", 80}, {0, "192.168.10.6", 80}}; }).empty());
+  CHECK(!wrong([](Config& x) { x.networks[0].away = "192.168.20.0/24"; }).empty() && !wrong([](Config& x) { x.networks[0].away = "10.77.0.0/16"; }).empty() && !wrong([](Config& x) { x.networks[0].away = "8.8.8.0/24"; }).empty());
+  Config c = sample();
+  c.networks[1].away = "10.77.2.9", c.remote.keep = true;
+  c.remote.shares = {{1}, {0, "192.168.20.7"}, {0, "192.168.20.8", 80, false, 8080}, {5}};
+  CHECK(check(c).empty() && c.networks[1].away == "10.77.2.0/24" && c.remote.shares.size() == 3 && !c.remote.keep);  // network 5 is gone, and the router doesn't start by itself
+  CHECK((remote_routes(c) == std::vector<std::string>{"192.168.10.0/24", "10.77.2.7/32"}));
+  CHECK(to_json(from_json(to_json(c))) == to_json(c));
+  Live l;
+  CHECK(has(nft_rules(c, l), "chain remote {\n    drop\n") && !has(nft_rules(c, l), "8080"));
+  l.remote = true;
+  const std::string rules = nft_rules(c, l);
+  CHECK(has(rules, "chain remote {\n    oifname \"zr1\" accept\n    ip daddr 192.168.20.7 accept\n    ip daddr 192.168.20.8 tcp dport 80 accept\n    drop\n"));
+  CHECK(has(rules, "iifname \"tailscale0\" ip daddr 10.77.2.0/24 dnat ip prefix to ip daddr map { 10.77.2.0/24 : 192.168.20.0/24 }"));
+  CHECK(rules.find("goto remote") < rules.find("ct state established,related accept", rules.find("chain forward")));
+
+  char dir[] = "/tmp/zerorouter-test-XXXXXX";
+  if (!mkdtemp(dir)) std::abort();
+  int64_t now = 100000, clock = 1800000000;
+  bool may = true;
+  json told = {"0.0.0.0/0", "10.99.0.0/24"};
+  const json before = told;
+  int writes = 0;
+  std::string body;
+  Env e;
+  e.real = false;
+  e.ports = [] { return std::vector<Port>{{E0, "eth0", "", false, true, true, 100, 1}, {A, "usb0", "", false, false, true, 1000, 1}}; };
+  e.address = [](const std::string& i) { return i == "eth0" ? Address{ip("10.0.0.100"), 24} : Address{}; };
+  e.gateway = [](const std::string&) { return ip("10.0.0.1"); };
+  e.neighbours = [] { return std::map<uint32_t, Neighbour>{}; };
+  e.counters = [](const std::string&) { return Counters{}; };
+  e.run = [](const std::vector<std::string>&, const std::string&, std::string&) { return -1; };
+  e.read = [](const std::string&) { return std::string(); };
+  e.write = [](const std::string&, const std::string&) { return true; };
+  e.search_dhcp = [](const std::string&, const std::function<void(Search)>& done) { done({}); };
+  e.taken = [](const std::string&, const std::vector<uint32_t>&) { return std::set<uint32_t>{}; };
+  e.now_ms = [&] { return now; };
+  e.unix_time = [&] { return clock; };
+  e.tailscale = [&](const std::string& method, const std::string& path, const std::string& b, std::string& out) {
+    if (path != "prefs") return out = json{{"BackendState", "Running"}, {"Self", {{"TailscaleIPs", {"100.64.0.7", "fd7a::7"}}, {"AllowedIPs", {"100.64.0.7/32", "192.168.10.0/24"}}}}}.dump(), 200;
+    if (method == "PATCH") {
+      if (!may) return out = "prefs write access denied", 403;
+      body = b, ++writes, told = json::parse(b)["AdvertiseRoutes"];
+    }
+    return out = json{{"AdvertiseRoutes", told}, {"WantRunning", true}}.dump(), 200;
+  };
+  const auto ask = [](Router& r, const json& q) {
+    json a;
+    r.request(q, [&](const json& j) { a = j; });
+    return a;
+  };
+  const auto later = [&](Router& r, int64_t s) { now += s * 1000, clock += s, r.tick(); };
+  json ours = before;
+  ours.push_back("192.168.10.0/24");
+  {
+    Router r(e, {dir, dir});
+    CHECK(ask(r, {{"do", "remote_switch"}, {"on", true}})["ok"] == false);
+    Config x = sample();
+    x.remote.shares = {{1}}, x.remote.hours = 1;
+    ask(r, {{"do", "set"}, {"config", to_json(x)}});
+    CHECK(ask(r, {{"do", "remote_switch"}, {"on", true}})["ok"] == false);  // the router is off
+    ask(r, {{"do", "switch"}, {"on", true}});
+    CHECK(writes == 0);
+    may = false;
+    json s = ask(r, {{"do", "remote_switch"}, {"on", true}});
+    CHECK(s["step"] == "allow" && s["command"] == "sudo tailscale set --advertise-routes=0.0.0.0/0,10.99.0.0/24,192.168.10.0/24" && told == before);
+    may = true, later(r, 6);
+    CHECK(told == ours && ask(r, {{"do", "remote"}})["step"] == "ready" && writes == 1);
+    CHECK(json::parse(body).size() == 2 && json::parse(body)["AdvertiseRoutesSet"] == true);  // nothing else is ever sent
+    CHECK(ask(r, {{"do", "status"}})["remote"]["left_text"] == "1 h");
+    // Time is up.
+    later(r, 3590);
+    CHECK(told == ours);
+    later(r, 10);
+    CHECK(told == before && ask(r, {{"do", "status"}})["remote"]["open"] == false && has(ask(r, {{"do", "events"}}).dump(), "the time is up"));
+    // With the router off it closes, and stays closed when the router comes back.
+    ask(r, {{"do", "remote_switch"}, {"on", true}}), ask(r, {{"do", "switch"}, {"on", false}});
+    CHECK(told == before);
+    ask(r, {{"do", "switch"}, {"on", true}});
+    CHECK(told == before);
+    // What the person shared themselves is not taken away.
+    told.push_back("192.168.10.0/24");
+    ask(r, {{"do", "remote_switch"}, {"on", true}}), ask(r, {{"do", "remote_switch"}, {"on", false}});
+    CHECK(told == ours);
+    told = before;
+    ask(r, {{"do", "remote_switch"}, {"on", true}});
+  }
+  CHECK(told == before);  // the service ended
+  {
+    Router r(e, {dir, dir});
+    r.tick();
+    CHECK(told == ours);  // an update: it goes on
+  }
+  told = ours;
+  json left = json::parse(R"({"on":true,"since":1,"until":0,"ours":["192.168.10.0/24"]})");
+  std::ofstream(std::string(dir) + "/remote.json") << left;
+  std::filesystem::remove(std::string(dir) + "/on.json");
+  e.tailscale = [&](const std::string& method, const std::string&, const std::string& b, std::string& out) {
+    if (method == "PATCH") told = json::parse(b)["AdvertiseRoutes"];
+    return out = json{{"AdvertiseRoutes", told}, {"BackendState", "Running"}}.dump(), 200;
+  };
+  {
+    Router r(e, {dir, dir});  // after a power cut, with the router off
+    CHECK(!r.on() && !r.idle());
+    r.tick();
+    CHECK(told == before && r.idle());
+    // Asked to open again after a restart; but the clock is still wrong then.
+    json x = ask(r, {{"do", "config"}})["config"];
+    x["boot"] = true, x["remote"]["keep"] = true, x["remote"]["hours"] = 8;
+    ask(r, {{"do", "set"}, {"config", x}}), ask(r, {{"do", "switch"}, {"on", true}}), ask(r, {{"do", "remote_switch"}, {"on", true}});
+    CHECK(told == ours);
+  }
+  {
+    const std::string state = std::string(dir) + "/state", run = std::string(dir) + "/run";
+    std::filesystem::create_directory(state), std::filesystem::create_directory(run);
+    for (const char* f : {"/on.json", "/remote.json", "/config.json"}) std::filesystem::copy_file(std::string(dir) + f, state + f);
+    clock -= 5000000;
+    Router r(e, {state, run});
+    r.tick();
+    CHECK(r.on() && told == before && ask(r, {{"do", "remote"}})["step"] == "clock");
+    clock += 5000060, now += 6000, r.tick();
+    CHECK(told == ours);
+  }
+  std::filesystem::remove_all(dir);
+}
+
 int main() {
   test_config();
   test_old_settings();
@@ -337,6 +469,7 @@ int main() {
   test_plan();
   test_web();
   test_router();
+  test_remote();
   std::printf("%d checks, %d failed\n", g_count, g_failed);
   return g_failed ? 1 : 0;
 }

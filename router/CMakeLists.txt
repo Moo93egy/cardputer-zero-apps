@@ -42,6 +42,7 @@ add_library(zerorouter_core STATIC
   src/net/env.cpp
   src/router/config.cpp
   src/router/plan.cpp
+  src/router/remote.cpp
   src/router/router.cpp
   src/web/auth.cpp
   src/web/http.cpp
@@ -96,6 +97,7 @@ if(ZEROROUTER_BUILD_APP)
     src/ui/screens/connect.cpp
     src/ui/screens/traffic.cpp
     src/ui/screens/ports.cpp
+    src/ui/screens/remote.cpp
     src/ui/screens/networks.cpp
     src/ui/screens/machines.cpp
     src/ui/screens/rules.cpp

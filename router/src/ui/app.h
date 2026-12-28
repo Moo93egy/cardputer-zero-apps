@@ -111,6 +111,7 @@ std::unique_ptr<Screen> make_setup_screen(App& app);
 std::unique_ptr<Screen> make_connect_screen(App& app);  // the web page: address, QR code, password
 std::unique_ptr<Screen> make_traffic_screen(App& app);
 std::unique_ptr<Screen> make_events_screen(App& app);
+std::unique_ptr<Screen> make_remote_screen(App& app);  // access from home
 
 int run();
 

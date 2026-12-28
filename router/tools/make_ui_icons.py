@@ -147,7 +147,12 @@ def bolt(p):
     p.poly((13.5, 2), (4.5, 13.5), (11, 13.5), (9.5, 22), (19.5, 9.5), (12.5, 9.5))
 
 
-ICONS = [globe, wifi, cable, usb, router, machines, setup, traffic, web, settings, networks, rules, routes, events, ports, off, warn, check, bolt]
+def home(p):
+    p.line((2.5, 12), (12, 3.5), (21.5, 12)), p.line((5.5, 11), (5.5, 20.5), (18.5, 20.5), (18.5, 11))
+    p.box(10, 14, 4, 6.5, .5, fill=255)
+
+
+ICONS = [globe, wifi, cable, usb, router, machines, setup, traffic, web, settings, networks, rules, routes, events, ports, off, warn, check, bolt, home]
 
 here = os.path.dirname(os.path.abspath(__file__))
 sheet = Image.new("L", (len(ICONS) * 32, 100), 20)

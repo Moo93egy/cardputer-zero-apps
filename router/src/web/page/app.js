@@ -153,6 +153,53 @@ const legend = () => el('div', { className: 'legend' }, el('span', {}, el('i', {
 
 // ---------- parts of pages ----------
 
+const leftText = (r) => (r.left ? 'for ' : '') + r.left_text;
+const homeNote = () => status.remote.open && el('div', { className: 'notice warn' }, icon('globe'), el('span', {}, 'Open from home ' + leftText(status.remote)), el('button', { onclick: async () => {
+  const a = await ask({ do: 'remote_switch', on: false });
+  toast(a.ok ? 'Closed' : a.error, !a.ok);
+  await refresh(true);
+  draw();
+} }, 'Close it'));
+// Access from home, through Tailscale.
+function homeSection(r, machines) {
+  if (!r.ok) return null;
+  const code = (t) => el('pre', { className: 'scroll' }, t), known = machines.filter((m) => m.ip && m.network);
+  const options = [['', 'Choose...'], ...known.map((m) => ['m' + m.mac, nameOf(m) + ', ' + m.ip]), ...config.networks.map((n) => ['n' + n.id, `All of ${n.name}, ${n.address}`]), ['p', 'One port of a machine']];
+  const what = choice('Share', '', options), door = { ip: text('Machine', '', { placeholder: '192.168.10.20' }), port: number('Its port', ''), at: number('Port at the Zero', ''), udp: check('UDP', false) }, box = grid(door);
+  box.hidden = true;
+  what.input.addEventListener('change', () => { box.hidden = what.get() !== 'p'; });
+  const hours = choice('Close by itself after', String(config.remote.hours), [['1', '1 hour'], ['4', '4 hours'], ['8', '8 hours'], ['24', '1 day'], ['168', '1 week'], ['0', 'Never, I close it']]), keep = check('Open again after a restart of the Zero', config.remote.keep);
+  const steps = { install: [el('p', {}, 'Install Tailscale on the Zero and at home, from tailscale.com/download.')], login: [el('p', {}, r.text + '. In a terminal on the Zero:'), code('sudo tailscale up')],
+    allow: [el('p', {}, 'Tailscale lets only the administrator change what is shared. In a terminal on the Zero, either only for this list:'), code(r.command), el('p', {}, 'or for good. ZeroRouter then does it by itself and takes it back when you close the access, but every program of your user on the Zero can then change Tailscale\'s settings:'), code('sudo tailscale set --operator=$USER')],
+    approve: [el('p', {}, 'One step is left, only the first time: open ', el('a', { href: 'https://console.tailscale.com/admin/machines', target: '_blank', rel: 'noreferrer' }, 'your machines in Tailscale'), `, then the menu of ${r.name.split('.')[0] || 'the Zero'}, "Edit subnet routes", tick the new entries and save.`)] }[r.step] || [];
+  const away = config.networks.map((n) => [n, text(n.name + ' (' + n.address + ')', n.away, { placeholder: `10.77.${n.id}.0/${n.address.split('/')[1]}` })]);
+  return section('Access from home', 'Reach machines behind this Zero from anywhere, through your own Tailscale network. Only what is in the list can be reached.',
+    el('div', { className: 'notice' + (r.on && r.step !== 'ready' ? ' warn' : '') }, icon(r.on ? 'globe' : 'power'), el('span', {}, r.step === 'ready' ? 'Open ' + leftText(r) : r.text), el('button', { onclick: async () => {
+      const a = await ask({ do: 'remote_switch', on: !r.on });
+      toast(!a.ok ? a.error : a.on ? 'Opened' : 'Closed', !a.ok);
+      await refresh(true);
+      draw();
+    } }, r.on ? 'Close it' : 'Open it')), ...steps,
+    r.shares.length > 0 && table(['Shared', 'Address at home', ''], r.shares.map((s) => el('tr', {}, el('td', {}, dot(s.ready ? 'good' : ''), s.name), el('td', {}, s.reach), el('td', { className: 'fit' }, el('button', { className: 'remove', 'aria-label': 'Stop sharing ' + s.name, onclick: () => save((c) => { c.remote.shares = c.remote.shares.filter((x) => !(x.net === s.net && x.ip === s.ip && x.port === s.port && x.udp === s.udp)); }, 'Removed') }, 'Remove'))))),
+    what.node, box, el('div', { className: 'row' }, el('button', { className: 'quiet', onclick: () => {
+      const w = what.get();
+      if (!w) return toast('Choose what to share', true);
+      if (w[0] === 'n' && !confirm('Everybody in your Tailscale network can then reach every machine in it. Share it?')) return;
+      return save((c) => {
+        if (w === 'p') { const s = { net: 0 }; take(door, s); c.remote.shares.push(s); } else if (w[0] === 'n') c.remote.shares.push({ net: Number(w.slice(1)) });
+        else {
+          // The machine keeps this address, so that another one can't take its place.
+          const m = known.find((x) => x.mac === w.slice(1)), old = c.machines.find((x) => x.mac === m.mac);
+          if (!old) c.machines.push({ mac: m.mac, name: '', ip: m.ip, blocked: false }); else if (!old.ip) old.ip = m.ip;
+          c.remote.shares.push({ ip: m.ip });
+        }
+      }, 'Shared');
+    } }, 'Share it')),
+    more(el('div', { className: 'grid' }, hours.node, keep.node), config.advanced && [el('p', {}, 'Does home use the same addresses? Give the network other ones for the way from home:'), el('div', { className: 'grid' }, away.map(([, f]) => f.node))],
+      r.routes && el('p', { className: 'dim' }, 'A Linux computer at home needs this once: sudo tailscale set --accept-routes'), r.key_ends && el('p', { className: 'dim' }, `The Zero's Tailscale sign-in ends on ${r.key_ends}. For a Zero that stays on site, switch key expiry off in Tailscale.`),
+      el('button', { onclick: () => save((c) => { c.remote.hours = Number(hours.get()); c.remote.keep = keep.get(); if (c.remote.keep) c.boot = true; if (c.advanced) for (const [n, f] of away) c.networks.find((x) => x.id === n.id).away = f.get(); }) }, 'Save')));
+}
+
 const hintFixes = { setup: () => go('Set up'), wifi: () => go('Set up') };
 function notices() {
   return [...status.problems.map((p) => el('div', { className: 'notice warn' }, icon('warn'), el('span', {}, p))),
@@ -250,7 +297,7 @@ const pages = {
     const total = (l) => size(l.reduce((a, b) => a + b, 0));
     const busy = [...m.machines].filter((x) => (x.down || 0) + (x.up || 0) > 0).sort((a, b) => b.down + b.up - a.down - a.up).slice(0, 6), most = busy[0] ? busy[0].down + busy[0].up : 1;
     const chart = asTable ? table(['Ago', '>Download', '>Upload'], line.in.map((v, i) => [line.in.length - 1 - i, v, line.out[i]]).filter(([a]) => a % 15 === 0).reverse().map(([a, v, w]) => el('tr', {}, el('td', {}, a ? lasts(a) : 'now'), el('td', { className: 'num' }, speed(v)), el('td', { className: 'num' }, speed(w))))) : trafficChart(line.in, line.out);
-    return [...notices(),
+    return [homeNote(), ...notices(),
       el('div', { className: 'tiles' },
         tile('Internet', 'globe', [dot(health[1]), health[0]], [on.ms >= 0 && on.state === 'yes' ? on.ms + ' ms' : '', on.since > 0 && status.on ? 'for ' + lasts(on.since) : ''].filter(Boolean).join(', ') || o.label, (on.past || []).length > 1 && spark(on.past)),
         tile('Download', 'down', speed(o.in), line.in.length ? total(line.in) + ' in ' + lasts(line.in.length) : ''), tile('Upload', 'up', speed(o.out), line.out.length ? total(line.out) + ' in ' + lasts(line.out.length) : ''),
@@ -397,7 +444,8 @@ const pages = {
     ];
   },
 
-  Settings() {
+  async Settings() {
+    const [r, m] = await Promise.all([ask({ do: 'remote' }), ask({ do: 'machines' })]);
     const servers = [['', 'Of the internet side'], ['9.9.9.9, 149.112.112.112', 'Quad9, blocks malware'], ['1.1.1.1, 1.0.0.1', 'Cloudflare'], ['1.1.1.3, 1.0.0.3', 'Cloudflare for families'], ['own', 'My own']];
     const known = servers.some(([v]) => v === config.dns), dns = choice('Name servers', known ? config.dns : 'own', servers), own = text('My own, one to three addresses', known ? '' : config.dns, { placeholder: '9.9.9.9' });
     const boot = check('Start with the Zero', config.boot), more = { probe: check('Look every 30 seconds whether the internet answers (1.1.1.1)', config.probe), tailnet: check('My Tailscale network may reach the machines', config.tailnet) };
@@ -416,6 +464,7 @@ const pages = {
     return [
       section('Router', '', el('div', { className: 'grid' }, dns.node, own.node), el('div', { className: 'grid' }, boot.node, config.advanced && Object.values(more).map((f) => f.node)), el('button', { onclick: () => save((c) => { c.boot = boot.get(); c.dns = dns.get() === 'own' ? own.get() : dns.get(); if (c.advanced) take(more, c); }) }, 'Save')),
       config.advanced && section('This page', 'It is not encrypted, so open it only to networks you trust.', grid(w), el('button', { onclick: () => save((c) => take(w, c.web)) }, 'Save')),
+      homeSection(r, m.machines || []),
       section('Password', 'Signs out everybody else.', grid({ p, q }), el('button', { onclick: async () => {
         if (p.input.value !== q.input.value) return toast('The two passwords differ', true);
         const a = await ask({ do: 'password', password: p.input.value });

@@ -17,8 +17,9 @@ std::unique_ptr<Screen> make_simple_form(App& app) {
   auto form = std::make_unique<FormScreen>(app, "Settings", std::vector<Field>{
       choice_field("mode", "Show", {"Simple", "Advanced: everything"}, 0, "Your settings stay as they are"), toggle_field("boot", "At start", c["boot"], "The router starts with the Zero"),
       choice_field("dns", "Name servers", kServerNames, which, "Who answers for names like example.com"), text_field("own", "My own", which == 4 ? dns : "", "One to three addresses, like 9.9.9.9"),
-      button_field("save", "Save"), note_field("ZeroRouter " ZEROROUTER_VERSION)},
-      [&app](FormScreen& fs, const std::string&) {
+      button_field("save", "Save"), button_field("home", "Access from home..."), note_field("ZeroRouter " ZEROROUTER_VERSION)},
+      [&app](FormScreen& fs, const std::string& button) {
+    if (button == "home") return app.nav->push(make_remote_screen(app));
     const int d = fs.choice("dns");
     save_form(app, fs, [top = json{{"advanced", fs.choice("mode") == 1}, {"boot", fs.on("boot")}, {"dns", d == 4 ? fs.value("own") : kServers[d]}}](json& n) { n.update(top); });
   });
@@ -76,6 +77,7 @@ std::unique_ptr<Screen> make_settings_menu(App& app) {
     const char* const servers[] = {"internet side's", "Quad9", "Cloudflare", "families", "my own"};
     return Menu{"Settings", "ZeroRouter " ZEROROUTER_VERSION, {
         {"Set up again", "", Icon::Setup, [&app] { app.nav->push(make_setup_screen(app)); }},
+        {"Access from home", app.status["remote"]["open"].get<bool>() ? "open" : "closed", Icon::Home, [&app] { app.nav->push(make_remote_screen(app)); }},
         {"Web page", c["web"]["on"].get<bool>() ? "on" : "off", Icon::Web, [&app] { app.nav->push(make_page_menu(app)); }},
         {"Traffic and events", "", Icon::Traffic, [&app] { app.nav->push(make_watch_menu(app)); }},
         {"Name servers", servers[which], Icon::Globe, [&app, alive, which] {

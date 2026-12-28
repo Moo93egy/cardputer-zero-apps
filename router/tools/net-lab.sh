@@ -3,7 +3,8 @@
 # NetworkManager, dnsmasq, nftables and FRRouting. Nothing of this machine's own network is touched.
 #   sudo tools/net-lab.sh <folder with zerorouterd, zerorouter-agent, zerorouter-web>
 # LAB_ROOT: a folder with Debian 13 (debootstrap), to use its versions of the programs. It needs a user with uid 1000.
-# LAB_ONLY="rules cables web routes help vlan": only these parts. Several labs can run at the same time.
+# LAB_TAILSCALE: a folder with tailscale, tailscaled, derper and headscale (all from "go install"), for the part "remote".
+# LAB_ONLY="rules cables web routes help vlan remote": only these parts. Several labs can run at the same time.
 set -u
 [ "$(id -u)" = 0 ] || { echo "needs root"; exit 1; }
 # Processes and mounts of its own: when the script ends, everything of the lab is gone.
@@ -67,7 +68,7 @@ z nmcli dev set wan9 managed no
 
 daemon() {
   z setpriv --reuid 1000 --regid 1000 --init-groups --inh-caps +net_admin,+net_raw,+net_bind_service --ambient-caps +net_admin,+net_raw,+net_bind_service --bounding-set -all,+net_admin,+net_raw,+net_bind_service --no-new-privs \
-    env ZEROROUTER_IFACES=eth0,usb0,usb1,usb7 ZEROROUTER_PROBE=203.0.113.1:80 ZEROROUTER_SOCKET=/run/zr/sock ZEROROUTER_PROGRAMS=/mnt/bin STATE_DIRECTORY=/run/zrstate RUNTIME_DIRECTORY=/run/zr /mnt/bin/zerorouterd >>$W/daemon.log 2>&1 &
+    env ZEROROUTER_TAILSCALE=/run/zr-ts.sock ZEROROUTER_IFACES=eth0,usb0,usb1,usb7 ZEROROUTER_PROBE=203.0.113.1:80 ZEROROUTER_SOCKET=/run/zr/sock ZEROROUTER_PROGRAMS=/mnt/bin STATE_DIRECTORY=/run/zrstate RUNTIME_DIRECTORY=/run/zr /mnt/bin/zerorouterd >>$W/daemon.log 2>&1 &
   DAEMON=$!; RUNNING="$RUNNING $DAEMON"; until_ 5 z test -S /run/zr/sock; }
 agent() { moo env ZEROROUTER_SOCKET=/run/zr/sock /mnt/bin/zerorouter-agent >>$W/agent.log 2>&1 & AGENT=$!; RUNNING="$RUNNING $AGENT"; }
 lease() { in_ "$1" timeout "${2:-12}" busybox udhcpc -i eth0 -n -q -t "${3:-8}" -T 1 -s $W/udhcpc.sh >$W/udhcpc.log 2>&1; }
@@ -234,6 +235,90 @@ if part vlan; then
     ip -n zrm2 link add link eth0 name v20 type vlan id 20; ip -n zrm2 addr flush dev eth0; ip -n zrm2 addr add 192.168.20.51/24 dev v20; ip -n zrm2 link set v20 up
     yes_ "tagged machine is reached" until_ 15 in_ zrzero ping -c1 -W1 192.168.20.51
   else echo "  (this kernel has no VLANs)"; fi
+fi
+
+if part remote; then
+  if [ -x "${LAB_TAILSCALE:-/none}/headscale" ]; then
+    # A Tailscale of our own: its control server at the provider, this Zero, and somebody at home.
+    T=$LAB_TAILSCALE; H=$W/hs; mkdir -p $H; cp "$T"/tailscale{,d} $W/; nsenter -t "$(cat $W/pid)" -m cp $W/tailscale{,d} $R/mnt/bin/
+    ip netns add zrhome; ip -n zrhome link set lo up; wire zrisp home0 "" zrhome
+    ip -n zrisp addr add 10.5.0.1/24 dev home0; ip -n zrisp link set home0 up; ip -n zrhome addr add 10.5.0.2/24 dev eth0; ip -n zrhome route add default via 10.5.0.1
+    cat >$H/config.yaml <<Y
+server_url: http://203.0.113.1:8088
+listen_addr: 0.0.0.0:8088
+metrics_listen_addr: 127.0.0.1:9099
+grpc_listen_addr: 127.0.0.1:50443
+noise: {private_key_path: $H/noise.key}
+prefixes: {v4: 100.64.0.0/10, allocation: sequential}
+derp: {server: {enabled: false}, urls: [], paths: [$H/derp.yaml], auto_update_enabled: false}
+database: {type: sqlite, sqlite: {path: $H/db.sqlite}}
+dns: {magic_dns: false, base_domain: tail.example, override_local_dns: false}
+unix_socket: $H/hs.sock
+Y
+    printf 'regions:\n  900:\n    regionid: 900\n    regioncode: lab\n    regionname: lab\n    nodes: [{name: 900a, regionid: 900, hostname: 203.0.113.1, ipv4: 203.0.113.1, stunport: 3478, derpport: 3340, insecurefortests: true}]\n' >$H/derp.yaml
+    in_ zrisp env HOME=$H "$T/derper" -dev -c $H/derper.key -stun-port 3478 >$W/derper.log 2>&1 & RUNNING="$RUNNING $!"
+    hs() { in_ zrisp "$T/headscale" -c $H/config.yaml "$@"; }
+    hs serve >$W/headscale.log 2>&1 & RUNNING="$RUNNING $!"
+    until_ 10 hs users list; hs users create me >/dev/null 2>&1; KEY=$(hs preauthkeys create --user 1 --reusable 2>/dev/null | tail -1)
+    unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY all_proxy ALL_PROXY  # the lab has an internet of its own
+    export TS_DEBUG_USE_DERP_HTTP=1 TS_DEBUG_FIREWALL_MODE=nftables TS_NO_LOGS_NO_SUPPORT=1
+    z sh -c 'mount -t tmpfs t /dev; mknod -m 666 /dev/null c 1 3; mknod -m 666 /dev/urandom c 1 9; mknod -m 666 /dev/random c 1 8; mkdir -p /dev/net; mknod -m 666 /dev/net/tun c 10 200'
+    z /mnt/bin/tailscaled --state=/mnt/ts.state --statedir=/mnt/ts --socket=/run/zr-ts.sock >$W/ts-zero.log 2>&1 & RUNNING="$RUNNING $!"
+    in_ zrhome $W/tailscaled --state=$H/home.state --statedir=$H/home --socket=$H/home.sock >$W/ts-home.log 2>&1 & RUNNING="$RUNNING $!"
+    zts() { z /mnt/bin/tailscale --socket=/run/zr-ts.sock "$@"; }; hts() { in_ zrhome $W/tailscale --socket=$H/home.sock "$@"; }
+    until_ 10 z test -S /run/zr-ts.sock
+    zts up --login-server=http://203.0.113.1:8088 --auth-key="$KEY" --hostname=zero --accept-dns=false --timeout=30s >$W/up.log 2>&1 || bad "the Zero joins" "$(tail -3 $W/up.log)"
+    hts up --login-server=http://203.0.113.1:8088 --auth-key="$KEY" --hostname=laptop --accept-dns=false --accept-routes --timeout=30s >>$W/up.log 2>&1 || bad "home joins" "$(tail -3 $W/up.log)"
+    ZT=$(zts ip -4); yes_ "home reaches the Zero over Tailscale" until_ 20 in_ zrhome ping -c1 -W1 "$ZT"
+    in_ zrhome ping -i 0.2 "$ZT" >$W/steady.txt & STEADY=$!
+    in_ zrzero ncat -lk 22 --sh-exec "echo ssh" & RUNNING="$RUNNING $!"
+    zts set --advertise-routes=10.99.0.0/24; was() { zts debug prefs | python3 -c 'import json,sys; p=json.load(sys.stdin); p.pop("OperatorUser",None); p.pop("Config",None); print(json.dumps(p,sort_keys=True))'; }
+    PREFS=$(was); routes_now() { zts debug prefs | get AdvertiseRoutes; }
+    is "nothing shared, nothing opens" "$(ask '{"do":"remote_switch","on":true}' | get ok)" false
+    is "one port is shared" "$(change "c['remote']={'hours':0,'shares':[{'ip':'192.168.20.50','port':80,'at':8080}]}")" true
+    is "SSH of the Zero can't be taken" "$(change "c['remote']['shares'].append({'ip':'192.168.20.50','port':22})")" false
+    is "closed at first" "$(hello zrhome "$ZT" 8080)" ""
+    is "opened, without any right in Tailscale" "$(ask '{"do":"remote_switch","on":true}' | get step)" ready
+    is "home reaches the port, the machine has no router set" "$(hello zrhome "$ZT" 8080)" "192.168.20.1 zrm2"
+    is "Tailscale's settings are untouched" "$(was)" "$PREFS"
+    has "the main screen says so" "$(state text)" "Open from home"
+    is "a network and a machine are shared" "$(change "c['remote']['shares']=[{'net':1},{'ip':'192.168.20.50'}]; c['networks'][1]['away']='10.77.2.0/24'")" true
+    is "Tailscale refuses without a yes" "$(ask '{"do":"remote"}' | get step)" allow
+    is "and the command is right" "$(ask '{"do":"remote"}' | get command)" "sudo tailscale set --advertise-routes=10.99.0.0/24,192.168.10.0/24,10.77.2.50/32"
+    is "the old port is closed" "$(hello zrhome "$ZT" 8080)" ""
+    zts set --operator="$(moo id -un)"; yes_ "with the yes it goes on by itself" until_ 12 sh -c "ip netns exec zrisp true; [ \"\$(nsenter -t $(cat $W/pid) -m -n chroot $ROOT /mnt/bin/tailscale --socket=/run/zr-ts.sock debug prefs | grep -c '10.77.2.50/32')\" = 1 ]"
+    is "it waits for the approval" "$(ask '{"do":"remote"}' | get step)" approve
+    is "not reachable before" "$(hello zrhome "$M1" 80)" ""
+    NODE=$(hs nodes list -o json | python3 -c 'import json,sys; print([n["id"] for n in json.load(sys.stdin) if (n.get("given_name") or n.get("name"))=="zero"][0])')
+    hs nodes approve-routes -i "$NODE" -r 192.168.10.0/24,10.77.2.50/32 >$W/approve.log 2>&1
+    sleep 6; is "approved" "$(ask '{"do":"remote"}' | get step)" ready
+    is "home reaches the network" "$(hello zrhome "$M1" 80)" "192.168.10.1 zrm1"
+    is "home reaches the machine by its other address" "$(hello zrhome 10.77.2.50 80)" "192.168.20.1 zrm2"
+    HT=$(hts ip -4); serve zrhome 80; sleep 0.5; is "a machine can't open connections to home" "$(hello zrm1 "$HT" 80)" ""
+    # What is open ends with the switch, and Tailscale gets back what it had.
+    in_ zrm1 ncat -lk 9000 --sh-exec 'while echo tick; do sleep 0.3; done' & RUNNING="$RUNNING $!"; sleep 0.3
+    in_ zrhome timeout 20 ncat --recv-only "$M1" 9000 >$W/ticks.txt & sleep 2
+    is "closed" "$(ask '{"do":"remote_switch","on":false}' | get on)" false; N=$(wc -l <$W/ticks.txt); sleep 3
+    if [ "$N" -gt 2 ] && [ "$(wc -l <$W/ticks.txt)" -le $((N + 1)) ]; then ok "an open connection ends too"; else bad "an open connection ends too" "$N, $(wc -l <$W/ticks.txt)"; fi
+    is "Tailscale has exactly its old settings" "$(was)" "$PREFS"
+    is "nobody gets in" "$(hello zrhome "$M1" 80)" ""
+    # Again: the approval stays. Then a crash, and the end of the service.
+    ask '{"do":"remote_switch","on":true}' >/dev/null; yes_ "opened again without a new approval" until_ 15 sh -c "ip netns exec zrhome timeout 2 ncat --recv-only -w 1 $M1 80 | grep -q zrm1"
+    kill -9 "$(pgrep -f '^/mnt/bin/zerorouterd' | tail -1)"; daemon; sleep 3; is "after a crash it stays open" "$(hello zrhome "$M1" 80)" "192.168.10.1 zrm1"
+    kill -TERM "$(pgrep -f '^/mnt/bin/zerorouterd' | tail -1)"; sleep 2; is "the end of the service takes it back" "$(was)" "$PREFS"
+    daemon; sleep 3; is "and its start brings it again" "$(routes_now)" '["10.99.0.0/24", "192.168.10.0/24", "10.77.2.50/32"]'
+    kill $STEADY; is "the Tailscale connection of before never broke" "$(grep -c icmp_seq $W/steady.txt)" "$(tail -1 $W/steady.txt | sed 's/.*icmp_seq=\([0-9]*\).*/\1/')"
+    # Switching the whole router off hands the internet port back to NetworkManager's own profile. That may take a moment, not more.
+    in_ zrhome ping -i 0.2 "$ZT" >$W/off.txt & STEADY=$!; sleep 1
+    # A power cut while it was open: the next start of the Zero finds the router off and takes the rest back.
+    kill -9 "$(pgrep -f '^/mnt/bin/zerorouterd' | tail -1)"; z rm -f /run/zr/on.json; in_ zrzero sysctl -qw net.ipv4.ip_forward=0; daemon; ask '{"do":"status"}' >/dev/null; sleep 2
+    is "after a power cut Tailscale gets its settings back" "$(was)" "$PREFS"; is "and it stays closed" "$(state remote.on)" false
+    sleep 2; kill $STEADY; LOST=$(($(tail -1 $W/off.txt | sed 's/.*icmp_seq=\([0-9]*\).*/\1/') - $(grep -c icmp_seq $W/off.txt)))
+    if [ "$LOST" -le 10 ]; then ok "router off: Tailscale is back within 2 seconds, $LOST of 5 pings a second lost"; else bad "router off: Tailscale is back within 2 seconds" "$LOST pings lost"; fi
+    is "SSH over Tailscale works" "$(hello zrhome "$ZT" 22)" ssh
+    zts down; pkill -f '^/mnt/bin/tailscaled'; sleep 1; z /mnt/bin/tailscaled --cleanup >/dev/null 2>&1; for t in filter nat mangle; do in_ zrzero nft delete table ip $t; done
+    ask '{"do":"switch","on":true}' >/dev/null
+  else echo "  (LAB_TAILSCALE is not set)"; fi
 fi
 
 echo "end"

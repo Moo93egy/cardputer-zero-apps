@@ -67,6 +67,8 @@ struct Env {
   // Opens a connection to a well-known address over this interface. The answer is the time it took in ms, or -1.
   std::function<void(const std::string& iface, std::function<void(int)>)> probe;
   std::function<bool(const std::string& iface, const std::string& mac)> wake;  // Wake on LAN
+  // Asks the Tailscale program of this device. Returns the HTTP status, 0: it is not there.
+  std::function<int(const std::string& method, const std::string& path, const std::string& body, std::string& out)> tailscale;
   std::function<int64_t()> now_ms;  // steady
   std::function<int64_t()> unix_time;
   bool real = true;  // false: no programs and no sockets (demo, unit tests)

@@ -46,6 +46,27 @@ std::string host_label(const std::string& name) {
   return o.substr(0, 40);
 }
 
+std::string address_from_home(const Config& c, const std::string& ip) {
+  const uint32_t a = parse(ip).ip;
+  const Network* n = network_of(c, a);
+  if (!n || n->away.empty()) return ip;
+  const Net away = parse(n->away);
+  return ip_to_text(away.ip | (a & ~mask_of(away.prefix)));
+}
+
+std::vector<std::string> remote_routes(const Config& c) {
+  std::vector<std::string> v;
+  for (const auto& s : c.remote.shares) {
+    if (s.port) continue;
+    if (!s.net) v.push_back(address_from_home(c, s.ip) + "/32");
+    for (const auto& n : c.networks) {
+      const Net x = parse(n.away.empty() ? n.address : n.away);
+      if (n.id == s.net) v.push_back(net_text(x.ip, x.prefix));
+    }
+  }
+  return v;
+}
+
 std::string nft_rules(const Config& c, const Live& live) {
   const std::string out = iface_of(c.out.port, live.ports);
   std::string r = "table inet zerorouter\ndelete table inet zerorouter\ntable inet zerorouter {\n";
@@ -81,7 +102,7 @@ std::string nft_rules(const Config& c, const Live& live) {
   r += other + (live.forwarding_before ? " accept\n" : " drop\n");
   for (const auto& n : c.networks) if (n.limit_up) r += "    iifname " + q(bridge_of(n)) + " limit rate over " + std::to_string(n.limit_up * 125) + " kbytes/second burst " + std::to_string(std::max(64, n.limit_up * 12)) + " kbytes drop\n";
   r += "    iifname \"zr*\" update @up { ip saddr counter }\n    oifname \"zr*\" update @down { ip daddr counter }\n";
-  r += "    tcp flags syn / syn,rst tcp option maxseg size set rt mtu\n    ct state established,related accept\n";
+  r += "    tcp flags syn / syn,rst tcp option maxseg size set rt mtu\n    iifname \"tailscale0\" oifname \"zr*\" goto remote\n    ct state established,related accept\n";
   if (!out.empty() && (!c.forwards.empty() || !c.maps.empty())) r += "    iifname " + q(out) + " ct status dnat accept\n";
   for (const auto& n : c.networks) {
     const std::string br = q(bridge_of(n));
@@ -91,8 +112,16 @@ std::string nft_rules(const Config& c, const Live& live) {
     if (!out.empty() && n.open) r += "    iifname " + q(out) + " oifname " + br + " accept\n";
     if (n.reach) r += "    iifname " + br + " oifname \"zr*\" accept\n";
   }
-  if (c.tailnet) r += "    iifname \"tailscale0\" oifname \"zr*\" accept\n";
   r += "    drop\n  }\n";
+  // From home, through Tailscale. Before "established", so that closing it also ends what is open.
+  r += "  chain remote {\n";
+  if (live.remote) {
+    for (const auto& s : c.remote.shares) {
+      if (s.net) r += "    oifname \"zr" + std::to_string(s.net) + "\" accept\n";
+      else r += "    ip daddr " + s.ip + (s.port ? (s.udp ? " udp dport " : " tcp dport ") + std::to_string(s.port) : "") + " accept\n";
+    }
+  }
+  r += c.tailnet ? "    accept\n  }\n" : "    drop\n  }\n";
 
   // Other destinations: port forwards and 1:1.
   r += "  chain prerouting {\n    type nat hook prerouting priority dstnat; policy accept;\n";
@@ -106,12 +135,18 @@ std::string nft_rules(const Config& c, const Live& live) {
     r += "    iifname != " + br + " ip daddr " + text(o) + (one ? " dnat ip to " + text(i) : " dnat ip prefix to ip daddr map { " + text(o) + " : " + text(i) + " }") + "\n";
     if (!out.empty()) snat += "    iifname " + br + " oifname " + q(out) + " ip saddr " + text(i) + (one ? " snat ip to " + text(o) : " snat ip prefix to ip saddr map { " + text(i) + " : " + text(o) + " }") + "\n";
   }
+  if (live.remote) {
+    for (const auto& s : c.remote.shares) if (s.port) r += std::string("    iifname \"tailscale0\" fib daddr type local ") + (s.udp ? "udp" : "tcp") + " dport " + std::to_string(s.at) + " dnat ip to " + s.ip + ":" + std::to_string(s.port) + "\n";
+    for (const auto& n : c.networks) if (!n.away.empty()) r += "    iifname \"tailscale0\" ip daddr " + n.away + " dnat ip prefix to ip daddr map { " + n.away + " : " + text(Net{parse(n.address).ip & mask_of(parse(n.address).prefix), parse(n.address).prefix}) + " }\n";
+  }
   for (const auto& f : c.forwards) {
     if (out.empty()) break;
     r += "    iifname " + q(out) + " fib daddr type local " + (f.udp ? "udp" : "tcp") + " dport " + std::to_string(f.port) + " dnat ip to " + f.ip + ":" + std::to_string(f.to) + "\n";
   }
   r += "  }\n  chain postrouting {\n    type nat hook postrouting priority srcnat; policy accept;\n" + snat;
   if (!out.empty() && c.out.nat) r += "    iifname \"zr*\" oifname " + q(out) + " masquerade\n";
+  // Machines answer the Zero, also when they have no router set.
+  if (live.remote || c.tailnet) r += "    iifname \"tailscale0\" oifname \"zr*\" masquerade\n";
   for (const auto& n : c.networks) if (n.no_gateway) r += "    iifname != " + q(bridge_of(n)) + " oifname " + q(bridge_of(n)) + " masquerade\n";
   return r + "  }\n}\n";
 }

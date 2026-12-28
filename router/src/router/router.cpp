@@ -70,6 +70,8 @@ Router::Router(Env env, Folders folders) : env_(std::move(env)), dir_(std::move(
     if (!now.is_object()) live_.forwarding_before = env_.read(kForward) == "1";
     on_ = true, on_since_ = env_.now_ms();
   }
+  off_since_ = env_.now_ms();
+  load_remote(was_on(now));
   if (const json known = store::load(dir_.state, "seen"); known.is_object())
     for (const auto& [mac, at] : known.items()) if (at.is_number_integer()) seen_[mac].first = at.get<int64_t>();
 }
@@ -93,7 +95,8 @@ void Router::switch_to(bool on) {
   on_ = on;
   log::info("switched %s", on ? "on" : "off");
   note("power", on ? "Router switched on" : "Router switched off");
-  on_since_ = env_.now_ms();
+  on_since_ = off_since_ = env_.now_ms();
+  if (!on) switch_remote(false, "Access from home closed with the router");
   if (on) {
     live_.forwarding_before = env_.read(kForward) == "1";
     watch_.clear();
@@ -106,6 +109,8 @@ void Router::switch_to(bool on) {
 
 // Takes everything back. Passing packets on stops first, the firewall goes last.
 void Router::clean() {
+  if (!remote_.ours.empty()) tell_tailscale({});
+  remote_.token.clear(), live_.remote = false;
   if (!live_.forwarding_before) env_.write(kForward, "0");
   names_server_.stop(), web_.stop();
   if (!dyn_undo_.empty()) {
@@ -137,6 +142,7 @@ void Router::tick() {
   for (const auto& p : ports_) names_.emplace(p.key, p.iface);
   read_radios();
   if (on_) check_internet(), apply();
+  apply_remote();
   answer_plan();
   if (now - rate_at_ >= 1000) rate_at_ = now, rates();
   if (now - watch_at_ >= 2000) watch_at_ = now, watch();
@@ -176,6 +182,7 @@ void Router::apply() {
   }
   live_.dhcp_paused.clear();
   for (const auto& [id, w] : watch_) if (!w.clear) live_.dhcp_paused.insert(id);
+  live_.remote = remote_open();
 
   if (const std::string r = nft_rules(active(), live_); r != rules_ && env_.real) {
     std::string said;
@@ -289,6 +296,8 @@ void Router::apply_routes(const std::string& out, uint32_t gateway) {
     const std::string br = bridge_of(n);
     if (env_.address(br).ip) up.push_back(br), token += br;
   }
+  const bool home = remote_.on || config_.tailnet;
+  if (home) token += "home";
   for (const auto& r : config_.routes) token += r.to + r.via;
   if (token == routes_token_) return;
   routes_token_ = token;
@@ -296,6 +305,8 @@ void Router::apply_routes(const std::string& out, uint32_t gateway) {
   for (const auto* p : {kRuleNear, kRuleOut}) for (int i = 0; i < 40 && ran({"ip", "rule", "del", "pref", p}); ++i) {}
   std::string lines;
   for (const auto& br : up) {
+    // Answers to somebody at home go back into Tailscale (its own table 52), not out to the internet.
+    if (home) lines += "rule add pref " + std::string(kRuleNear) + " iif " + br + " to 100.64.0.0/10 lookup 52\n";
     lines += "rule add pref " + std::string(kRuleNear) + " iif " + br + " lookup main suppress_prefixlength 0\n";
     lines += "rule add pref " + std::string(kRuleOut) + " iif " + br + " lookup " + kTable + "\n";
   }
@@ -420,7 +431,7 @@ void Router::rates() {
 
 json Router::plan() const {
   json j = {{"ok", true}, {"on", on_}, {"add", json::array()}, {"up", json::array()}};
-  j["boot"] = on_ && config_.boot;
+  j["boot"] = on_ && (config_.boot || remote_.on);  // also so that after a power cut somebody takes the access back
   if (on_) {
     const NmPlan p = nm_plan(config_, names_);
     j["add"] = p.add, j["up"] = p.up;
@@ -971,6 +982,7 @@ json Router::status() {
     else if (internet_state(outside)["state"] == "none") state = "waiting", text = "No internet behind " + label(outside);
     else if (std::none_of(nets.begin(), nets.end(), [](const json& n) { return n["machines"] > 0; })) text = "Ready. Nobody has joined yet";
     else if (on_backup_) text = "Working, over the backup";
+    if (state == "on" && remote_open()) text = remote_.until ? "Open from home for " + remote_short()["left_text"].get<std::string>() : "Open from home until you switch it off";
   } else if (!todo.empty()) text = todo;
   std::vector<std::string> urls;
   if (config_.web.on) {
@@ -980,7 +992,7 @@ json Router::status() {
   }
   return {{"ok", true}, {"on", on_}, {"state", state}, {"text", text}, {"problems", problems}, {"ports", ports}, {"outside", o}, {"networks", nets},
           {"web", {{"on", config_.web.on}, {"password", !config_.web.password.empty()}, {"urls", urls}}}, {"dynamic", config_.dyn.protocol}, {"revision", config_.revision}, {"version", ZEROROUTER_VERSION}, {"advanced", config_.advanced},
-          {"set_up", !config_.networks.empty() && !config_.out.port.empty()}, {"hints", tips}, {"suggestion", suggestion()}, {"since", on_ ? (env_.now_ms() - on_since_) / 1000 : 0}};
+          {"set_up", !config_.networks.empty() && !config_.out.port.empty()}, {"hints", tips}, {"suggestion", suggestion()}, {"remote", remote_short()}, {"since", on_ ? (env_.now_ms() - on_since_) / 1000 : 0}};
 }
 
 void Router::request(const json& r, const Reply& reply) {
@@ -1021,6 +1033,15 @@ void Router::request(const json& r, const Reply& reply) {
       switch_to(on);
       tick();
       return reply(status());
+    }
+    if (what == "remote") return reply(remote_state());
+    if (what == "remote_switch") {
+      const bool on = r.value("on", false);
+      if (on && config_.remote.shares.empty()) return reply(bad("Choose what to share first"));
+      if (on && !on_) return reply(bad("Switch the router on first"));
+      switch_remote(on, on ? "Access from home opened" : "Access from home closed");
+      tick();
+      return reply(remote_state());
     }
     if (what == "password") {
       const std::string p = r.value("password", "");

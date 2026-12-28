@@ -39,7 +39,7 @@ Each app has its own folder, and its README explains the keys and features.
 | **KeeZero** | KeePass password manager with editing, 2FA codes and a web console | [`keepass/`](keepass/) | Store |
 | **ZeroShark** | Wireshark-style packet capture that saves `.pcap` to SD card or USB | [`zeroshark/`](zeroshark/) | Store |
 | **FieldRack** | Modbus, PROFINET and OPC (UA, DA, AE) simulator: plays a device or connects to one over Ethernet or RS-485, with your own signals and values | [`fieldrack/`](fieldrack/) | [`dist/`](dist/) |
-| **ZeroRouter** | Router for the Ethernet ports and Wi-Fi, set up with two questions: firewall, DHCP, VLANs, 1:1 addresses, OSPF, BGP and RIP, with a web page | [`router/`](router/) | [`dist/`](dist/) |
+| **ZeroRouter** | Router for the Ethernet ports and Wi-Fi, set up with two questions: firewall, DHCP, VLANs, 1:1 addresses, OSPF, BGP and RIP, with a web page and access from home over Tailscale | [`router/`](router/) | [`dist/`](dist/) |
 | **Zutty** | Terminal in the manner of PuTTY: USB serial consoles, SSH, Telnet and raw TCP, with saved sessions | [`zutty/`](zutty/) | [`dist/`](dist/) |
 | **SiteBox** | The small server for setting up switches and PLCs: DHCP, TFTP and FTP, time (NTP) and syslog on the Ethernet port | [`sitebox/`](sitebox/) | [`dist/`](dist/) |
 | **ESP32Flasher** | Writes firmware to ESP32 boards over USB, backs them up, and has a serial monitor | [`esp32flasher/`](esp32flasher/) | [`dist/`](dist/) |

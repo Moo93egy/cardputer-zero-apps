@@ -1,6 +1,6 @@
 # ZeroRouter: a router for the Ethernet ports and Wi-Fi
 
-**Version 2.1.0**, 0.1.1 is in store review. [Install](#install)
+**Version 2.2.0**, 0.1.1 is in store review. [Install](#install)
 
 ZeroRouter makes a router of the Cardputer Zero and its ports: the built-in Ethernet port, USB Ethernet adapters and
 Wi-Fi. You answer two questions and it runs. You manage it on the screen or from a browser.
@@ -9,6 +9,7 @@ Wi-Fi. You answer two questions and it runs. You manage it on the screen or from
 <img src="screenshots/01-home.png" width="320"> <img src="screenshots/02-setup.png" width="320">
 <img src="screenshots/04-machines.png" width="320"> <img src="screenshots/05-traffic.png" width="320">
 <img src="screenshots/06-web-page.png" width="320"> <img src="screenshots/08-advanced.png" width="320">
+<img src="screenshots/28-access-from-home.png" width="320"> <img src="screenshots/33-home-open.png" width="320">
 <img src="screenshots/web-overview.png" width="644">
 </p>
 
@@ -40,7 +41,7 @@ main screen says what it is, and **Enter** fixes it. **Space** switches the rout
 | **Machines** | who is there, with the maker's name and the traffic. Give a machine a name or a fixed address, block it or wake it up |
 | **Traffic** | the internet side's speed over the last minutes and its answer time. Right shows each port |
 | **Web page** | its address and password, with a QR code |
-| **Settings** | simple or advanced, starting with the Zero, name servers |
+| **Settings** | simple or advanced, starting with the Zero, name servers, access from home |
 
 **A** switches to the advanced mode: a menu with six lines. Each opens a short list that says how things are set, and
 the details are one step deeper.
@@ -52,7 +53,7 @@ the details are one step deeper.
 | **Machines** | as in the simple mode |
 | **Rules** | port forwards, 1:1 addresses, names that the Zero answers, the firewall as text |
 | **Routes** | fixed routes, OSPF, BGP or RIP, the routes in use and the neighbours |
-| **Settings** | the setup again, the web page and who may open it, traffic and events, name servers, start and access |
+| **Settings** | the setup again, the web page and who may open it, access from home, traffic and events, name servers, start and access |
 
 The router goes on when the app is closed. After a restart of the Zero it is off, unless **At start** is chosen.
 
@@ -73,6 +74,39 @@ and changes the same settings, also from a phone. It can save all settings to a 
 
 It is closed to the internet side and to your Tailscale network until you open it there. It works while the router is
 on. It is not encrypted, so use it in networks you trust.
+
+### Access from home
+
+Leave the Zero on site and reach the machines behind it from anywhere, through your own
+[Tailscale](https://tailscale.com/download) network. It is closed until you open it: **Settings > Access from home**, on
+the screen or in the web page.
+
+1. **What to share**, `N`: one port of a machine, a whole machine, or a whole network. Nothing else can be reached.
+2. **Open it.** It closes by itself after 8 hours, or what you choose. While it is open, the main screen says so.
+3. **How to get there** says what is missing and which addresses to use at home.
+
+| Share | Needs once | At home you use |
+|---|---|---|
+| One port | nothing | the Zero's Tailscale address and that port |
+| A machine or a network | a yes on the Zero and one in Tailscale's page | the machine's own address |
+
+The yes on the Zero is one of these two commands, in a terminal:
+
+- `sudo tailscale set --advertise-routes=...`, which the screen shows complete. It counts for this list only.
+- `sudo tailscale set --operator=$USER`. ZeroRouter then does it by itself and takes it back when the access closes. Every
+  program of your user on the Zero can change Tailscale's settings after that. `sudo tailscale set --operator=` undoes it.
+
+The other yes is at [console.tailscale.com/admin/machines](https://console.tailscale.com/admin/machines): in the Zero's
+menu, "Edit subnet routes".
+
+- Machines need no router set, they see the Zero as the sender.
+- Does home use the same addresses as the site? Share single machines, or give the network other addresses for the way
+  from home (advanced mode): 192.168.20.11 is then 10.77.2.11, for example.
+- PLCs often ask for no password. Everybody in your Tailscale network can reach what you share, so share as little as you can.
+- Opening and closing the access does not interrupt Tailscale. Switching the whole router on or off can, for about a
+  second, because the internet port changes hands.
+- After a restart of the Zero it stays closed, unless you choose "Opens again with the router".
+- Tailscale's sign-in ends after 180 days by default. For a Zero that stays on site, switch key expiry off in its page.
 
 ### Wi-Fi dongles
 
@@ -107,7 +141,8 @@ It needs about 50 MB of memory while it runs. The rest of ZeroRouter works witho
   silent, says whose address answered, and looks again later.
 - The networks are apart from each other, and nobody can come in from the internet side, until you allow it.
 - When the internet side is gone, machines do not slip out over the Zero's own Wi-Fi.
-- Its firewall rules are in a table of their own. Tailscale's rules are not touched.
+- Its firewall rules are in a table of their own. Tailscale's rules are not touched, and of its settings only the list
+  of shared routes, only while access from home is open, and only the entries that ZeroRouter added.
 - Switched off, it takes back its rules, routes, bridges and port settings.
 - The router runs as the device's normal user with network rights only. The web page is a program without any rights.
 - A small helper in your session passes the port settings to NetworkManager.
@@ -119,7 +154,7 @@ It needs about 50 MB of memory while it runs. The rest of ZeroRouter works witho
   yet.
 - As a hotspot, the built-in Wi-Fi leaves the Wi-Fi it is in.
 - Another app that uses the same ports gets in the way: SiteBox (DHCP) or ZoneKeeper (names). Switch it off first.
-- No VPN of its own and no OpenWrt packages. Not tried with real switches and controllers yet.
+- Access from home needs Tailscale. There is no WireGuard server of its own yet, and there are no OpenWrt packages. Not tried with real switches and controllers yet.
 
 ## Remove
 

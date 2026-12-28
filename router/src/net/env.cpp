@@ -15,6 +15,7 @@
 #include <sys/prctl.h>
 #include <sys/random.h>
 #include <sys/socket.h>
+#include <sys/un.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -356,6 +357,32 @@ bool wake_up(const std::string& iface, const std::string& mac) {
   close(fd);
   return ok;
 }
+// Tailscale's own way in for programs of this device: HTTP over a local socket.
+int ask_tailscale(const std::string& method, const std::string& path, const std::string& body, std::string& out) {
+  out.clear();
+  const char* other = std::getenv("ZEROROUTER_TAILSCALE");
+  const std::string where = other && *other ? other : "/run/tailscale/tailscaled.sock";
+  sockaddr_un a{};
+  a.sun_family = AF_UNIX;
+  if (where.size() >= sizeof(a.sun_path)) return 0;
+  std::strcpy(a.sun_path, where.c_str());
+  const int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+  if (fd < 0) return 0;
+  const timeval wait{2, 0};
+  setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &wait, sizeof(wait)), setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &wait, sizeof(wait));
+  const std::string ask = method + " /localapi/v0/" + path + " HTTP/1.0\r\nHost: local-tailscaled.sock\r\nContent-Type: application/json\r\nContent-Length: " + std::to_string(body.size()) + "\r\n\r\n" + body;
+  std::string all;
+  if (connect(fd, reinterpret_cast<const sockaddr*>(&a), sizeof(a)) == 0 && send(fd, ask.data(), ask.size(), MSG_NOSIGNAL) == static_cast<ssize_t>(ask.size())) {
+    char b[8192];
+    for (ssize_t n; all.size() < 1024 * 1024 && (n = recv(fd, b, sizeof(b), 0)) > 0;) all.append(b, static_cast<size_t>(n));
+  }
+  close(fd);
+  const size_t head = all.find("\r\n\r\n");
+  if (all.rfind("HTTP/1.", 0) != 0 || head == std::string::npos) return 0;
+  out = all.substr(head + 4);
+  return std::atoi(all.c_str() + 9);
+}
+
 }  // namespace
 
 bool Child::start(const std::vector<std::string>& argv, int fd, bool plain) {
@@ -424,6 +451,7 @@ Env system_env(Loop& loop) {
   e.ports = [search, prober] { return search->step(), prober->step(), read_ports(); };
   e.probe = [prober](const std::string& i, std::function<void(int)> done) { prober->start(i, std::move(done)); };
   e.wake = wake_up;
+  e.tailscale = ask_tailscale;
   e.address = read_address;
   e.gateway = [](const std::string& i) { return i.empty() ? 0 : parse_gateway(read_file("/proc/net/route"), i); };
   e.neighbours = [] { return parse_arp(read_file("/proc/net/arp")); };

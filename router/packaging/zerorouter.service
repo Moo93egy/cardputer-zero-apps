@@ -1,7 +1,8 @@
 [Unit]
 Description=ZeroRouter, the router managed by its app
 Documentation=https://github.com/Moo93egy/cardputer-zero-apps
-After=network.target NetworkManager.service
+# Tailscale ends after us, so that it can still be told that nothing is shared any more.
+After=network.target NetworkManager.service tailscaled.service
 
 [Service]
 # Started by the socket, when the app or the ports' helper connects. While the router is off, it ends by itself after

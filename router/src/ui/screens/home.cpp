@@ -306,8 +306,11 @@ class HomeScreen : public Screen {
       for (const auto& n : nets) machines += n["machines"].get<int>(), cables += n["cables"].get<int>(), ready = ready || n["up"].get<bool>(), down += n["out"].get<double>(), up += n["in"].get<double>();
       const auto many = [](size_t n, const std::string& one) { return std::to_string(n) + " " + one + (n == 1 ? "" : "s"); };
       std::string own = nets.empty() ? "" : nets[0]["address"].get<std::string>();
+      // Somebody can come in from home: that must not be forgotten.
+      const bool home = s["remote"]["open"];
       lv_label_set_text(nodes_[1].name, "This Zero");
-      lv_label_set_text(nodes_[1].small, own.substr(0, own.find('/')).c_str());
+      lv_label_set_text(nodes_[1].small, home ? "open from home" : own.substr(0, own.find('/')).c_str());
+      lv_obj_set_style_text_color(nodes_[1].small, lv_color_hex(home ? color::kWarn : color::kDim), 0);
       lv_label_set_text(nodes_[2].name, running ? many(static_cast<size_t>(machines), "machine").c_str() : "Machines");
       lv_label_set_text(nodes_[2].small, nets.size() == 1 ? nets[0]["name"].get<std::string>().c_str() : nets.empty() ? "no port" : many(nets.size(), "network").c_str());
       if (running) {
@@ -333,13 +336,13 @@ class HomeScreen : public Screen {
         small(2, running ? count(static_cast<size_t>(machines)) : "");
         small(3, count(cfg["forwards"].size() + cfg["maps"].size() + cfg["names"].size()));
         small(4, p != "OFF" ? p : count(cfg["routes"].size()));
-        small(5, "");
+        small(5, s["remote"]["open"].get<bool>() ? "open" : "");
       } else {
         small(0, s["set_up"].get<bool>() ? "done" : "start here");
         small(1, running ? std::to_string(machines) + " here" : "");
         small(2, running ? short_speed(o["in"].get<double>() + o["out"].get<double>()) : "");
         small(3, s["web"]["on"].get<bool>() ? "on" : "off");
-        small(4, app_.config["boot"].get<bool>() ? "starts itself" : "");
+        small(4, s["remote"]["open"].get<bool>() ? "open" : app_.config["boot"].get<bool>() ? "starts itself" : "");
       }
     }
     const json* h = cure();

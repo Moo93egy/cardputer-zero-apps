@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <set>
+#include <tuple>
 
 #include "net/ip.h"
 
@@ -45,7 +46,7 @@ json to_json(const Config& c) {
   json nets = json::array(), spots = json::array(), machines = json::array(), forwards = json::array(), maps = json::array(), routes = json::array(), names = json::array();
   for (const auto& n : c.networks) {
     nets.push_back({{"id", n.id}, {"name", n.name}, {"address", n.address}, {"ports", n.ports}, {"dhcp", n.dhcp}, {"first", n.first}, {"last", n.last}, {"lease", n.lease},
-                    {"internet", n.internet}, {"reach", n.reach}, {"open", n.open}, {"no_gateway", n.no_gateway}, {"limit", n.limit}, {"limit_up", n.limit_up}, {"guest", n.guest}});
+                    {"internet", n.internet}, {"reach", n.reach}, {"open", n.open}, {"no_gateway", n.no_gateway}, {"limit", n.limit}, {"limit_up", n.limit_up}, {"guest", n.guest}, {"away", n.away}});
   }
   for (const auto& h : c.hotspots) spots.push_back({{"port", h.port}, {"name", h.name}, {"password", h.password}, {"five", h.five}, {"channel", h.channel}, {"hidden", h.hidden}});
   for (const auto& m : c.machines) machines.push_back({{"mac", m.mac}, {"name", m.name}, {"ip", m.ip}, {"blocked", m.blocked}});
@@ -53,11 +54,14 @@ json to_json(const Config& c) {
   for (const auto& m : c.maps) maps.push_back({{"outside", m.outside}, {"inside", m.inside}});
   for (const auto& r : c.routes) routes.push_back({{"to", r.to}, {"via", r.via}});
   for (const auto& n : c.names) names.push_back({{"name", n.name}, {"ip", n.ip}});
+  json shares = json::array();
+  for (const auto& s : c.remote.shares) shares.push_back({{"net", s.net}, {"ip", s.ip}, {"port", s.port}, {"udp", s.udp}, {"at", s.at}});
   const Outside& o = c.out;
   const Dynamic& d = c.dyn;
   return {{"advanced", c.advanced}, {"boot", c.boot}, {"probe", c.probe}, {"dns", c.dns}, {"tailnet", c.tailnet},
           {"out", {{"port", o.port}, {"fixed", o.fixed}, {"address", o.address}, {"gateway", o.gateway}, {"dns", o.dns}, {"nat", o.nat}, {"main", o.main}, {"ssh", o.ssh}, {"backup", o.backup}, {"wifi_name", o.wifi_name}, {"wifi_password", o.wifi_password}}},
           {"networks", nets}, {"hotspots", spots}, {"vlans", c.vlans}, {"machines", machines}, {"forwards", forwards}, {"maps", maps}, {"routes", routes}, {"names", names},
+          {"remote", {{"shares", shares}, {"hours", c.remote.hours}, {"keep", c.remote.keep}}},
           {"dyn", {{"protocol", d.protocol}, {"announce", d.announce}, {"inside", d.inside}, {"area", d.area}, {"key", d.key}, {"hello", d.hello}, {"dead", d.dead}, {"own_as", d.own_as}, {"peer_as", d.peer_as}, {"peer", d.peer}}},
           {"web", {{"on", c.web.on}, {"port", c.web.port}, {"outside", c.web.outside}, {"tailscale", c.web.tailscale}, {"password", c.web.password}}},
           {"revision", c.revision}};
@@ -77,7 +81,7 @@ Config from_json(const json& j) {
     x.id = n.value("id", 0), x.name = n.value("name", ""), x.address = n.value("address", ""), x.ports = n.value("ports", std::vector<std::string>{});
     x.dhcp = n.value("dhcp", true), x.first = n.value("first", ""), x.last = n.value("last", ""), x.lease = n.value("lease", 3600);
     x.internet = n.value("internet", true), x.reach = n.value("reach", false), x.open = n.value("open", false), x.no_gateway = n.value("no_gateway", false);
-    x.limit = n.value("limit", 0), x.limit_up = n.value("limit_up", 0), x.guest = n.value("guest", false);
+    x.limit = n.value("limit", 0), x.limit_up = n.value("limit_up", 0), x.guest = n.value("guest", false), x.away = n.value("away", "");
     c.networks.push_back(x);
   }
   for (const auto& h : list("hotspots")) c.hotspots.push_back({h.value("port", ""), h.value("name", ""), h.value("password", ""), h.value("five", false), h.value("channel", 0), h.value("hidden", false)});
@@ -90,6 +94,9 @@ Config from_json(const json& j) {
   const json d = j.value("dyn", json::object());
   c.dyn.protocol = d.value("protocol", "off"), c.dyn.announce = d.value("announce", true), c.dyn.inside = d.value("inside", false), c.dyn.area = d.value("area", "0.0.0.0"), c.dyn.key = d.value("key", "");
   c.dyn.hello = d.value("hello", 10), c.dyn.dead = d.value("dead", 40), c.dyn.own_as = d.value("own_as", int64_t{65001}), c.dyn.peer_as = d.value("peer_as", int64_t{65000}), c.dyn.peer = d.value("peer", "");
+  const json r = j.value("remote", json::object());
+  c.remote.hours = r.value("hours", 8), c.remote.keep = r.value("keep", false);
+  for (const auto& s : r.value("shares", json::array())) c.remote.shares.push_back({s.value("net", 0), s.value("ip", ""), s.value("port", 0), s.value("udp", false), s.value("at", 0)});
   const json w = j.value("web", json::object());
   c.web.on = w.value("on", false), c.web.port = w.value("port", 80), c.web.outside = w.value("outside", false), c.web.tailscale = w.value("tailscale", false), c.web.password = w.value("password", "");
   return c;
@@ -274,6 +281,52 @@ std::string check(Config& c) {
     }
   }
   if (c.maps.size() > 64) return "That is too many mappings";
+
+  // Access from home. Other addresses for a network must be free everywhere.
+  for (auto& n : c.networks) {
+    n.away = trim(n.away);
+    if (n.away.empty()) continue;
+    address_from_text(n.address, b, q);
+    if (n.away.find('/') == std::string::npos) n.away += "/" + std::to_string(q);
+    if (!address_from_text(n.away, a, p) || p != q) return "The addresses from home need the size of " + n.name + ", like 10.77." + std::to_string(n.id) + ".0/" + std::to_string(q);
+    a &= mask_of(p), n.away = net_text(a, p);
+    if (!good_fixed_address(a + 1, p)) return "Use private addresses from home, like 10.77." + std::to_string(n.id) + ".0/" + std::to_string(q);
+    if (op && overlap(a, p, oip, op)) return n.away + " is already used on the internet side";
+    for (const auto& x : c.networks) {
+      if (address_from_text(x.address, b, q) && overlap(a, p, b, q)) return n.away + " is already used by " + x.name;
+      if (&x != &n && !x.away.empty() && address_from_text(x.away, b, q) && overlap(a, p, b, q)) return n.away + " already stands for " + x.name;
+    }
+    for (const auto& m : c.maps) if (address_from_text(m.outside.find('/') == std::string::npos ? m.outside + "/32" : m.outside, b, q) && overlap(a, p, b, q)) return n.away + " is already used by a 1:1 mapping";
+  }
+  std::vector<Share> shares;
+  std::set<std::tuple<int, std::string, int, bool>> same;
+  std::set<std::pair<bool, int>> doors;
+  for (Share s : c.remote.shares) {
+    s.ip = trim(s.ip);
+    if (s.net) {
+      // The share of a network that is gone goes too.
+      if (std::none_of(c.networks.begin(), c.networks.end(), [&](const Network& n) { return n.id == s.net; })) continue;
+      s = {s.net, "", 0, false, 0};
+    } else {
+      const Network* n = ip_from_text(s.ip, a) ? network_of(c, a) : nullptr;
+      if (!n) return s.ip.empty() ? "Type the machine's address" : "Shared for access from home: " + s.ip + " is in none of your networks";
+      address_from_text(n->address, b, q);
+      if (a == b || a == (b & mask_of(q)) || a == (b | ~mask_of(q))) return s.ip + " is not a machine";
+      if (s.port < 0 || s.port > 65535 || s.at < 0 || s.at > 65535) return "A port is between 1 and 65535";
+      if (!s.port) s.udp = false, s.at = 0;
+      else if (!s.at) s.at = s.port;
+      if (!s.udp && s.at == 22) return "Port 22 is the Zero's own SSH. Use another one at the Zero, like 2222";
+      if (!s.udp && c.web.on && s.at == c.web.port) return "The Zero's web page uses port " + std::to_string(s.at) + ". Use another one at the Zero, like 8" + std::to_string(100 + s.at % 900);
+      if (s.udp && s.at == 41641) return "Tailscale itself uses that port";
+    }
+    if (!same.insert({s.net, s.ip, s.port, s.udp}).second) return "This is already shared";
+    if (s.port && !doors.insert({s.udp, s.at}).second) return "Port " + std::to_string(s.at) + " at the Zero already leads somewhere";
+    shares.push_back(s);
+  }
+  c.remote.shares = shares;
+  if (shares.size() > 50) return "That is too much to share";
+  if (c.remote.hours < 0 || c.remote.hours > 24 * 30) return "Access from home stays open for 30 days at most, or until you switch it off";
+  if (!c.boot) c.remote.keep = false;  // comes back only together with the router
 
   for (auto& r : c.routes) {
     if (!address_from_text(trim(r.to), a, p) || p < 1) return "The network must look like 10.20.0.0/16";
