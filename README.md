@@ -137,10 +137,10 @@ curl -fLo /tmp/zeroflasher.deb https://raw.githubusercontent.com/Moo93egy/cardpu
 curl -fLo /tmp/fieldrack.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/6e40bd6de392a9a12ae43dac14c7e7d1fdc6cca4/dist/fieldrack_0.5.0_arm64.deb && sudo apt install -y /tmp/fieldrack.deb
 ```
 
-**ZeroRouter** 0.1.0, only here
+**ZeroRouter** 0.1.1, only here
 
 ```sh
-curl -fLo /tmp/zerorouter.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/64e39b037aef86490fe72525acd6a67a45125ee4/dist/zerorouter_0.1.0_arm64.deb && sudo apt install -y /tmp/zerorouter.deb
+curl -fLo /tmp/zerorouter.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/e9e327464854cc4d7321335b7aed7a5582692708/dist/zerorouter_0.1.1_arm64.deb && sudo apt install -y /tmp/zerorouter.deb
 ```
 
 **Zutty** 0.1.1, only here

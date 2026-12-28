@@ -1,6 +1,6 @@
 # ZeroRouter: a router for the Ethernet ports
 
-**Version 0.1.0**, not in the store. [Install](#install)
+**Version 0.1.1**, not in the store. [Install](#install)
 
 ZeroRouter makes a router of the Cardputer Zero and its Ethernet ports: the built-in one and USB Ethernet adapters. You
 choose which port is the internet side; the others belong to networks behind the Zero, with their own addresses, DHCP
@@ -20,7 +20,7 @@ and rules. You manage it on the screen or from a browser.
 Paste this into a terminal on the Cardputer Zero:
 
 ```sh
-curl -fLo /tmp/zerorouter.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/64e39b037aef86490fe72525acd6a67a45125ee4/dist/zerorouter_0.1.0_arm64.deb && sudo apt install -y /tmp/zerorouter.deb
+curl -fLo /tmp/zerorouter.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/e9e327464854cc4d7321335b7aed7a5582692708/dist/zerorouter_0.1.1_arm64.deb && sudo apt install -y /tmp/zerorouter.deb
 ```
 
 ## Use
