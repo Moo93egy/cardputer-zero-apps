@@ -81,6 +81,16 @@ class StartScreen : public Screen {
     save.right = (app_.config.record ? v.label + ", " + cap::human_bytes(v.free) + " free" : "off (memory only)");
     save.dot = app_.config.record ? (v.kind == cap::Volume::Kind::Removable ? color::kAccent : color::kGood) : color::kStopped;
     rows.push_back(save);
+    ListView::Row tap;
+    tap.text = "Network tap (two ports)";
+    if (app_.tap.running()) {
+      const auto st = app_.tap.status();
+      tap.right = st.a + " \xE2\x86\x94 " + st.b + " running";
+      tap.dot = color::kGood;
+    } else {
+      tap.right = "pass-through capture";
+    }
+    rows.push_back(tap);
     ListView::Row open;
     open.text = "Open a capture file";
     rows.push_back(open);
@@ -109,14 +119,17 @@ class StartScreen : public Screen {
       const char c = static_cast<char>(std::tolower(static_cast<unsigned char>(k.ch)));
       if (c == 's' || c == ' ') return activate(0), true;
       if (c == 'i') return activate(1), true;
-      if (c == 'o') return activate(4), true;
+      if (c == 't') return activate(4), true;
+      if (c == 'o') return activate(5), true;
       if (c == 'h' || c == '?') return help(), true;
       if (c == 'r') return on_show(), true;
     }
     if (k.key == Key::Esc) {
       // A scripted stress run (random keys) must not quit here.
       if (++esc_ >= 2 && !std::getenv("ZEROSHARK_SCRIPT")) std::raise(SIGTERM);
-      else app_.info(app_.capture.running() ? "Press Esc again to stop the capture and quit" : "Press Esc again to quit");
+      else app_.info(app_.tap.busy()          ? "Press Esc again to stop the tap and quit"
+                     : app_.capture.running() ? "Press Esc again to stop the capture and quit"
+                                              : "Press Esc again to quit");
       return true;
     }
     esc_ = 0;
@@ -132,6 +145,9 @@ class StartScreen : public Screen {
                     "Packet list: Enter details, / display",
                     "filter, Tab columns, T statistics,",
                     "W save, Space stop/start, G follow.",
+                    "T on the start page: network tap. The",
+                    "Zero sits between two devices on two",
+                    "Ethernet ports and captures both ways.",
                     "Details: Enter folds a layer, Tab hex,",
                     "N / P next and previous packet.",
                     "F X Z C work as arrow keys.",
@@ -178,8 +194,9 @@ class StartScreen : public Screen {
         break;
       }
       case 3: app_.nav->push(make_storage_screen(app_)); break;
-      case 4: app_.nav->push(make_files_screen(app_)); break;
-      case 5: app_.nav->push(make_settings_screen(app_)); break;
+      case 4: app_.nav->push(make_tap_screen(app_)); break;
+      case 5: app_.nav->push(make_files_screen(app_)); break;
+      case 6: app_.nav->push(make_settings_screen(app_)); break;
       default: break;
     }
   }

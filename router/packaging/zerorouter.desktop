@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=ZeroRouter
+Comment=Router for the Ethernet ports: NAT, firewall, DHCP, VLANs, OSPF, BGP, RIP
+Exec=/usr/share/APPLaunch/bin/zerorouter
+Terminal=false
+Icon=share/images/zerorouter.png
+Type=Application
+Categories=Network;

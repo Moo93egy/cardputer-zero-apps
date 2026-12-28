@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=SiteBox
+Comment=DHCP, TFTP, FTP, time and syslog server for commissioning
+Exec=/usr/share/APPLaunch/bin/sitebox
+Terminal=false
+Icon=share/images/sitebox.png
+Type=Application
+Categories=Network;

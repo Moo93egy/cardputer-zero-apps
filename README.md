@@ -39,9 +39,12 @@ Each app has its own folder, and its README explains the keys and features.
 | **KeeZero** | KeePass password manager with editing, 2FA codes and a web console | [`keepass/`](keepass/) | Store |
 | **ZeroShark** | Wireshark-style packet capture that saves `.pcap` to SD card or USB | [`zeroshark/`](zeroshark/) | Store |
 | **FieldRack** | Modbus, PROFINET and OPC (UA, DA, AE) simulator: plays a device or connects to one over Ethernet or RS-485, with your own signals and values | [`fieldrack/`](fieldrack/) | [`dist/`](dist/) |
+| **ZeroRouter** | Router for the Ethernet ports: NAT, firewall, DHCP, VLANs, 1:1 addresses, OSPF, BGP and RIP, with a web page | [`router/`](router/) | [`dist/`](dist/) |
 | **Zutty** | Terminal in the manner of PuTTY: USB serial consoles, SSH, Telnet and raw TCP, with saved sessions | [`zutty/`](zutty/) | [`dist/`](dist/) |
+| **SiteBox** | The small server for setting up switches and PLCs: DHCP, TFTP and FTP, time (NTP) and syslog on the Ethernet port | [`sitebox/`](sitebox/) | [`dist/`](dist/) |
 | **ZeroFlasher** | Writes firmware to ESP32 boards over USB, backs them up, and has a serial monitor | [`zeroflasher/`](zeroflasher/) | [`dist/`](dist/) |
 | **LabDash** | The whole homelab on one screen: Proxmox, Home Assistant, TrueNAS, Jellyfin, Wazuh, Hermes Agent, Pi-hole, Docker and more | [`homelab-dashboard/`](homelab-dashboard/) | [`dist/`](dist/) |
+| **PortalPass** | Signs in to Wi-Fi networks with a login page and says why it fails | [`portalpass/`](portalpass/) | [`dist/`](dist/) |
 | **ZeroLink** | Phone companion for Android, and for iPhone in the browser: Wi-Fi setup, app installs, files and device info | [`companion/`](companion/) | [`dist/`](dist/), with the [Android app](https://github.com/Moo93egy/cardputer-zero-apps/raw/main/dist/ZeroLink.apk) |
 
 ## Install
@@ -62,10 +65,10 @@ curl -fLo /tmp/podshelf.deb https://raw.githubusercontent.com/Moo93egy/cardputer
 curl -fLo /tmp/finch-jellyfin.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/finch-jellyfin_0.3.1_arm64.deb && sudo apt install -y /tmp/finch-jellyfin.deb
 ```
 
-**IPTV SmartZeros** 0.4.1, also in the store
+**IPTV SmartZeros** 0.4.2, also in the store
 
 ```sh
-curl -fLo /tmp/iptv-smartzeros.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/iptv-smartzeros_0.4.1_arm64.deb && sudo apt install -y /tmp/iptv-smartzeros.deb
+curl -fLo /tmp/iptv-smartzeros.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/03fac0316b0e2cd2516687a2c4682c3327df44bb/dist/iptv-smartzeros_0.4.2_arm64.deb && sudo apt install -y /tmp/iptv-smartzeros.deb
 ```
 
 **ZLC** 0.2.1, store review pending
@@ -116,10 +119,10 @@ curl -fLo /tmp/proxzero.deb https://raw.githubusercontent.com/Moo93egy/cardputer
 curl -fLo /tmp/keezero.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/KeeZero_0.2.0_rev1_arm64.deb && sudo apt install -y /tmp/keezero.deb
 ```
 
-**ZeroShark** 0.2.0, also in the store
+**ZeroShark** 0.3.0, also in the store
 
 ```sh
-curl -fLo /tmp/zeroshark.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/7fa19e8b0e4a2fb7bf5f7993d70ee8656cdc204e/dist/zeroshark_0.2.0_arm64.deb && sudo apt install -y /tmp/zeroshark.deb
+curl -fLo /tmp/zeroshark.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/03e5b30202d82466b90f6232772daddf5b6a9a5e/dist/zeroshark_0.3.0_arm64.deb && sudo apt install -y /tmp/zeroshark.deb
 ```
 
 **ZeroFlasher** 0.1.3, only here
@@ -134,16 +137,34 @@ curl -fLo /tmp/zeroflasher.deb https://raw.githubusercontent.com/Moo93egy/cardpu
 curl -fLo /tmp/fieldrack.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/938903922da1415a30420bc780abc2344659114f/dist/fieldrack_0.6.0_arm64.deb && sudo apt install -y /tmp/fieldrack.deb
 ```
 
+**ZeroRouter** 0.1.1, only here
+
+```sh
+curl -fLo /tmp/zerorouter.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/e9e327464854cc4d7321335b7aed7a5582692708/dist/zerorouter_0.1.1_arm64.deb && sudo apt install -y /tmp/zerorouter.deb
+```
+
 **Zutty** 0.1.1, only here
 
 ```sh
 curl -fLo /tmp/zutty-zero.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/849861fa95e5a22155193dd1de027e06baa4b027/dist/zutty-zero_0.1.1_arm64.deb && sudo apt install -y /tmp/zutty-zero.deb
 ```
 
+**SiteBox** 0.1.0, only here
+
+```sh
+curl -fLo /tmp/sitebox.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/9521ed17c5a22cf0df005969026accedcd9f2281/dist/sitebox_0.1.0_arm64.deb && sudo apt install -y /tmp/sitebox.deb
+```
+
 **LabDash** 0.3.0, only here
 
 ```sh
 curl -fLo /tmp/labdash.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/bc8a8094ec96b3b8f27f3e0f878de9397f0551d1/dist/labdash_0.3.0_arm64.deb && sudo apt install -y /tmp/labdash.deb
+```
+
+**PortalPass** 0.1.2, only here
+
+```sh
+curl -fLo /tmp/portalpass.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/6e6ec2a63545501432ee6692286e58eb6aa06bd2/dist/portalpass_0.1.2_arm64.deb && sudo apt install -y /tmp/portalpass.deb
 ```
 
 **ZeroLink** 0.6.0, store review pending

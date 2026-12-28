@@ -486,7 +486,7 @@ Result<std::vector<Programme>> Source::archive(const Entry& channel) {
     std::vector<Programme> out;
     auto it = guide_.find(id);
     if (it != guide_.end()) {
-      const time_t oldest = now - std::max(1, channel.archive_days) * 86400;
+      const time_t oldest = now - static_cast<time_t>(std::max(1, channel.archive_days)) * 86400;
       for (auto p : it->second) {
         p.start += epg_offset_s_;
         p.end += epg_offset_s_;
@@ -504,7 +504,7 @@ Result<std::vector<Programme>> Source::archive(const Entry& channel) {
   shift(r.value);
   // Past (with archive) and the next few hours; the table can hold weeks.
   std::vector<Programme> out;
-  const time_t oldest = now - std::max(1, channel.archive_days > 0 ? channel.archive_days : 7) * 86400;
+  const time_t oldest = now - static_cast<time_t>(channel.archive_days > 0 ? channel.archive_days : 7) * 86400;
   for (auto& p : r.value) {
     if (p.start < oldest || p.start > now + 6 * 3600) continue;
     out.push_back(std::move(p));

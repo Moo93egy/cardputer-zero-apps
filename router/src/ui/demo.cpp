@@ -1,0 +1,101 @@
+// The demo: the real router code on made-up ports, for the screenshots and for a look without cables.
+#include <cstdlib>
+#include <ctime>
+#include <filesystem>
+#include <fstream>
+
+#include "platform/platform.h"
+#include "router/router.h"
+#include "ui/link.h"
+
+namespace zerorouter::ui {
+namespace {
+using namespace net;
+
+Address at(const std::string& s) {
+  Address a;
+  address_from_text(s, a.ip, a.prefix);
+  return a;
+}
+
+class DemoLink : public Link {
+ public:
+  DemoLink() {
+    char dir[] = "/tmp/zerorouter-demo-XXXXXX";
+    dir_ = mkdtemp(dir) ? dir : "/tmp";
+    Env e;
+    e.real = false;
+    e.ports = [] {
+      return std::vector<Port>{{"02:00:5e:10:00:01", "eth0", "USB 10/100 LAN", false, true, true, 100, 1}, {"02:00:5e:10:4c:68", "enx02005e104c68", "USB 10/100/1000 LAN", false, false, true, 1000, 1},
+                               {"02:00:5e:10:9a:2f", "enx02005e109a2f", "USB 10/100/1000 LAN", false, false, true, 100, 1}, {"wlan0", "wlan0", "", true, true, true, 0, 1}};
+    };
+    e.address = [](const std::string& i) { return at(i == "eth0" ? "10.20.30.57/24" : i == "zr1" ? "192.168.10.1/24" : i == "zr2" ? "192.168.20.1/24" : i == "wlan0" ? "172.20.4.20/24" : ""); };
+    e.gateway = [](const std::string& i) { return i == "eth0" ? at("10.20.30.1").ip : 0u; };
+    e.neighbours = [] {
+      std::map<uint32_t, Neighbour> n;
+      n[at("192.168.10.102").ip] = {"b8:27:eb:33:08:15", "zr1"}, n[at("192.168.10.103").ip] = {"00:80:63:4a:10:02", "zr1"}, n[at("192.168.10.117").ip] = {"00:d8:61:5c:21:90", "zr1"};
+      n[at("192.168.20.11").ip] = {"00:1b:1b:33:08:15", "zr2"}, n[at("192.168.20.12").ip] = {"00:1b:1b:33:0a:41", "zr2"};
+      return n;
+    };
+    e.counters = [this](const std::string& i) {
+      const auto t = static_cast<uint64_t>(e_now());
+      return i == "eth0" ? Counters{t * 1550, t * 210} : i == "zr1" ? Counters{t * 190, t * 1480} : Counters{t * 4, t * 9};
+    };
+    e.run = [](const std::vector<std::string>& a, const std::string&, std::string& out) {
+      if (a[0] == "nmcli") out = "10.20.30.1\n";
+      else if (a[0] == "ip" && a[1] == "-j") out = R"([{"dst":"default","gateway":"10.20.30.1","dev":"eth0","protocol":"dhcp"},{"dst":"10.20.30.0/24","dev":"eth0","protocol":"kernel"},{"dst":"10.44.0.0/16","gateway":"10.20.30.2","dev":"eth0","protocol":"ospf"},{"dst":"10.45.8.0/22","gateway":"10.20.30.2","dev":"eth0","protocol":"ospf"},{"dst":"192.168.10.0/24","dev":"zr1","protocol":"kernel"},{"dst":"192.168.20.0/24","dev":"zr2","protocol":"kernel"}])";
+      else if (a[0] == "vtysh") out = R"({"neighbors":{"10.20.30.2":[{"nbrState":"Full/DR","ifaceAddress":"10.20.30.2"}]}})";
+      else return -1;
+      return 0;
+    };
+    e.read = [](const std::string& p) {
+      if (p.size() < 6 || p.substr(p.size() - 6) != "leases") return std::string();
+      const std::string until = std::to_string(std::time(nullptr) + 3000);
+      return until + " b8:27:eb:33:08:15 192.168.10.102 raspberrypi *\n" + until + " 00:80:63:4a:10:02 192.168.10.103 * *\n" + until + " 00:d8:61:5c:21:90 192.168.10.117 office-laptop *\n";
+    };
+    e.write = [](const std::string&, const std::string&) { return true; };
+    e.search_dhcp = [](const std::string&, const std::function<void(Search)>& done) { done({}); };
+    e.taken = [](const std::string&, const std::vector<uint32_t>&) { return std::set<uint32_t>{}; };
+    e.now_ms = [this] { return e_now(); };
+    e.unix_time = [] { return static_cast<int64_t>(std::time(nullptr)); };
+    if (!std::getenv("ZEROROUTER_DEMO_EMPTY")) {
+      Config c;
+      c.out.port = "02:00:5e:10:00:01";
+      Network office, line;
+      office.id = 1, office.name = "Office", office.address = "192.168.10.1/24", office.ports = {"02:00:5e:10:4c:68"};
+      line.id = 2, line.name = "Line 1", line.address = "192.168.20.1/24", line.ports = {"02:00:5e:10:9a:2f"}, line.dhcp = false, line.no_gateway = true;
+      c.networks = {office, line};
+      c.machines = {{"00:1b:1b:33:08:15", "PLC line 1", "192.168.20.11", false}, {"00:1b:1b:33:0a:41", "PLC line 2", "192.168.20.12", false}, {"00:80:63:4a:10:02", "Office switch", "", false}};
+      c.forwards = {{"Panel", false, 8080, "192.168.20.12", 80}};
+      c.maps = {{"10.20.30.61", "192.168.20.11"}};
+      c.names = {{"nas.home", "192.168.10.102"}};
+      c.routes = {{"172.16.8.0/24", "192.168.10.103"}};
+      c.dyn.protocol = "ospf";
+      std::ofstream(dir_ + "/config.json") << to_json(c);
+    }
+    router_ = std::make_unique<Router>(e, Folders{dir_, dir_});
+    if (!std::getenv("ZEROROUTER_DEMO_EMPTY")) call({{"do", "switch"}, {"on", true}});
+  }
+  ~DemoLink() override {
+    router_.reset();
+    std::error_code ec;
+    if (dir_.rfind("/tmp/zerorouter-demo-", 0) == 0) std::filesystem::remove_all(dir_, ec);
+  }
+
+  nlohmann::json call(const nlohmann::json& r) override {
+    router_->tick();
+    nlohmann::json out = {{"ok", false}, {"error", "no answer"}};
+    router_->request(r, [&](const nlohmann::json& j) { out = j; });
+    return out;
+  }
+
+ private:
+  static int64_t e_now() { return static_cast<int64_t>(platform::tick_ms()) + 1000; }
+  std::string dir_;
+  std::unique_ptr<Router> router_;
+};
+}  // namespace
+
+std::shared_ptr<Link> make_demo_link() { return std::make_shared<DemoLink>(); }
+
+}  // namespace zerorouter::ui

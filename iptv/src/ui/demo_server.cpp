@@ -121,7 +121,8 @@ std::string demo_art(const std::string& id, const std::string& type, int w, int 
 std::string b64(const std::string& in) {
   static const char* t = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
   std::string out;
-  int val = 0, bits = -6;
+  uint32_t val = 0;  // unsigned: the bits already written run out at the top
+  int bits = -6;
   for (unsigned char c : in) {
     val = (val << 8) + c;
     bits += 8;

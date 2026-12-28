@@ -35,7 +35,8 @@ cp "$ST/boot/vmlinuz-$KVER" "$OUT/vmlinuz"
 
 MODULES="virtio_pci virtio_blk virtio_net virtio_scsi virtio_console virtio_rng \
   virtio-gpu virtio_input evdev uinput virtio_snd snd_pcm snd_timer \
-  ext4 vfat nls_cp437 nls_iso8859_1 nls_ascii"
+  ext4 vfat nls_cp437 nls_iso8859_1 nls_ascii \
+  veth bridge 8021q sch_tbf nf_tables nft_ct nft_nat nft_masq nft_chain_nat nft_fib_inet"
 
 IR="$WORK/initrd"
 mkdir -p "$IR"/{bin,sbin,dev,proc,sys,newroot,inject,lib/modules/$KVER}
@@ -75,5 +76,7 @@ fi
 
 cp "$HERE/init" "$IR/init"
 chmod +x "$IR/init"
-(cd "$IR" && find . | cpio -o -H newc --quiet | gzip -9) > "$OUT/initrd.img"
+# Everything belongs to root: init copies inject/ onto /, and with the build user as owner of / and /etc
+# systemd-tmpfiles refuses to make folders like /run/frr.
+(cd "$IR" && find . | cpio -o -R 0:0 -H newc --quiet | gzip -9) > "$OUT/initrd.img"
 echo "kernel $KVER: $OUT/vmlinuz, $OUT/initrd.img ($(du -h "$OUT/initrd.img" | cut -f1)), $(wc -l < "$IR/modules.load") modules"

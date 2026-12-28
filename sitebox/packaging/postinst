@@ -1,0 +1,12 @@
+#!/bin/sh
+set -e
+if [ "$1" = "configure" ] && [ -d /run/systemd/system ]; then
+  systemctl daemon-reload || true
+  systemctl enable sitebox.socket >/dev/null 2>&1 || true
+  # The socket cannot start while a service from before it is running.
+  systemctl stop sitebox.service >/dev/null 2>&1 || true
+  systemctl restart sitebox.socket || true
+  # Goes on after an update when something was on. Otherwise it ends by itself. It also makes the shared folder.
+  systemctl start sitebox.service || echo "sitebox: the service did not start, see: journalctl -u sitebox" >&2
+fi
+exit 0

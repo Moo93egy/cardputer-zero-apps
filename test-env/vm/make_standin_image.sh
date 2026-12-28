@@ -16,6 +16,9 @@ W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 cp -a "$SRC" "$W/root"
 mkdir -p "$W/root/usr/share/APPLaunch/applications" "$W/root/boot/firmware"
 echo "cardputer-zero-standin" > "$W/root/etc/hostname"
+# mmdebstrap copies the name servers of the machine that builds the image, and those can be out of reach in the VM
+# (127.0.0.53 on GitHub's machines). QEMU answers at 10.0.2.3.
+rm -f "$W/root/etc/resolv.conf"; echo "nameserver 10.0.2.3" > "$W/root/etc/resolv.conf"
 # The device has a normal user with uid 1000, and services such as ZeroLink's run as it.
 useradd --prefix "$W/root" -m -u 1000 -s /bin/bash zero
 cat > "$W/root/etc/fstab" <<'FSTAB'

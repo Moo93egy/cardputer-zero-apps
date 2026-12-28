@@ -1,0 +1,12 @@
+#!/bin/sh
+set -e
+if [ "$1" = "configure" ] && [ -d /run/systemd/system ]; then
+  systemctl daemon-reload || true
+  systemctl enable zerorouter.socket >/dev/null 2>&1 || true
+  # The socket cannot start while a service from before it is running.
+  systemctl stop zerorouter.service >/dev/null 2>&1 || true
+  systemctl restart zerorouter.socket || true
+  # Goes on after an update when the router was on. Otherwise it ends by itself.
+  systemctl start zerorouter.service || echo "zerorouter: the service did not start, see: journalctl -u zerorouter" >&2
+fi
+exit 0
