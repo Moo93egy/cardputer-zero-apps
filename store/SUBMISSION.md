@@ -12,16 +12,16 @@
 | Beyond Earth | `beyond-earth/` | beyond-earth | BYND | yes |
 | Dirt Duel | `dirt-duel/` | dirt-duel | DIRT | yes |
 | ZeroKick | `soccer/` | zerokick | KICK | yes |
-| ZLC | `zlc/` | zlc | ZLCP | in review |
+| ZLC | `zlc/` | zlc | ZLCP | yes |
 | CloudStream ZR | `cloudstream-zr/` | cloudstream-zr | CSZR | in review |
 | LabDash | `homelab-dashboard/` | labdash | LDSH | not submitted |
-| FieldRack | `fieldrack/` | fieldrack | FRCK | not submitted |
-| ESP32Flasher | `esp32flasher/` | esp32flasher | ESPF | not submitted |
-| Zutty | `zutty/` | zutty-zero | ZTTY | not submitted |
-| ZeroRouter | `router/` | zerorouter | ZRTR | not submitted |
+| FieldRack | `fieldrack/` | fieldrack | FRCK | in review |
+| ESP32Flasher | `esp32flasher/` | esp32flasher | ESPF | in review |
+| Zutty | `zutty/` | zutty-zero | ZTTY | in review |
+| ZeroRouter | `router/` | zerorouter | ZRTR | in review |
 | SiteBox | `sitebox/` | sitebox | STBX | not submitted |
-| PortalPass | `portalpass/` | portalpass | PTPS | not submitted |
-| ZeroLink | `companion/` | zerolink | ZLNK | in review (0.6.0, which cannot remove other apps) |
+| PortalPass | `portalpass/` | portalpass | PTPS | in review |
+| ZeroLink | `companion/` | zerolink | ZLNK | yes (0.6.0, which cannot remove other apps) |
 
 The version of each app is in its `app-builder.json`. Every listing has English, Simplified Chinese (zh-CN) and
 Arabic (ar) titles and summaries.

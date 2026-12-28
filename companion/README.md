@@ -1,6 +1,6 @@
 # ZeroLink
 
-**Version 0.6.0**, waiting for review in the Cardputer Zero store, available here now. [Install](#install)
+**Version 0.6.0**, in the Cardputer Zero store. [Install](#install)
 
 An Android companion app for the Cardputer Zero, and the small service on the device that it talks to.
 

@@ -1,6 +1,6 @@
 # ESP32Flasher
 
-**Version 0.1.4**, not in the Cardputer Zero store yet, available here now. [Install](#install)
+**Version 0.1.4**, waiting for review in the Cardputer Zero store, available here now. [Install](#install)
 
 Writes firmware to ESP32 boards from the M5Stack Cardputer Zero, over USB. No computer and no internet needed.
 It also backs boards up and restores them, shows and edits their partitions, and has a serial monitor.
