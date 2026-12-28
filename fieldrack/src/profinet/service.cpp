@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cerrno>
+#include <cmath>
 #include <cstring>
 #include <set>
 
@@ -397,6 +398,27 @@ void Visit::release() {
   uint32_t status = 0;
   Bytes answer;
   call(kRelease, make_control({0x0114, ar_, session_, 4}), status, answer);
+}
+
+int Visit::read_inputs(const sim::PnStation& station, std::vector<sim::Signal>& signals) {
+  int told = 0;
+  for (const auto& m : station.modules) {
+    int base = 0;
+    for (const auto& s : m.subs) {
+      Bytes record, data;
+      bool good = false;
+      if (s.in && read(m.slot, s.subslot, 0x8028, record).empty() && parse_inputs(record, data, good) && good && data.size() == s.in)
+        for (auto& x : signals) {
+          const int at = x.address - base;
+          if (x.area != sim::Area::PnInput || x.slot != m.slot || at < 0 || at + sim::wire_bytes(x) > s.in) continue;
+          const double v = sim::decode(x, data.data() + at);
+          if (std::isfinite(v)) x.value = v, ++told;
+        }
+      if (silent_) return told;
+      base += s.in;
+    }
+  }
+  return told;
 }
 
 std::string Visit::write_identity(const Identity& now, const Identity& wanted) {

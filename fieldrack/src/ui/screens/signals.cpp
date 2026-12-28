@@ -62,7 +62,7 @@ std::unique_ptr<Screen> make_signal_form(App& app, const Profile& p, const Signa
   if (opc) {
     f.push_back(text_field("node", classic ? "Item ID" : "Node ID", s.node, !master ? (classic ? "Empty: the name" : "Empty: made from the name") : classic ? "Like Tank1.Level. Browse fills it in" : "Like ns=2;s=Tank.Level. Browse fills it in"));
   } else {
-    if (!modbus) f.push_back(text_field("slot", "Slot", std::to_string(s.slot), "1 to 16"));
+    if (!modbus) f.push_back(text_field("slot", "Slot", std::to_string(s.slot), "As in the project of the PLC"));
     f.push_back(text_field("address", modbus ? "Address" : "Byte", std::to_string(s.address + (one_based ? 1 : 0)),
                            modbus ? (one_based ? "1 is the first one (40001 in the holding table)" : "0 is the first one, as in the protocol") : "Position in the slot, from 0"));
     f.back().preset = is_new;

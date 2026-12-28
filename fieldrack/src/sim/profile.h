@@ -26,7 +26,7 @@ bool is_classic(Role r);          // OPC DA and AE: Windows programs
 bool fits(Role r, Area a);        // the role can have signals there
 bool uses_network(Role r);
 
-// What a PROFINET controller expects in a device: taken from its GSDML file.
+// A PROFINET device as its GSDML file describes it: what a controller expects, or what a simulated device copies.
 struct PnParam {          // a start-up parameter record
   uint16_t index = 0;
   Bytes data;
@@ -46,7 +46,7 @@ struct PnModule {
 struct PnStation {
   std::string file;               // the GSDML file in ~/FieldRack/gsdml; "": FieldRack's own device
   uint16_t vendor = 0, device = 0;
-  std::string product;
+  std::string product, order;     // its name, and its order number
   std::vector<PnModule> modules;  // slot 0 (the head) first
   unsigned min_interval = 32;     // fastest cycle, in 31.25 us units
   bool advanced = true;           // start-up mode; old devices only know the legacy one
@@ -78,7 +78,7 @@ struct Profile {
   std::string peer = "";              // controller: the device's name of station
   std::string peer_ip = "0.0.0.0";    // its last known address; a device that has none gets it back
   int cycle_ms = 8;                   // controller: update time (1, 2, 4 ... 512)
-  PnStation expected;                 // controller: the device's modules
+  PnStation expected;                 // controller: the device's modules. Device: the one it copies, none: FieldRack's own
   std::vector<PnModule> plugged;      // device: modules the last PLC configured (kept for the next start)
 
   // OPC

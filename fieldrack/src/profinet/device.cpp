@@ -15,7 +15,7 @@ using namespace sim;
 
 namespace {
 
-constexpr int kSlots = 17, kSlotBytes = 64;
+constexpr int kSlots = kPnSlots, kSlotBytes = kPnSlotBytes;
 constexpr uint16_t kMyAlarmRef = 1;
 
 std::string pad(const std::string& s, size_t n) { return s.size() >= n ? s.substr(0, n) : s + std::string(n - s.size(), ' '); }
@@ -23,6 +23,7 @@ std::string pad(const std::string& s, size_t n) { return s.size() >= n ? s.subst
 class Device : public Engine, private Runtime {
  public:
   explicit Device(const Profile& p) : p_(p), im_{pad("", 54), pad("", 16), pad("", 54)} {
+    if (copy() && p_.plugged.empty()) p_.plugged = p_.expected.modules;
     for (const auto& s : p_.signals) if (s.area == Area::PnInput) encode(s, s.value, in_[s.slot] + s.address);
   }
   ~Device() override { stop(); }
@@ -33,7 +34,7 @@ class Device : public Engine, private Runtime {
     if (p_.set_ip) {
       uint32_t ip = 0;
       parse_ip(p_.ip, ip);
-      if (net::taken(iface, ip)) return close_all(), p_.ip + " is already used by another device on the cable. Settings: choose another one";
+      if (net::taken(iface, ip)) return close_all(), p_.ip + " is already used by another device on the cable. " + (copy() ? "Unplug the original first" : "Settings: choose another one");
       if (const std::string e = apply_ip(ip, ~0u << (32 - p_.prefix), 0); !e.empty()) return close_all(), address_.remove(), e;
     } else if (const std::string e = open_rpc(iface == "lo" ? INADDR_LOOPBACK + 1 : 0); !e.empty()) {
       return close_all(), e;
@@ -86,10 +87,18 @@ class Device : public Engine, private Runtime {
       const bool in = s.area == Area::PnInput;
       Value x;
       x.v = decode(s, (in ? in_ : out_)[s.slot] + s.address);
-      const int size = in ? in_size_[s.slot] : out_size_[s.slot];
+      const int bytes = wire_bytes(s);
+      const Part* part = nullptr;
+      bool any = false;
+      for (const auto& q : ar_.parts) {
+        const int base = in ? q.in_base : q.out_base, size = in ? q.in : q.out;
+        if (!q.known || q.slot != s.slot || !size) continue;
+        any = true;
+        if (s.address >= base && s.address + bytes <= base + size) part = &q;
+      }
       if (!ar_.ready) x.error = "Not connected", x.good = false;
-      else if (s.address + wire_bytes(s) > size) x.error = size ? "Outside the module in this slot" : std::string("The PLC has no ") + (in ? "input" : "output") + " module here";
-      else if (!in && !out_good_[s.slot]) x.error = out_run_ ? "The PLC marks this output as bad" : "The PLC is in STOP";
+      else if (!part) x.error = any ? "Outside the module in this slot" : std::string("The PLC has no ") + (in ? "input" : "output") + " module here";
+      else if (!in && !part->good) x.error = out_run_ ? "The PLC marks this output as bad" : "The PLC is in STOP";
       else x.good = true;
       v.push_back(x);
     }
@@ -139,6 +148,8 @@ class Device : public Engine, private Runtime {
   struct Part {             // one submodule in the cyclic frames; offsets -1: not there
     uint16_t slot, subslot, in, out;
     bool known;
+    int in_base = 0, out_base = 0;   // where its bytes start in the slot's signal addresses
+    bool good = false;               // its outputs
     int in_at = -1, in_iocs = -1;    // input frame: data and IOPS, consumer status of our outputs
     int out_at = -1, out_iocs = -1;  // output frame
   };
@@ -163,15 +174,20 @@ class Device : public Engine, private Runtime {
     std::vector<ExpectedSub> wrong;
   };
 
+  // Another device's identity and modules, or FieldRack's own.
+  bool copy() const { return !p_.expected.modules.empty(); }
+  uint32_t head() const { return copy() ? p_.expected.modules[0].ident : kDapIdent; }
+  uint32_t head_sub() const { return copy() && !p_.expected.modules[0].subs.empty() ? p_.expected.modules[0].subs[0].ident : kDapIdent; }
+
   // ---------- addressing ----------
 
   Station me() const {
     Station s;
     s.mac = mac_;
     s.name = p_.station;
-    s.type = kProduct;
-    s.vendor = kVendorId;
-    s.device = kDeviceId;
+    s.type = copy() ? p_.expected.product : kProduct;
+    s.vendor = copy() ? p_.expected.vendor : kVendorId;
+    s.device = copy() ? p_.expected.device : kDeviceId;
     s.role = 1;
     s.ip = ip_;
     s.mask = mask_;
@@ -322,13 +338,13 @@ class Device : public Engine, private Runtime {
     if (run != out_run_ && ar_.ready) log.add(run ? "The PLC is in RUN" : "The PLC is in STOP");
     out_run_ = run;
     out_valid_ = true;
-    for (const auto& q : ar_.parts) {
+    for (auto& q : ar_.parts) {
       if (q.out_at < 0 || !q.known) continue;
       const bool good = f.body[static_cast<size_t>(q.out_at + q.out)] & 0x80;
       if (q.out) {
-        out_good_[q.slot] = good && run;
-        if (good && run) memcpy(out_[q.slot], f.body.data() + q.out_at, q.out);
-        else if (!good) memset(out_[q.slot], 0, kSlotBytes);  // the safe value of an output is 0
+        q.good = good && run;
+        if (good && run) memcpy(out_[q.slot] + q.out_base, f.body.data() + q.out_at, q.out);
+        else if (!good) memset(out_[q.slot] + q.out_base, 0, q.out);  // the safe value of an output is 0
       }
     }
   }
@@ -349,7 +365,7 @@ class Device : public Engine, private Runtime {
       const uint8_t good = ar_.params_done && fault_ != 1 ? 0x80 : 0;
       for (const auto& q : ar_.parts) {
         if (q.in_at >= 0) {
-          if (q.known && q.in) memcpy(body.data() + q.in_at, in_[q.slot], q.in);
+          if (q.known && q.in) memcpy(body.data() + q.in_at, in_[q.slot] + q.in_base, q.in);
           body[static_cast<size_t>(q.in_at + q.in)] = q.known ? (q.in ? good : 0x80) : 0;
         }
         if (q.in_iocs >= 0) body[static_cast<size_t>(q.in_iocs)] = q.known ? 0x80 : 0;
@@ -449,7 +465,6 @@ class Device : public Engine, private Runtime {
     if (!released) ++aborts_;
     out_run_ = out_valid_ = false;
     memset(out_, 0, sizeof out_);
-    memset(out_good_, 0, sizeof out_good_);
   }
 
   void on_rpc(const Bytes& pdu, const sockaddr_in& from, bool own_call) override {
@@ -546,14 +561,23 @@ class Device : public Engine, private Runtime {
     Ar n;
     std::vector<PnModule> plugged;
     std::vector<ExpectedSub> wrong;
+    int other = -1;
     for (const auto& e : c.expected) {
       Part q{e.slot, e.subslot, e.in, e.out, false};
+      for (const auto& o : n.parts) if (o.slot == e.slot) q.in_base += o.in, q.out_base += o.out;
       if (plugged.empty() || plugged.back().slot != e.slot) plugged.push_back({e.slot, e.module, "", {}});
-      if (e.slot == 0) {
+      if (copy()) {
+        // The controller's project decides what is plugged, but the head has to be the copied one.
+        const auto& mine = p_.expected.modules;
+        const auto m = std::find_if(mine.begin(), mine.end(), [&](const PnModule& x) { return x.slot == e.slot && x.ident == e.module; });
+        q.known = e.slot < kSlots && q.in_base + e.in <= kSlotBytes && q.out_base + e.out <= kSlotBytes && (e.slot || m != mine.end());
+        if (m != mine.end()) plugged.back().name = m->name;
+        else if (other < 0 && q.known) other = e.slot;
+      } else if (e.slot == 0) {
         q.known = e.module == kDapIdent && !e.in && !e.out;
       } else {
         PnModule m;
-        q.known = e.slot < kSlots && catalog_module(e.module, m) && e.subslot == 1 && m.subs[0].ident == e.submodule && m.subs[0].in == e.in && m.subs[0].out == e.out;
+        q.known = e.slot <= 16 && catalog_module(e.module, m) && e.subslot == 1 && m.subs[0].ident == e.submodule && m.subs[0].in == e.in && m.subs[0].out == e.out;
         plugged.back().name = q.known ? m.name : "unknown module";
       }
       plugged.back().subs.push_back({e.subslot, e.submodule, e.in, e.out, {}});
@@ -613,8 +637,9 @@ class Device : public Engine, private Runtime {
       put_diff(w, wrong);
       end_block(w, at);
       n.wrong = wrong;
-      log.add("The PLC expects " + std::to_string(wrong.size()) + " module(s) that FieldRack doesn't have");
+      log.add(copy() && wrong[0].slot == 0 ? "The PLC expects another version of this device" : "The PLC expects " + std::to_string(wrong.size()) + " module(s) that FieldRack doesn't have");
     }
+    if (other >= 0) log.add("The PLC has another module in slot " + std::to_string(other) + " than the copied device. Taken as the PLC wants it");
     if (c.properties & 0x40000000u) {
       at = w.size();
       begin_block(w, 0x8106);
@@ -625,10 +650,6 @@ class Device : public Engine, private Runtime {
     std::lock_guard<PiMutex> l(m_);
     ar_ = std::move(n);
     ++connects_;
-    memset(in_size_, 0, sizeof in_size_);
-    memset(out_size_, 0, sizeof out_size_);
-    for (const auto& q : ar_.parts)
-      if (q.known && q.slot) in_size_[q.slot] = q.in, out_size_[q.slot] = q.out;
     p_.plugged = plugged;
     changed_ = true;
     image_.clear();
@@ -720,6 +741,7 @@ class Device : public Engine, private Runtime {
       return 0;
     }
     if (rec.index >= 0x8000 && rec.index < 0x9000) return 0;  // port and interface settings: taken, no effect
+    if (copy()) return 0;  // a parameter of the copied device: taken, no effect
     log.add("Unknown parameter record " + std::to_string(rec.index) + " for slot " + std::to_string(rec.slot));
     return 0xDF80B000;
   }
@@ -742,7 +764,7 @@ class Device : public Engine, private Runtime {
   bool read_record(const Record& rec, Writer& d) {
     const auto modules = [&](Writer& w) {
       if (p_.plugged.empty()) {  // no controller yet: the head alone
-        w.u16(1).u32(0).u16(1).u16(0).u32(kDapIdent).u16(1).u16(1).u32(kDapIdent);
+        w.u16(1).u32(0).u16(1).u16(0).u32(head()).u16(1).u16(1).u32(head_sub());
         return;
       }
       w.u16(1).u32(0).u16(static_cast<unsigned>(p_.plugged.size()));
@@ -754,7 +776,7 @@ class Device : public Engine, private Runtime {
     switch (rec.index) {
       case 0xaff0:  // I&M0: who made this
         begin_block(d, 0x0020);
-        d.u16(kVendorId).padded("FIELDRACK-SIM", 20).padded(serial(), 16).u16(1).u8('V');
+        d.u16(me().vendor).padded(copy() ? p_.expected.order : "FIELDRACK-SIM", 20).padded(serial(), 16).u16(1).u8('V');
         {
           int a = 0, b = 0, c = 0;
           sscanf(FIELDRACK_VERSION, "%d.%d.%d", &a, &b, &c);
@@ -774,12 +796,12 @@ class Device : public Engine, private Runtime {
         break;
       case 0xf840:  // which submodules have I&M data: the head
         begin_block(d, 0x0030);
-        d.u16(1).u32(0).u16(1).u16(0).u32(kDapIdent).u16(1).u16(1).u32(kDapIdent);
+        d.u16(1).u32(0).u16(1).u16(0).u32(head()).u16(1).u16(1).u32(head_sub());
         end_block(d, 0);
         {
           const size_t at = d.size();
           begin_block(d, 0x0032);
-          d.u16(1).u32(0).u16(1).u16(0).u32(kDapIdent).u16(1).u16(1).u32(kDapIdent);
+          d.u16(1).u32(0).u16(1).u16(0).u32(head()).u16(1).u16(1).u32(head_sub());
           end_block(d, at);
         }
         return true;
@@ -793,11 +815,20 @@ class Device : public Engine, private Runtime {
         return true;
       case 0x8028: {  // the inputs as they are now
         const auto m = std::find_if(p_.plugged.begin(), p_.plugged.end(), [&](const PnModule& x) { return x.slot == rec.slot; });
-        if (m == p_.plugged.end() || !rec.slot || rec.slot >= kSlots || rec.subslot != 1 || !in_size_[rec.slot]) return false;
+        if (m == p_.plugged.end() || rec.slot >= kSlots) return false;
+        int base = 0, size = 0;
+        for (const auto& s : m->subs) {
+          if (s.subslot == rec.subslot) {
+            size = s.in;
+            break;
+          }
+          base += s.in;
+        }
+        if (!size || base + size > kSlotBytes) return false;
         begin_block(d, 0x0015);
-        d.u8(1).u8(0x80).u8(1).u8(0x80).u16(static_cast<unsigned>(in_size_[rec.slot]));
+        d.u8(1).u8(0x80).u8(1).u8(0x80).u16(static_cast<unsigned>(size));
         std::lock_guard<PiMutex> l(m_);
-        d.bytes(in_[rec.slot], static_cast<size_t>(in_size_[rec.slot]));
+        d.bytes(in_[rec.slot] + base, static_cast<size_t>(size));
         break;
       }
       case 0x8080: interface_data(d); break;
@@ -840,8 +871,6 @@ class Device : public Engine, private Runtime {
   uint32_t ip_ = 0, mask_ = 0, gateway_ = 0;
   Ar ar_;
   alignas(8) uint8_t in_[kSlots][kSlotBytes]{}, old_in_[kSlots][kSlotBytes]{}, out_[kSlots][kSlotBytes]{};
-  int in_size_[kSlots]{}, out_size_[kSlots]{};
-  bool out_good_[kSlots]{};
   bool out_run_ = false, out_valid_ = false, changed_ = false;
   std::atomic<int> fault_{0};
   uint64_t connects_ = 0, aborts_ = 0;
