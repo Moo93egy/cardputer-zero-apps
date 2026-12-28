@@ -1,0 +1,43 @@
+[Unit]
+Description=ZeroRouter, the router managed by its app
+Documentation=https://github.com/Moo93egy/cardputer-zero-apps
+After=network.target NetworkManager.service
+
+[Service]
+# Started by the socket, when the app or the ports' helper connects. While the router is off, it ends by itself after
+# a few seconds. When the router shall start with the Zero, the helper is started with the person's session, and that starts this.
+ExecStart=/usr/share/zerorouter/zerorouterd
+Sockets=zerorouter.socket
+Restart=on-failure
+RestartSec=3
+# The device's normal user. The home folder is out of reach.
+User=1000
+StateDirectory=zerorouter
+StateDirectoryMode=0700
+# Whether the router is on is kept here: over an update or a crash, but not over a restart of the Zero.
+RuntimeDirectory=zerorouter
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+# Set routes and firewall, look for other DHCP servers, answer on the ports of DHCP, DNS and the web page. The web page
+# itself is a program of its own without any of these rights.
+AmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW CAP_NET_BIND_SERVICE
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+# Not ProtectKernelTunables: passing packets on is switched in /proc/sys/net.
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK AF_PACKET
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+MemoryMax=96M
+TasksMax=24
