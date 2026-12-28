@@ -117,10 +117,10 @@ curl -fLo /tmp/proxzero.deb https://raw.githubusercontent.com/Moo93egy/cardputer
 curl -fLo /tmp/keezero.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/KeeZero_0.2.0_rev1_arm64.deb && sudo apt install -y /tmp/keezero.deb
 ```
 
-**ZeroShark** 0.2.0, also in the store
+**ZeroShark** 0.3.0 (store has 0.2.0)
 
 ```sh
-curl -fLo /tmp/zeroshark.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/7fa19e8b0e4a2fb7bf5f7993d70ee8656cdc204e/dist/zeroshark_0.2.0_arm64.deb && sudo apt install -y /tmp/zeroshark.deb
+curl -fLo /tmp/zeroshark.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/03e5b30202d82466b90f6232772daddf5b6a9a5e/dist/zeroshark_0.3.0_arm64.deb && sudo apt install -y /tmp/zeroshark.deb
 ```
 
 **ZeroFlasher** 0.1.3, only here

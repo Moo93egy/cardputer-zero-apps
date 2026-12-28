@@ -20,7 +20,7 @@ Dark theme (Settings > Theme):
 From the store app on the Cardputer Zero: search for **ZeroShark**. Or paste this into a terminal on the device:
 
 ```sh
-curl -fLo /tmp/zeroshark.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/7fa19e8b0e4a2fb7bf5f7993d70ee8656cdc204e/dist/zeroshark_0.2.0_arm64.deb && sudo apt install -y /tmp/zeroshark.deb
+curl -fLo /tmp/zeroshark.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/03e5b30202d82466b90f6232772daddf5b6a9a5e/dist/zeroshark_0.3.0_arm64.deb && sudo apt install -y /tmp/zeroshark.deb
 ```
 
 The same command updates an older version.
@@ -145,7 +145,7 @@ Environment: `ZEROSHARK_IFACE` (interface to use), `ZEROSHARK_HOME` (settings), 
 
 ## Install your own build
 
-    scp dist/zeroshark_0.2.0_arm64.deb pi@<cardputer>:/tmp/
-    ssh pi@<cardputer> sudo apt install -y /tmp/zeroshark_0.2.0_arm64.deb
+    scp dist/zeroshark_0.3.0_arm64.deb pi@<cardputer>:/tmp/
+    ssh pi@<cardputer> sudo apt install -y /tmp/zeroshark_0.3.0_arm64.deb
 
 Only capture on networks you are allowed to monitor.
