@@ -41,7 +41,7 @@ Each app has its own folder, and its README explains the keys and features.
 | **FieldRack** | Modbus, PROFINET and OPC (UA, DA, AE) simulator: plays a device or connects to one over Ethernet or RS-485, with your own signals and values | [`fieldrack/`](fieldrack/) | [`dist/`](dist/) |
 | **Zutty** | Terminal in the manner of PuTTY: USB serial consoles, SSH, Telnet and raw TCP, with saved sessions | [`zutty/`](zutty/) | [`dist/`](dist/) |
 | **SiteBox** | The small server for setting up switches and PLCs: DHCP, TFTP and FTP, time (NTP) and syslog on the Ethernet port | [`sitebox/`](sitebox/) | [`dist/`](dist/) |
-| **ZeroFlasher** | Writes firmware to ESP32 boards over USB, backs them up, and has a serial monitor | [`zeroflasher/`](zeroflasher/) | [`dist/`](dist/) |
+| **ESP32Flasher** | Writes firmware to ESP32 boards over USB, backs them up, and has a serial monitor | [`esp32flasher/`](esp32flasher/) | [`dist/`](dist/) |
 | **LabDash** | The whole homelab on one screen: Proxmox, Home Assistant, TrueNAS, Jellyfin, Wazuh, Hermes Agent, Pi-hole, Docker and more | [`homelab-dashboard/`](homelab-dashboard/) | [`dist/`](dist/) |
 | **PortalPass** | Signs in to Wi-Fi networks with a login page and says why it fails | [`portalpass/`](portalpass/) | [`dist/`](dist/) |
 | **ZeroLink** | Phone companion for Android, and for iPhone in the browser: Wi-Fi setup, app installs, files and device info | [`companion/`](companion/) | [`dist/`](dist/), with the [Android app](https://github.com/Moo93egy/cardputer-zero-apps/raw/main/dist/ZeroLink.apk) |
@@ -124,10 +124,10 @@ curl -fLo /tmp/keezero.deb https://raw.githubusercontent.com/Moo93egy/cardputer-
 curl -fLo /tmp/zeroshark.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/03e5b30202d82466b90f6232772daddf5b6a9a5e/dist/zeroshark_0.3.0_arm64.deb && sudo apt install -y /tmp/zeroshark.deb
 ```
 
-**ZeroFlasher** 0.1.3, only here
+**ESP32Flasher** 0.1.4, only here
 
 ```sh
-curl -fLo /tmp/zeroflasher.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/4d8d844f53ba37dadcd82947bfd5811065783635/dist/zeroflasher_0.1.3_arm64.deb && sudo apt install -y /tmp/zeroflasher.deb
+curl -fLo /tmp/esp32flasher.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/4d8d844f53ba37dadcd82947bfd5811065783635/dist/esp32flasher_0.1.4_arm64.deb && sudo apt install -y /tmp/esp32flasher.deb
 ```
 
 **FieldRack** 0.5.0, only here
