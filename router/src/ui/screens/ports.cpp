@@ -39,30 +39,45 @@ std::unique_ptr<Screen> make_vlan_form(App& app, const std::string& base, const 
 std::unique_ptr<Screen> make_port_form(App& app, const json& p) {
   const std::string key = p["key"], label = p["label"], job = p["job"];
   const bool wifi = p["wifi"], vlan = p["vlan"] != 0;
-  std::vector<std::string> jobs{"not used", "internet side"};
+  std::vector<std::string> jobs{"not used", "internet side", "backup internet"};
   std::vector<int> ids;
-  int now = job == "out" ? 1 : 0;
+  int now = job == "out" ? 1 : job == "backup" ? 2 : 0;
   for (const auto& n : app.config["networks"]) {
     if (std::to_string(n["id"].get<int>()) == job) now = static_cast<int>(jobs.size());
     jobs.push_back(n["name"]), ids.push_back(n["id"]);
   }
-  if (jobs.size() < 10) jobs.push_back("a new network");
+  if (jobs.size() < 12) jobs.push_back("a new network");
   json spot = {{"name", "ZeroRouter"}, {"password", ""}, {"five", false}};
   for (const auto& h : app.config["hotspots"]) if (h["port"] == key) spot = h;
   std::vector<Field> f{choice_field("job", "This port is", jobs, now, "Left and right change it")};
   if (wifi) {
+    const json o = app.config["out"];
+    f.push_back(text_field("join", "Wi-Fi to join", o.value("wifi_name", ""), p["built_in"].get<bool>() ? "Empty: the one the Zero is in" : "Empty: one that the Zero knows"));
+    f.push_back(text_field("join_key", "Its password", o.value("wifi_password", "")));
+    f.push_back(button_field("look", "Look for Wi-Fi networks"));
     f.push_back(text_field("name", "Wi-Fi name", spot["name"], "The hotspot's name"));
     f.push_back(text_field("password", "Password", spot["password"], "8 characters or more"));
     f.push_back(choice_field("band", "Band", {"2.4 GHz", "5 GHz"}, spot["five"].get<bool>() ? 1 : 0));
+    auto channel = text_field("channel", "Channel", spot.value("channel", 0) ? std::to_string(spot["channel"].get<int>()) : "", "Empty: automatic");
+    channel.digits_only = true;
+    f.push_back(channel);
+    f.push_back(toggle_field("hidden", "Hidden", spot.value("hidden", false), "The name is not shown to others"));
   }
   f.push_back(button_field("save", "Save"));
   if (!wifi && !vlan) f.push_back(button_field("vlan", "Add a VLAN on this port"));
   if (vlan) f.push_back(button_field("remove", "Remove this VLAN"));
   if (wifi && p["built_in"].get<bool>()) f.push_back(note_field("As a hotspot it leaves the Wi-Fi it is in now."));
-  if (const std::string m = p["model"]; !m.empty()) f.push_back(note_field(m));
+  if (p.value("ap", -1) == 0) f.push_back(note_field("This one can't be a hotspot, only join."));
+  if (const std::string m = p["model"].get<std::string>() + (p["driver"] == "" ? "" : " (" + p["driver"].get<std::string>() + ")"); !m.empty()) f.push_back(note_field(m));
   f.push_back(note_field(key.substr(0, key.find('/')) + (p["iface"].get<std::string>().empty() ? ", not plugged in" : ", " + p["iface"].get<std::string>())));
   auto form = std::make_unique<FormScreen>(app, label, std::move(f), [&app, key, label, ids, wifi](FormScreen& fs, const std::string& button) {
     if (button == "vlan") return app.nav->replace(make_vlan_form(app, key, label));
+    if (button == "look") {
+      return choose_wifi(app, fs.alive(), key, [&fs](const std::string& name, bool open) {
+        fs.field("join")->value = name, fs.field("join_key")->value.clear();
+        fs.focus(open ? "save" : "join_key");
+      });
+    }
     if (button == "remove") {
       return save_form(app, fs, [key](json& c) {
         free_port(c, key);
@@ -71,13 +86,15 @@ std::unique_ptr<Screen> make_port_form(App& app, const json& p) {
     }
     const int to = fs.choice("job");
     json spot;
-    if (wifi && to > 1) spot = {{"port", key}, {"name", fs.value("name")}, {"password", fs.value("password")}, {"five", fs.choice("band") == 1}};
+    const std::string channel = wifi ? fs.value("channel") : "", join = wifi ? fs.value("join") : "", join_key = wifi ? fs.value("join_key") : "";
+    if (wifi && to > 2) spot = {{"port", key}, {"name", fs.value("name")}, {"password", fs.value("password")}, {"five", fs.choice("band") == 1}, {"channel", channel.empty() ? 0 : std::stoi(channel.substr(0, 4))}, {"hidden", fs.on("hidden")}};
     const std::string outside = app.status["outside"]["address"];
     save_form(app, fs, [=](json& c) {
       free_port(c, key);
       if (to == 0) return;
-      if (to == 1) {
-        c["out"]["port"] = key;
+      if (to < 3) {
+        c["out"][to == 1 ? "port" : "backup"] = key;
+        if (wifi) c["out"]["wifi_name"] = join, c["out"]["wifi_password"] = join_key;
         return;
       }
       if (wifi) {
@@ -85,13 +102,14 @@ std::unique_ptr<Screen> make_port_form(App& app, const json& p) {
         for (size_t i = l.size(); i-- > 0;) if (l[i]["port"] == key) l.erase(i);
         l.push_back(spot);
       }
-      const int id = static_cast<size_t>(to - 2) < ids.size() ? ids[static_cast<size_t>(to - 2)] : add_network(c, outside);
+      const int id = static_cast<size_t>(to - 3) < ids.size() ? ids[static_cast<size_t>(to - 3)] : add_network(c, outside);
       for (auto& n : c["networks"]) if (n["id"] == id) n["ports"].push_back(key);
     });
   });
   if (wifi) {
     FormScreen* raw = form.get();
-    for (const char* k : {"name", "password", "band"}) raw->field(k)->visible = [raw] { return raw->choice("job") > 1; };
+    for (const char* k : {"name", "password", "band", "channel", "hidden"}) raw->field(k)->visible = [raw] { return raw->choice("job") > 2; };
+    for (const char* k : {"join", "join_key", "look"}) raw->field(k)->visible = [raw] { return raw->choice("job") == 1 || raw->choice("job") == 2; };
     raw->redraw();
   }
   return form;
@@ -124,9 +142,11 @@ class PortsScreen : public LiveList {
     for (const auto& p : ports_) {
       const bool here = p["here"], cable = p["cable"], used = p["job"] != "";
       const std::string state = !here ? " (not plugged in)" : cable || p["wifi"].get<bool>() ? "" : " (no cable)";
-      rows.push_back({p["label"].get<std::string>() + state, job_text(app_, p["key"]), !here, cable ? color::kGood : here ? color::kStopped : color::kWarn, used ? color::kAccent : 0});
+      rows.push_back({p["label"].get<std::string>() + state, job_text(app_, p["key"]), !here, 0, used ? color::kAccent : 0});
+      rows.back().icon = port_icon(p), rows.back().icon_color = cable ? color::kGood : here ? color::kStopped : color::kWarn;
     }
     rows.push_back({"Internet side settings", app_.config["out"].value("fixed", false) ? "fixed address" : "DHCP", false, 0, 0});
+    rows.back().icon = Icon::Settings;
     list_.set_rows(std::move(rows), true);
   }
   std::vector<json> ports_;

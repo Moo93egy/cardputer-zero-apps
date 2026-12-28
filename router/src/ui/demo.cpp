@@ -1,4 +1,5 @@
 // The demo: the real router code on made-up ports, for the screenshots and for a look without cables.
+#include <cmath>
 #include <cstdlib>
 #include <ctime>
 #include <filesystem>
@@ -27,10 +28,12 @@ class DemoLink : public Link {
     e.real = false;
     e.ports = [] {
       return std::vector<Port>{{"02:00:5e:10:00:01", "eth0", "USB 10/100 LAN", false, true, true, 100, 1}, {"02:00:5e:10:4c:68", "enx02005e104c68", "USB 10/100/1000 LAN", false, false, true, 1000, 1},
-                               {"02:00:5e:10:9a:2f", "enx02005e109a2f", "USB 10/100/1000 LAN", false, false, true, 100, 1}, {"wlan0", "wlan0", "", true, true, true, 0, 1}};
+                               {"02:00:5e:10:9a:2f", "enx02005e109a2f", "USB 10/100/1000 LAN", false, false, true, 100, 1}, {"wlan0", "wlan0", "", true, true, true, 0, 1}, {"wl02005e10d0c4", "wlx02005e10d0c4", "802.11ac dongle", true, false, true, 0, 1, "mt76x2u"}};
     };
     e.address = [](const std::string& i) { return at(i == "eth0" ? "10.20.30.57/24" : i == "zr1" ? "192.168.10.1/24" : i == "zr2" ? "192.168.20.1/24" : i == "wlan0" ? "172.20.4.20/24" : ""); };
-    e.gateway = [](const std::string& i) { return i == "eth0" ? at("10.20.30.1").ip : 0u; };
+    e.gateway = [](const std::string& i) { return i == "eth0" ? at("10.20.30.1").ip : i == "wlan0" ? at("172.20.4.1").ip : 0u; };
+    e.probe = [](const std::string& i, const std::function<void(int)>& done) { done(i == "eth0" ? 14 : 31); };
+    e.wake = [](const std::string&, const std::string&) { return true; };
     e.neighbours = [] {
       std::map<uint32_t, Neighbour> n;
       n[at("192.168.10.102").ip] = {"b8:27:eb:33:08:15", "zr1"}, n[at("192.168.10.103").ip] = {"00:80:63:4a:10:02", "zr1"}, n[at("192.168.10.117").ip] = {"00:d8:61:5c:21:90", "zr1"};
@@ -38,11 +41,20 @@ class DemoLink : public Link {
       return n;
     };
     e.counters = [this](const std::string& i) {
-      const auto t = static_cast<uint64_t>(e_now());
-      return i == "eth0" ? Counters{t * 1550, t * 210} : i == "zr1" ? Counters{t * 190, t * 1480} : Counters{t * 4, t * 9};
+      // The sum of a speed that goes up and down.
+      const double t = static_cast<double>(e_now());
+      const auto sum = [t](double speed) { return static_cast<uint64_t>(speed * (t + 9000 * (1 - std::cos(t / 11000)) * .6 + 2500 * (1 - std::cos(t / 3100)) * .5)); };
+      return i == "eth0" ? Counters{sum(2550), sum(410)} : i == "zr1" || i == "enx02005e104c68" ? Counters{sum(390), sum(2480)} : Counters{sum(4), sum(9)};
     };
     e.run = [](const std::vector<std::string>& a, const std::string&, std::string& out) {
-      if (a[0] == "nmcli") out = "10.20.30.1\n";
+      const auto t = static_cast<uint64_t>(e_now());
+      if (a[0] == "nft" && a[1] == "-j") {
+        const auto one = [](const std::string& ip, uint64_t bytes) { return R"({"elem":{"val":")" + ip + R"(","counter":{"packets":1,"bytes":)" + std::to_string(bytes) + "}}}"; };
+        const uint64_t f = a.back() == "up" ? 1 : 9;
+        out = R"({"nftables":[{"set":{"elem":[)" + one("192.168.10.117", 90000000 * f + t * 160 * f) + "," + one("192.168.10.102", 14000000 * f + t * 90 * f) + "," + one("192.168.20.11", 40000 + t / 4) + "]}}]}";
+      } else if (a[0] == "nmcli" && a.size() > 5 && a[5] == "wifi") out = "82:5180 MHz:WPA2:Workshop\n64:2437 MHz:WPA2 WPA3:Office\n41:2412 MHz::Guests\n";
+      else if (a[0] == "nmcli" && a[1] == "-t") out = "GENERAL.CONNECTION:" + std::string(a.back() == "wlan0" ? "Workshop" : "") + "\nWIFI-PROPERTIES.AP:yes\nWIFI-PROPERTIES.5GHZ:yes\n";
+      else if (a[0] == "nmcli") out = "10.20.30.1\n";
       else if (a[0] == "ip" && a[1] == "-j") out = R"([{"dst":"default","gateway":"10.20.30.1","dev":"eth0","protocol":"dhcp"},{"dst":"10.20.30.0/24","dev":"eth0","protocol":"kernel"},{"dst":"10.44.0.0/16","gateway":"10.20.30.2","dev":"eth0","protocol":"ospf"},{"dst":"10.45.8.0/22","gateway":"10.20.30.2","dev":"eth0","protocol":"ospf"},{"dst":"192.168.10.0/24","dev":"zr1","protocol":"kernel"},{"dst":"192.168.20.0/24","dev":"zr2","protocol":"kernel"}])";
       else if (a[0] == "vtysh") out = R"({"neighbors":{"10.20.30.2":[{"nbrState":"Full/DR","ifaceAddress":"10.20.30.2"}]}})";
       else return -1;

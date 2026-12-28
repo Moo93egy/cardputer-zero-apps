@@ -198,7 +198,7 @@ void FormScreen::redraw() {
         value_color = color::kAccent;
         break;
       case Field::Type::Toggle:
-        shown = f.on ? "[x] Yes" : "[ ] No";
+        shown = f.on ? "\xE2\x97\x8F Yes" : "\xE2\x97\x8B No";
         value_color = f.on ? color::kGood : color::kDim;
         break;
       case Field::Type::Button:

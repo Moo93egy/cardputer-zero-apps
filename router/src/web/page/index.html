@@ -8,14 +8,24 @@
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<header hidden id="top">
-  <b>ZeroRouter</b>
-  <span id="state"></span>
-  <button id="power"></button>
-  <button id="logout" class="quiet">Sign out</button>
-</header>
-<nav hidden id="tabs"></nav>
-<main id="main"></main>
+<aside id="side" hidden>
+  <div id="brand"></div>
+  <nav id="tabs" aria-label="Pages"></nav>
+  <div id="mode"></div>
+</aside>
+<div id="body">
+  <header hidden id="top">
+    <h1 id="title"></h1>
+    <span id="state" role="status"></span>
+    <button id="theme" class="icon" title="Light or dark" aria-label="Light or dark"></button>
+    <button id="power"></button>
+    <button id="logout" class="quiet">Sign out</button>
+  </header>
+  <main id="main"></main>
+</div>
+<div id="shade" hidden></div>
+<div id="drawer" role="dialog" aria-modal="true" hidden></div>
+<div id="tip" hidden></div>
 <div id="toast" role="status" hidden></div>
 <noscript>This page needs JavaScript.</noscript>
 <script src="/app.js"></script>

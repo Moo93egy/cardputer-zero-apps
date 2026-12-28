@@ -13,6 +13,12 @@ namespace zerorouter::ui {
 using nlohmann::json;
 
 std::string speed_text(double bytes_per_second);  // "12.4 Mbit/s"
+std::string short_speed(double bytes_per_second);  // "12.4 M"
+std::string size_text(double bytes);               // "3.4 GB"
+std::string new_password();                       // easy to type: "k7mp-4xwt"
+Icon port_icon(const json& port);
+// Shows the Wi-Fi networks around `key` and gives the chosen one: name, and whether it is open.
+void choose_wifi(App& app, const Worker::Alive& alive, const std::string& key, std::function<void(std::string, bool)> chosen);
 // What a port is used for: "Internet side", the network's name, or "not used".
 std::string job_text(const App& app, const std::string& key);
 // Takes a port away from whatever uses it.

@@ -12,16 +12,18 @@ std::unique_ptr<Screen> make_network_form(App& app, const json& n) {
   int which = 0;
   for (int i = 0; i < 4; ++i) if (lease >= kLeases[i]) which = i;
   auto limit = text_field("limit", "Limit, Mbit/s", n["limit"] == 0 ? "" : std::to_string(n["limit"].get<int>()), "For downloads of all machines. Empty: none");
-  limit.digits_only = true;
+  auto limit_up = text_field("limit_up", "Uploads, Mbit/s", n["limit_up"] == 0 ? "" : std::to_string(n["limit_up"].get<int>()), "For uploads of all machines. Empty: none");
+  limit.digits_only = limit_up.digits_only = true;
   auto form = std::make_unique<FormScreen>(app, n["name"], std::vector<Field>{
       text_field("name", "Name", n["name"]), text_field("address", "Zero's address", n["address"], "Machines use it as their router"),
       toggle_field("dhcp", "Give addresses", n["dhcp"], "DHCP. Silent while another server is there"),
       text_field("first", "First address", n["first"], "Empty: chosen for you"), text_field("last", "Last address", n["last"], "Empty: chosen for you"),
       choice_field("lease", "Valid for", {"10 minutes", "1 hour", "8 hours", "1 day"}, which),
       toggle_field("internet", "To internet", n["internet"], "Machines may use the internet side"),
+      toggle_field("guest", "For guests", n["guest"], "Only the internet: not the Zero, not others"),
       toggle_field("reach", "To networks", n["reach"], "Machines may reach your other networks"),
       toggle_field("open", "From internet", n["open"], "The internet side may reach all machines"),
-      toggle_field("no_gateway", "No router set", n["no_gateway"], "For machines that can't be given a router"), limit, button_field("save", "Save"), button_field("remove", "Remove this network")},
+      toggle_field("no_gateway", "No router set", n["no_gateway"], "For machines that can't be given a router"), limit, limit_up, button_field("save", "Save"), button_field("remove", "Remove this network")},
       [&app, id](FormScreen& fs, const std::string& button) {
     if (button == "remove") {
       return app.confirm("Remove " + fs.value("name") + "?", "Its ports are free again.", [&app, &fs, id] {
@@ -31,9 +33,9 @@ std::unique_ptr<Screen> make_network_form(App& app, const json& n) {
         }, "Removed");
       }, true);
     }
-    const std::string limit = fs.value("limit");
+    const std::string limit = fs.value("limit"), limit_up = fs.value("limit_up");
     json v = {{"dhcp", fs.on("dhcp")}, {"internet", fs.on("internet")}, {"reach", fs.on("reach")}, {"open", fs.on("open")}, {"no_gateway", fs.on("no_gateway")}, {"lease", kLeases[fs.choice("lease")]},
-              {"limit", limit.empty() ? 0 : std::stoi(limit.substr(0, 6))}};
+              {"limit", limit.empty() ? 0 : std::stoi(limit.substr(0, 6))}, {"limit_up", limit_up.empty() ? 0 : std::stoi(limit_up.substr(0, 6))}, {"guest", fs.on("guest")}};
     for (const char* k : {"name", "address", "first", "last"}) v[k] = fs.value(k);
     save_form(app, fs, [id, v](json& c) {
       for (auto& x : c["networks"]) if (x["id"] == id) x.update(v);

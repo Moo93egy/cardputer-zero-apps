@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
+#include <random>
 
 #include "net/ip.h"
 
@@ -16,14 +17,58 @@ std::string speed_text(double bytes) {
   return b;
 }
 
+std::string short_speed(double bytes) {
+  const double v = bytes * 8;
+  char b[32];
+  if (v >= 1e6) std::snprintf(b, sizeof(b), v < 1e7 ? "%.1f M" : "%.0f M", v / 1e6);
+  else std::snprintf(b, sizeof(b), "%.0f k", v / 1e3);
+  return b;
+}
+
+std::string size_text(double v) {
+  char b[32];
+  if (v >= 1e9) std::snprintf(b, sizeof(b), "%.1f GB", v / 1e9);
+  else if (v >= 1e6) std::snprintf(b, sizeof(b), "%.0f MB", v / 1e6);
+  else std::snprintf(b, sizeof(b), "%.0f kB", v / 1e3);
+  return b;
+}
+
+std::string new_password() {
+  constexpr char kLetters[] = "abcdefghjkmnpqrstuvwxyz23456789";  // nothing that looks alike
+  std::random_device r;
+  std::uniform_int_distribution<size_t> pick(0, sizeof(kLetters) - 2);
+  std::string s;
+  for (int i = 0; i < 8; ++i) s += kLetters[pick(r)], s += i == 3 ? "-" : "";
+  return s;
+}
+
+Icon port_icon(const json& p) { return p["wifi"].get<bool>() ? Icon::Wifi : p["built_in"].get<bool>() ? Icon::Ports : Icon::Usb; }
+
+void choose_wifi(App& app, const Worker::Alive& alive, const std::string& key, std::function<void(std::string, bool)> chosen) {
+  app.info("Looking around...");
+  app.ask(alive, {{"do", "scan"}, {"port", key}}, [&app, chosen = std::move(chosen)](json r) {
+    if (!r.value("ok", false)) return app.error(r.value("error", ""));
+    if (r["networks"].empty()) return app.error("No Wi-Fi found. Try again");
+    std::vector<std::string> names;
+    for (const auto& n : r["networks"]) names.push_back(n["name"].get<std::string>() + "  " + std::to_string(n["signal"].get<int>()) + "%" + (n["five"].get<bool>() ? ", 5 GHz" : "") + (n["open"].get<bool>() ? ", open" : ""));
+    app.nav->push(make_picker_screen(app, "Choose a Wi-Fi", names, [&app, chosen, list = r["networks"]](int i) {
+      const json& n = list[static_cast<size_t>(i)];
+      if (n["company"].get<bool>()) return app.error("Company Wi-Fi with a user name: join it in the Zero's own settings");
+      chosen(n["name"], n["open"]);
+    }, 0));
+  });
+}
+
 std::string job_text(const App& app, const std::string& key) {
   if (app.config["out"].value("port", "") == key) return "Internet side";
+  if (app.config["out"].value("backup", "") == key) return "Backup internet";
   for (const auto& n : app.config["networks"]) for (const auto& p : n["ports"]) if (p == key) return n.value("name", "");
   return "not used";
 }
 
 void free_port(json& c, const std::string& key) {
   if (c["out"].value("port", "") == key) c["out"]["port"] = "";
+  if (c["out"].value("backup", "") == key) c["out"]["backup"] = "";
   for (auto& n : c["networks"]) {
     json keep = json::array();
     for (const auto& p : n["ports"]) if (p != key) keep.push_back(p);
