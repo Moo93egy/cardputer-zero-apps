@@ -7,6 +7,7 @@
 #include "net/net.h"
 #include "opcda/engines.h"
 #include "platform/platform.h"
+#include "profinet/engines.h"
 #include "profinet/gsdml.h"
 #include "ui/form.h"
 
@@ -216,7 +217,7 @@ std::string settings_summary(const Profile& p) {
     case Role::DaClient:
     case Role::AeClient: s = p.server_ip + (p.opc_name.empty() ? "" : ", " + p.opc_name); break;
     case Role::AeServer: break;
-    case Role::PnDevice: s = (p.station.empty() ? "no name yet" : p.station) + (p.set_ip ? ", " + p.ip : ""); break;
+    case Role::PnDevice: s = (p.station.empty() ? "no name yet" : p.station) + (p.set_ip ? ", " + p.ip : "") + (p.expected.modules.empty() ? "" : ", as " + p.expected.product); break;
     case Role::PnController: s = (ip.empty() ? "" : ip + ", ") + (p.peer.empty() ? "no device yet" : "controls " + p.peer); break;
   }
   return s;
@@ -320,7 +321,18 @@ class ConfigScreen : public Screen {
         app_.pick("The device to control", what, [this](int i) { i == 0 ? find_station() : i == 1 ? name_station() : i == 2 ? device() : modules(); });
       });
     } else if (p.role == Role::PnDevice) {
-      add(LV_SYMBOL_DOWNLOAD, color::kInfo, "GSDML file", "for PLC", [this] { app_.export_file(profinet::own_gsdml_name(), profinet::own_gsdml()); });
+      const bool copy = !p.expected.modules.empty();
+      add(LV_SYMBOL_DRIVE, color::kInfo, "Device", copy ? "a copy" : "FieldRack", [this, copy] {
+        std::vector<std::string> what{"GSDML file for the PLC", "Copy a device on the network", "Copy from a GSDML file"};
+        if (copy) what.push_back("Its modules"), what.push_back("FieldRack's own device again");
+        app_.pick("The device the Zero acts as", what, [this](int i) {
+          if (i == 0) export_gsdml();
+          else if (i == 1) find_station();
+          else if (i == 2) device();
+          else if (i == 3) modules();
+          else use({}, {});
+        });
+      });
     } else if (p.role == Role::UaClient) {
       add(LV_SYMBOL_EYE_OPEN, color::kInfo, "Browse", "server", [this] {
         if (endpoint_url(e_.profile.endpoint).empty()) return app_.info("Settings: the server's address comes first");
@@ -447,16 +459,27 @@ class ConfigScreen : public Screen {
     if (app_.runs(e_)) return app_.info("Stop it first");
     app_.nav->push(make_stations_screen(app_, e_.profile.iface, [this](const profinet::Station& s) {
       Profile n = e_.profile;
+      if (n.role == Role::PnDevice) return take(s, n);
       n.peer = s.name;
       if (s.ip) n.peer_ip = ip_text(s.ip);
       if (n.expected.vendor != s.vendor || n.expected.device != s.device) n.expected = {};
       keep(n);
-      app_.nav->push(make_device_screen(app_, n.iface, s, nullptr, &n, [this](const Profile& p) {
-        keep(p);
-        // Many devices are empty until a controller tells them their modules.
-        if (p.expected.modules.size() == 1 && p.signals.empty()) modules();
-      }));
+      take(s, n);
     }));
+  }
+  void take(const profinet::Station& s, const Profile& into) {
+    app_.nav->push(make_device_screen(app_, into.iface, s, nullptr, &into, [this](const Profile& p) {
+      keep(p);
+      // Many devices are empty until a controller tells them their modules.
+      if (p.expected.modules.size() == 1 && p.signals.empty()) modules();
+    }));
+  }
+  void export_gsdml() {
+    const std::string& file = e_.profile.expected.file;
+    std::string text;
+    if (file.empty()) return app_.export_file(profinet::own_gsdml_name(), profinet::own_gsdml());
+    if (!read_file(gsdml_dir() + "/" + file, text)) return app_.error("The file " + file + " isn't in ~/FieldRack/gsdml any more");
+    app_.export_file(file, text);
   }
   void name_station() {
     app_.ask("The device to control", "Its station name", e_.profile.peer, "Small letters, digits, - and .", [this](const std::string& t) -> std::string {
@@ -478,6 +501,10 @@ class ConfigScreen : public Screen {
     if (app_.runs(e_)) app_.stop();  // the frames have a new layout
     Profile n = e_.profile;
     n.expected = s;
+    if (n.role == Role::PnDevice) {
+      n.plugged.clear();  // from the PLC of the device it was before
+      if (s.vendor == profinet::kVendorId && s.device == profinet::kDeviceId) n.expected = {};
+    }
     if (!signals.empty()) n.signals = signals;
     keep(n);
   }

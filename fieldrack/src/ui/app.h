@@ -123,9 +123,9 @@ void edit_modules(App& app, const sim::Profile& p, std::function<void(const sim:
 void scan_modbus_units(App& app, const sim::Profile& p, std::function<void(int unit)> chosen);
 
 // One PROFINET device: its service data and what can be changed. `changed`: it has a new name or address.
-// With `controller`, the page reads the device's modules at once, puts them in that configuration and gives it to `use`.
+// With `into`, the page reads the device's modules at once, puts them in that configuration (to control it, or to act as it) and gives it to `use`.
 std::unique_ptr<Screen> make_device_screen(App& app, const std::string& iface, const profinet::Station& s, std::function<void()> changed,
-                                           const sim::Profile* controller = nullptr, std::function<void(const sim::Profile&)> use = nullptr);
+                                           const sim::Profile* into = nullptr, std::function<void(const sim::Profile&)> use = nullptr);
 // Looks through what a server offers and adds it to the signals.
 std::unique_ptr<Screen> make_events_screen(App& app, const store::Entry& e);  // in place of the signals, for OPC AE
 std::unique_ptr<Screen> make_browse_screen(App& app, const store::Entry& e);

@@ -9,6 +9,9 @@ namespace fieldrack::sim {
 // Where a signal lives. The first four are the Modbus tables, the next two PROFINET process data
 // (named from the controller's side, as in a PLC: inputs come from the device), the last two are OPC
 // values that the client may write, or only read.
+// What a signal can address in a PROFINET device.
+constexpr int kPnSlots = 128, kPnSlotBytes = 256;
+
 enum class Area { Coil, Discrete, Holding, InputReg, PnInput, PnOutput, OpcWrite, OpcRead };
 enum class Type { Bool, U8, I8, U16, I16, U32, I32, F32, F64 };
 // Order of the bytes of a value of 2 or more registers. A is the most significant byte.
