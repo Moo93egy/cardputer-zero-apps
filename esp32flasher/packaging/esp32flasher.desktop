@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=ESP32Flasher
+Comment=Write firmware to ESP32 boards over USB
+Exec=/usr/share/APPLaunch/bin/esp32flasher
+Terminal=false
+Icon=share/images/esp32flasher.png
+Type=Application
+Categories=Development;

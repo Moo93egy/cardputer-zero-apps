@@ -16,7 +16,7 @@
 | CloudStream ZR | `cloudstream-zr/` | cloudstream-zr | CSZR | in review |
 | LabDash | `homelab-dashboard/` | labdash | LDSH | not submitted |
 | FieldRack | `fieldrack/` | fieldrack | FRCK | not submitted |
-| ZeroFlasher | `zeroflasher/` | zeroflasher | ZFLS | not submitted |
+| ESP32Flasher | `esp32flasher/` | esp32flasher | ESPF | not submitted |
 | Zutty | `zutty/` | zutty-zero | ZTTY | not submitted |
 | ZeroRouter | `router/` | zerorouter | ZRTR | not submitted |
 | SiteBox | `sitebox/` | sitebox | STBX | not submitted |
