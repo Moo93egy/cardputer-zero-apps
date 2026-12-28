@@ -1,6 +1,6 @@
 # IPTV SmartZeros: an IPTV player for the Cardputer Zero
 
-**Version 0.4.2**; the Cardputer Zero store has 0.4.1. [Install](#install)
+**Version 0.4.2**, in the Cardputer Zero store. [Install](#install)
 
 Watch live TV, movies and series from **your own IPTV subscription** on the M5Stack Cardputer Zero
 (320x170 screen, 46-key keyboard), or on a monitor on its HDMI port. It works with **Xtream Codes** logins and
