@@ -40,6 +40,7 @@ Each app has its own folder, and its README explains the keys and features.
 | **ZeroShark** | Wireshark-style packet capture that saves `.pcap` to SD card or USB | [`zeroshark/`](zeroshark/) | Store |
 | **FieldRack** | Modbus, PROFINET and OPC (UA, DA, AE) simulator: plays a device or connects to one over Ethernet or RS-485, with your own signals and values | [`fieldrack/`](fieldrack/) | [`dist/`](dist/) |
 | **Zutty** | Terminal in the manner of PuTTY: USB serial consoles, SSH, Telnet and raw TCP, with saved sessions | [`zutty/`](zutty/) | [`dist/`](dist/) |
+| **SiteBox** | The small server for setting up switches and PLCs: DHCP, TFTP and FTP, time (NTP) and syslog on the Ethernet port | [`sitebox/`](sitebox/) | [`dist/`](dist/) |
 | **ZeroFlasher** | Writes firmware to ESP32 boards over USB, backs them up, and has a serial monitor | [`zeroflasher/`](zeroflasher/) | [`dist/`](dist/) |
 | **LabDash** | The whole homelab on one screen: Proxmox, Home Assistant, TrueNAS, Jellyfin, Wazuh, Hermes Agent, Pi-hole, Docker and more | [`homelab-dashboard/`](homelab-dashboard/) | [`dist/`](dist/) |
 | **PortalPass** | Signs in to Wi-Fi networks with a login page and says why it fails | [`portalpass/`](portalpass/) | [`dist/`](dist/) |
@@ -117,10 +118,10 @@ curl -fLo /tmp/proxzero.deb https://raw.githubusercontent.com/Moo93egy/cardputer
 curl -fLo /tmp/keezero.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/KeeZero_0.2.0_rev1_arm64.deb && sudo apt install -y /tmp/keezero.deb
 ```
 
-**ZeroShark** 0.2.0, also in the store
+**ZeroShark** 0.3.0 (store has 0.2.0)
 
 ```sh
-curl -fLo /tmp/zeroshark.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/7fa19e8b0e4a2fb7bf5f7993d70ee8656cdc204e/dist/zeroshark_0.2.0_arm64.deb && sudo apt install -y /tmp/zeroshark.deb
+curl -fLo /tmp/zeroshark.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/03e5b30202d82466b90f6232772daddf5b6a9a5e/dist/zeroshark_0.3.0_arm64.deb && sudo apt install -y /tmp/zeroshark.deb
 ```
 
 **ZeroFlasher** 0.1.3, only here
@@ -139,6 +140,12 @@ curl -fLo /tmp/fieldrack.deb https://raw.githubusercontent.com/Moo93egy/cardpute
 
 ```sh
 curl -fLo /tmp/zutty-zero.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/849861fa95e5a22155193dd1de027e06baa4b027/dist/zutty-zero_0.1.1_arm64.deb && sudo apt install -y /tmp/zutty-zero.deb
+```
+
+**SiteBox** 0.1.0, only here
+
+```sh
+curl -fLo /tmp/sitebox.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/9521ed17c5a22cf0df005969026accedcd9f2281/dist/sitebox_0.1.0_arm64.deb && sudo apt install -y /tmp/sitebox.deb
 ```
 
 **LabDash** 0.3.0, only here

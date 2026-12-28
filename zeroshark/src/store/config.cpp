@@ -123,6 +123,8 @@ Config load(const std::string& dir, bool* damaged) {
   c.stop_choice = j.value("stop_choice", c.stop_choice);
   c.time_choice = j.value("time_choice", c.time_choice);
   c.autoscroll = j.value("autoscroll", c.autoscroll);
+  c.tap_a = j.value("tap_a", c.tap_a);
+  c.tap_b = j.value("tap_b", c.tap_b);
   c.theme_choice = std::clamp(j.value("theme", c.theme_choice), 0, 1);
   return c;
 }
@@ -142,6 +144,8 @@ bool save(const std::string& dir, const Config& c) {
   j["time_choice"] = c.time_choice;
   j["autoscroll"] = c.autoscroll;
   j["theme"] = c.theme_choice;
+  j["tap_a"] = c.tap_a;
+  j["tap_b"] = c.tap_b;
   return write_atomic(dir + "/config.json", j.dump(2));
 }
 

@@ -78,6 +78,10 @@ class Capture {
 
   std::thread thread_;
   std::atomic<bool> stop_{false};
+  // The live pcap handle while run_live() reads it: stop() breaks its wait. In immediate mode
+  // libpcap 1.10 keeps polling an idle interface and pcap_next_ex() does not return on its own.
+  std::atomic<void*> live_{nullptr};
+  std::mutex live_mu_;
   std::atomic<bool> running_{false};
   int linktype_ = 1;
   int snaplen_ = 262144;
