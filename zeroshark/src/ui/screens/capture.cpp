@@ -304,6 +304,7 @@ class CaptureScreen : public Screen {
     if (st.running) {
       pill = recording ? color::kBad : live ? color::kGood : color::kAccent;
       state = !live ? "READING" : recording ? "\xE2\x97\x8F REC" : "LIVE";  // ● REC
+      if (live && app_.tap_capture) state = recording ? "\xE2\x97\x8F TAP" : "TAP";
     } else if (!live) {
       pill = color::kAccent;
     }
@@ -388,7 +389,7 @@ class CaptureScreen : public Screen {
     App& app = app_;
     app_.confirm("Start a new capture?", "The packets in the list are cleared." +
                                              std::string(app.config.record ? " The last file stays saved." : " Save them first with W."),
-                 [&app] { app.start_capture(); });
+                 [&app] { app.tap_capture && app.tap.running() ? app.start_tap_capture() : app.start_capture(); });
     follow_ = app_.config.autoscroll;
   }
 

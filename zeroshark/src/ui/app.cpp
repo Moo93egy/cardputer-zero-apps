@@ -117,6 +117,14 @@ cap::Volume App::save_volume() const {
 }
 
 void App::pump() {
+  if (now - last_guard_ >= 1000) {
+    last_guard_ = now;
+    if (const std::string e = tap.guard(); !e.empty()) {
+      if (tap_capture && capture.running()) stop_capture();
+      toast->show(e, Toast::Kind::Error, 8000);
+      ++generation;
+    }
+  }
   std::vector<cap::Arrival> in;
   if (capture.take(in, 3000) > 0) {
     for (auto& a : in) {
@@ -143,11 +151,30 @@ void App::pump() {
 }
 
 std::string App::start_capture() {
+  const std::string iface = config.iface.empty() ? cap::preferred_interface(cap::list_interfaces()) : config.iface;
+  config.iface = iface;
+  tap_capture = false;
+  return start_on(iface, iface, config.promiscuous);
+}
+
+std::string App::start_tap_capture() {
+  if (!tap.running()) return "The tap is not running";
+  const auto st = tap.status();
+  tap_capture = true;
+  // Promiscuous on the bridge: it then sees the frames it forwards between the ports, not only its own.
+  return start_on(cap::kTapBridge, st.a + " \xE2\x86\x94 " + st.b, true);  // ↔
+}
+
+void App::stop_tap() {
+  if (tap_capture && capture.running()) stop_capture();
+  tap.stop();
+}
+
+std::string App::start_on(const std::string& iface, const std::string& label, bool promiscuous) {
   cap::Options o;
-  o.iface = config.iface.empty() ? cap::preferred_interface(cap::list_interfaces()) : config.iface;
-  config.iface = o.iface;
+  o.iface = iface;
   o.filter = config.capture_filter;
-  o.promiscuous = config.promiscuous;
+  o.promiscuous = promiscuous;
   o.snaplen = config.snaplen();
   o.rotate_bytes = config.rotate_bytes();
   o.stop_after_packets = config.stop_packets();
@@ -164,7 +191,7 @@ std::string App::start_capture() {
   shown.clear();
   first_ts_us = 0;
   from_file = false;
-  source = o.iface;
+  source = label;
   last_reported_.clear();
   const std::string e = capture.start(o);
   if (!e.empty()) {
@@ -282,6 +309,11 @@ int run() {
   app.home = store::home_dir();
   log::open(app.dir);
   crash::install(app.dir);
+  crash::set_fatal_hook(&cap::Tap::emergency_restore);
+  app.tap.set_state_dir(app.dir);
+  // A tap left over from a crash or a power cut: give the ports back first.
+  const std::string recovered = cap::Tap::recover(app.dir);
+  if (!recovered.empty()) log::info("tap left over: %s", recovered.c_str());
   const bool crashed_before = crash::last_run_crashed(app.dir, true);
   log::info("ZeroShark %s starting, data in %s", ZEROSHARK_VERSION, app.dir.c_str());
 
@@ -320,6 +352,8 @@ int run() {
 
     if (damaged) toast.show("Settings file was damaged. Starting fresh.", Toast::Kind::Warning, 4000);
     else if (crashed_before) toast.show("ZeroShark closed unexpectedly last time. A report was saved.", Toast::Kind::Warning, 4000);
+    else if (!recovered.empty()) toast.show("The network tap was still set up from last time; the ports are back as they were.",
+                                            Toast::Kind::Warning, 5000);
 
     std::unique_ptr<Script> script;
     if (const char* s = std::getenv("ZEROSHARK_SCRIPT")) script = std::make_unique<Script>(s);
@@ -360,6 +394,7 @@ int run() {
     }
     log::info("quitting");
     app.capture.stop();
+    app.tap.stop();
     app.save();
     nav.reset(nullptr);
     nav.apply();

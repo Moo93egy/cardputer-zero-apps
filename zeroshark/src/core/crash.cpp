@@ -18,6 +18,7 @@ namespace zeroshark::crash {
 namespace {
 
 char g_crash_path[512] = {};
+void (*g_fatal_hook)() = nullptr;
 char g_alt_stack[64 * 1024];
 
 void write_str(int fd, const char* s) {
@@ -40,6 +41,7 @@ void dump(const char* reason) {
 }
 
 void on_fatal_signal(int sig) {
+  if (g_fatal_hook) g_fatal_hook();
   const char* name = "signal";
   switch (sig) {
     case SIGSEGV: name = "SIGSEGV (bad memory access)"; break;
@@ -56,6 +58,7 @@ void on_fatal_signal(int sig) {
 }
 
 void on_terminate() {
+  if (g_fatal_hook) g_fatal_hook();
   static char reason[400];
   std::snprintf(reason, sizeof(reason), "std::terminate");
   if (auto ex = std::current_exception()) {
@@ -73,6 +76,8 @@ void on_terminate() {
 }
 
 }  // namespace
+
+void set_fatal_hook(void (*hook)()) { g_fatal_hook = hook; }
 
 void install(const std::string& dir) {
   std::snprintf(g_crash_path, sizeof(g_crash_path), "%s/crash.log", dir.c_str());

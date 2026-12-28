@@ -15,6 +15,7 @@
 #include "cap/filter.h"
 #include "cap/packets.h"
 #include "cap/system.h"
+#include "cap/tap.h"
 
 using namespace zeroshark::cap;
 namespace fs = std::filesystem;
@@ -358,6 +359,69 @@ static void test_interfaces() {
   fs::remove_all(root);
 }
 
+static void test_tap() {
+  // A fake /sys like the Zero's: eth0 = CoreChips on hub port 1-1.1, eth1 / eth2 = Realtek adapters.
+  const std::string root = "/tmp/zeroshark-test-tap";
+  fs::remove_all(root);
+  const std::string net = root + "/class/net";
+  const auto mk = [&](const std::string& n, const std::string& usb, const std::string& maker, const std::string& carrier,
+                      const std::string& speed, const std::string& mac) {
+    const std::string dev = root + "/devices/usb1/1-1/" + usb + "/" + usb + ":1.0";
+    fs::create_directories(dev);
+    fs::create_directories(root + "/drivers/r8152");
+    fs::create_symlink(root + "/drivers/r8152", dev + "/driver");
+    std::ofstream(root + "/devices/usb1/1-1/" + usb + "/product") << "USB 10/100 LAN\n";
+    std::ofstream(root + "/devices/usb1/1-1/" + usb + "/manufacturer") << maker << "\n";
+    fs::create_directories(net + "/" + n);
+    fs::create_symlink(dev, net + "/" + n + "/device");
+    std::ofstream(net + "/" + n + "/type") << "1\n";
+    std::ofstream(net + "/" + n + "/carrier") << carrier << "\n";
+    std::ofstream(net + "/" + n + "/speed") << speed << "\n";
+    std::ofstream(net + "/" + n + "/flags") << "0x1003\n";
+    std::ofstream(net + "/" + n + "/address") << mac << "\n";
+  };
+  mk("zzeth2", "1-1.3", "Realtek", "1", "1000", "00:E0:4C:00:00:02");
+  mk("zzeth1", "1-1.2", "Realtek", "0", "-1", "9c:eb:e8:00:00:01");
+  mk("zzeth0", "1-1.1", "CoreChips", "1", "100", "00:e5:a1:00:00:00");
+  fs::create_directories(net + "/zzwlan0/wireless");
+  std::ofstream(net + "/zzwlan0/type") << "1\n";
+  fs::create_directories(net + "/zstap0/bridge");
+  std::ofstream(net + "/zstap0/type") << "1\n";
+  std::ofstream(root + "/route") << "Iface\tDestination\tGateway\tFlags\tRefCnt\tUse\tMetric\tMask\n"
+                                 << "zzeth2\t00000000\t0101A8C0\t0003\t0\t0\t600\t00000000\n";
+  const auto ports = list_tap_ports(net, root + "/route");
+  CHECK(ports.size() == 3);
+  if (ports.size() == 3) {
+    CHECK(ports[0].name == "zzeth0" && ports[0].builtin && ports[0].usb && ports[0].usb_path == "1-1.1");
+    CHECK(ports[0].label() == "zzeth0  built-in  100 Mb/s");
+    CHECK(!ports[1].builtin && ports[1].kind_label() == "USB adapter" && ports[1].link_label() == "no cable");
+    CHECK(ports[2].default_route && ports[2].mac == "00:e0:4c:00:00:02" && ports[2].driver == "r8152");
+  }
+  std::string a, b;
+  default_tap_pair(ports, a, b);
+  CHECK(a == "zzeth0" && b == "zzeth1");  // zzeth2 carries the network: not offered
+  const auto w = tap_pair_warnings(ports, "zzeth0", "zzeth2");
+  CHECK(!w.empty() && w.front().find("carries") != std::string::npos);
+  CHECK(tap_pair_warnings(ports, "zzeth0", "zzeth0").front() == "Pick two different ports");
+  CHECK(tap_pair_warnings({}, "", "").front().find("needs two") != std::string::npos);
+  CHECK(tap_pair_warnings(ports, "zzeth0", "eth7").back().find("not there") != std::string::npos);
+  CHECK(list_tap_ports(net, root + "/route", true).empty());  // test mode lists only veth ports
+  default_tap_pair({}, a, b);
+  CHECK(a.empty() && b.empty());
+  fs::remove_all(root);
+
+  // Judging the passive listen.
+  const std::string oa = "00:e5:a1:00:00:00", ob = "9c:eb:e8:00:00:01";
+  auto c = judge_ports({"aa:00:00:00:00:01"}, {"bb:00:00:00:00:02"}, oa, ob);
+  CHECK(!c.looped && !c.same_network && c.frames_a == 1 && c.frames_b == 1);
+  c = judge_ports({"AA:00:00:00:00:01"}, {"bb:00:00:00:00:02", "aa:00:00:00:00:01"}, oa, ob);
+  CHECK(c.same_network && c.detail == "aa:00:00:00:00:01");
+  c = judge_ports({"9C:EB:E8:00:00:01"}, {}, oa, ob);
+  CHECK(c.looped);
+  c = judge_ports({}, {}, oa, ob);
+  CHECK(!c.looped && !c.same_network);
+}
+
 int main() {
   test_demo_frames();
   test_bounds_and_fuzz();
@@ -368,6 +432,7 @@ int main() {
   test_demo_capture_records_and_rotates();
   test_volumes();
   test_interfaces();
+  test_tap();
   std::printf("%d checks, %d failed\n", g_checks, g_failed);
   return g_failed ? 1 : 0;
 }

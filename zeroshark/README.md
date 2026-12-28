@@ -1,6 +1,6 @@
 # ZeroShark
 
-**Version 0.2.0** (light and dark theme), in the Cardputer Zero store. [Install](#install)
+**Version 0.3.0** (network tap). The store has 0.2.0. [Install](#install)
 
 A pocket network analyzer for the M5Stack Cardputer Zero, in the style of Wireshark: capture
 packets on the Ethernet port (or a USB Ethernet adapter, Wi-Fi, any interface), watch them
@@ -52,13 +52,52 @@ The same command updates an older version.
 - **Statistics**: summary, protocol hierarchy and endpoints with share bars, conversations,
   packets per second graph with a scale.
 - **Demo** interface with built-in sample traffic (no cable needed).
+- **Network tap**: the Zero sits between two devices on two Ethernet ports and captures both
+  directions (see below).
+
+## Network tap
+
+Put the Zero between two devices, for example a PLC and its switch: one cable into the built-in
+Ethernet port, one into a USB Ethernet adapter. Start page > **Network tap** (or `T`), pick the two
+ports (built-in / USB adapter, link and speed are shown; Left/Right or Enter changes a port), then
+**Start the tap**. The devices keep talking to each other and ZeroShark captures what passes, in
+both directions.
+
+![tap](screenshots/13-tap.png) ![tap packets](screenshots/14-tap-packets.png)
+
+How it works: the two ports are joined in a Linux bridge (`zstap0`). While the tap runs:
+
+- **The Zero stays silent**: NetworkManager lets go of both ports (no DHCP), they and the bridge
+  have no IPv4 address and IPv6 is off, STP and multicast snooping are off. Tested: not one frame
+  from the Zero on either side.
+- **Passes**: all unicast, broadcast and multicast, VLAN tags, LLDP and PTCP delay
+  (01-80-C2-00-00-0E), PROFINET DCP (01-0E-CF-...), 802.1X (-03), STP BPDUs (-00).
+  **Does not pass**: Ethernet pause frames (-01, the network chip eats them) and LACP (-02, the
+  Linux kernel never forwards it). Do not tap a LACP link.
+- **Safety**: before joining, it listens on both ports for 3 s and refuses when the same device is
+  heard on both (same network: joining would make a loop) or the ports are plugged into each other.
+  While it runs, a broadcast storm on both ports stops it, and so does an unplugged adapter. It
+  warns before taking the port the Zero's own network connection uses (the default pair never
+  does).
+- **Putting things back**: Stop, closing the app and a crash all remove the bridge and give the
+  ports back to NetworkManager as they were (a state file covers a power cut: the next start puts
+  things back).
+- **The devices lose their connection** when the tap stops or the Zero turns off. Cable them
+  directly again afterwards.
+
+Limits: the built-in port is 10/100 Mb/s and all ports share one USB 2.0 connection, so the tap is
+much slower than gigabit, and every frame takes a detour through USB and the Linux bridge. On a
+virtual network the bridge added about 2 µs per ping; on the Zero expect more delay and some
+jitter from the USB adapters (not measured on the device yet). That is fine for looking at PROFINET traffic on a test setup, but
+the tap is not a hardware tap: try it on a test bench before putting it into a running plant, and
+do not use it where IRT / isochronous timing matters.
 
 ## Keys
 
 | Where | Key | Does |
 |---|---|---|
 | Start | Enter / S | start capturing (or open the row) |
-| Start | I, O, H | interfaces, open a file, help |
+| Start | I, T, O, H | interfaces, network tap, open a file, help |
 | List | Enter | packet details |
 | List | Space / S | stop, or start a new capture |
 | List | `/` or D | display filter |
@@ -81,7 +120,9 @@ Capturing needs `CAP_NET_RAW` (and `CAP_NET_ADMIN` for promiscuous mode). The pa
     setcap cap_net_raw,cap_net_admin=eip /usr/share/APPLaunch/bin/zeroshark
 
 so the app captures without running as root. If capturing says "No permission", run that line
-over SSH once.
+over SSH once. The network tap uses the same `CAP_NET_ADMIN` to build its bridge, and asks
+NetworkManager with `nmcli` (as the person signed in at the Zero, not as root) to let go of the two
+ports while it runs.
 
 Mounting a drive uses `udisksctl` (package `udisks2`, recommended by the .deb). Without it the app
 shows the `mount` command to run over SSH.

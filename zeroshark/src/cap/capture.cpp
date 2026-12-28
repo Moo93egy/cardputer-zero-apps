@@ -57,6 +57,10 @@ void Capture::join() {
 
 void Capture::stop() {
   stop_ = true;
+  {
+    std::lock_guard<std::mutex> lk(live_mu_);
+    if (void* p = live_.load()) pcap_breakloop(P(p));
+  }
   join();
   stop_ = false;
   running_ = false;
@@ -268,6 +272,8 @@ void Capture::deliver(int64_t ts_us, const uint8_t* data, uint32_t caplen, uint3
 
 void Capture::run_live(void* pv, Options o) {
   pcap_t* p = P(pv);
+  live_ = pv;
+  if (stop_) pcap_breakloop(p);  // stop() came before live_ was set
   const int64_t started = now_us();
   uint64_t count = 0;
   std::string ended;
@@ -285,6 +291,8 @@ void Capture::run_live(void* pv, Options o) {
       }
     } else if (rc == 0) {
       // timeout: check the time limit and the statistics
+    } else if (rc == PCAP_ERROR_BREAK) {
+      break;  // stop()
     } else {
       std::lock_guard<std::mutex> lk(mu_);
       status_.error = std::string("Capture stopped: ") + (rc == PCAP_ERROR ? pcap_geterr(p) : "end of data") +
@@ -308,7 +316,11 @@ void Capture::run_live(void* pv, Options o) {
     }
   }
   close_record();
-  pcap_close(p);
+  {
+    std::lock_guard<std::mutex> lk(live_mu_);
+    live_ = nullptr;
+    pcap_close(p);
+  }
   dump_pcap_ = nullptr;
   std::lock_guard<std::mutex> lk(mu_);
   status_.running = false;
