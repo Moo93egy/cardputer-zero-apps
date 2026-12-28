@@ -244,7 +244,7 @@ void FormScreen::redraw() {
     const Field& f = fields_[static_cast<size_t>(sel_)];
     std::string hint = f.hint;
     if (hint.empty() && f.type == Field::Type::Choice) hint = "Left/Right: change";
-    if (hint.empty() && f.type == Field::Type::Toggle) hint = "Left/Right or Space: switch";
+    if (hint.empty() && f.type == Field::Type::Toggle) hint = "Space: switch  Enter: next";
     if (!hint.empty()) set_status(hint, false);
   }
 }
@@ -282,9 +282,6 @@ bool FormScreen::on_key(const KeyEvent& k) {
     case Key::Enter:
       if (f.type == Field::Type::Button) {
         if (on_submit_) on_submit_(*this, f.id);
-      } else if (f.type == Field::Type::Toggle) {
-        f.on = !f.on;
-        redraw();
       } else if (!f.submit.empty() && on_submit_) {
         on_submit_(*this, f.submit);
       } else {
