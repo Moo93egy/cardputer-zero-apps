@@ -38,6 +38,7 @@ Each app has its own folder, and its README explains the keys and features.
 | **ProxZero** | Manage Proxmox VE: VMs, containers, consoles, backups and snapshots | [`proxmox/`](proxmox/) | Store |
 | **KeeZero** | KeePass password manager with editing, 2FA codes and a web console | [`keepass/`](keepass/) | Store |
 | **ZeroShark** | Wireshark-style packet capture that saves `.pcap` to SD card or USB | [`zeroshark/`](zeroshark/) | Store |
+| **FieldRack** | Modbus, PROFINET and OPC (UA, DA, AE) simulator: plays a device or connects to one over Ethernet or RS-485, with your own signals and values | [`fieldrack/`](fieldrack/) | [`dist/`](dist/) |
 | **Zutty** | Terminal in the manner of PuTTY: USB serial consoles, SSH, Telnet and raw TCP, with saved sessions | [`zutty/`](zutty/) | [`dist/`](dist/) |
 | **ZeroFlasher** | Writes firmware to ESP32 boards over USB, backs them up, and has a serial monitor | [`zeroflasher/`](zeroflasher/) | [`dist/`](dist/) |
 | **LabDash** | The whole homelab on one screen: Proxmox, Home Assistant, TrueNAS, Jellyfin, Wazuh, Hermes Agent, Pi-hole, Docker and more | [`homelab-dashboard/`](homelab-dashboard/) | [`dist/`](dist/) |
@@ -125,6 +126,12 @@ curl -fLo /tmp/zeroshark.deb https://raw.githubusercontent.com/Moo93egy/cardpute
 
 ```sh
 curl -fLo /tmp/zeroflasher.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/4d8d844f53ba37dadcd82947bfd5811065783635/dist/zeroflasher_0.1.3_arm64.deb && sudo apt install -y /tmp/zeroflasher.deb
+```
+
+**FieldRack** 0.5.0, only here
+
+```sh
+curl -fLo /tmp/fieldrack.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/6e40bd6de392a9a12ae43dac14c7e7d1fdc6cca4/dist/fieldrack_0.5.0_arm64.deb && sudo apt install -y /tmp/fieldrack.deb
 ```
 
 **Zutty** 0.1.1, only here
