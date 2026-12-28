@@ -1,6 +1,6 @@
 # FieldRack
 
-**Version 0.5.0**, not in the Cardputer Zero store yet, available here now. [Install](#install)
+**Version 0.6.0**, not in the Cardputer Zero store yet, available here now. [Install](#install)
 
 A Modbus, PROFINET and OPC simulator for the M5Stack Cardputer Zero. Connect the Zero to a PLC, an HMI, a gateway, SCADA
 software or a field device, choose which side it plays, and test the other side without the real machine.
@@ -20,7 +20,7 @@ PROFIBUS & PROFINET International or the OPC Foundation. **For tests on a bench,
 Paste this into a terminal on the Cardputer Zero:
 
 ```sh
-curl -fLo /tmp/fieldrack.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/6e40bd6de392a9a12ae43dac14c7e7d1fdc6cca4/dist/fieldrack_0.5.0_arm64.deb && sudo apt install -y /tmp/fieldrack.deb
+curl -fLo /tmp/fieldrack.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/938903922da1415a30420bc780abc2344659114f/dist/fieldrack_0.6.0_arm64.deb && sudo apt install -y /tmp/fieldrack.deb
 ```
 
 The same command updates an older version.
@@ -62,7 +62,8 @@ both are connected. Press Enter on one for its page:
   and "Read one record" shows any record by its number.
 - **GSDML file**: FieldRack looks for the file of this device on the Zero and on USB drives, then on the device's own
   web page. Most devices do not hold their file, so it usually has to come from the maker's website.
-- **Control it with FieldRack** makes a configuration for this device.
+- **Control it with FieldRack** makes a configuration that controls this device.
+- **Make a copy** makes a configuration in which the Zero acts as this device, see below.
 - **Change it**: flash the LED, station name, IP address, tag, location, installation date and description, and reset to
   factory settings. Each change asks first.
 
@@ -107,7 +108,7 @@ The only IP address you type is the Zero's own: the device's when it simulates a
 controls one. FieldRack adds it to the Ethernet port while the configuration runs, and says so if another device on the
 cable already has it.
 
-- **Device**: it starts as `fieldrack` with 192.168.0.20. "GSDML file" writes the file to `~/FieldRack` or a USB drive.
+- **Device**: it starts as `fieldrack` with 192.168.0.20. "Device > GSDML file for the PLC" writes the file to `~/FieldRack` or a USB drive.
   Import it in the controller's software, plug the modules, and use the same station name there. The slots follow the
   controller's configuration. A controller may set another IP address. Leave the address empty to start without one.
 - **Controller**: copy the device's GSDML file to `~/FieldRack` or a USB drive and press Start. FieldRack searches the
@@ -115,10 +116,17 @@ cable already has it.
   modules yet, choose them on the page that opens. Press Start again to connect.
 - The device keeps its IP address when it is in the controller's network. If the device is in another network,
   FieldRack offers a free address there for the controller. If it has no address, FieldRack gives it one.
+- **Copy of another device**: the Zero takes the station name, IP address, vendor and device IDs, order number and modules
+  of a device, so a controller connects to it with the project made for the original. Choose "Make a copy" on the page
+  of a device, or in a PROFINET device configuration "Device", which can also copy from a GSDML file alone. The inputs
+  start with the values the original has, if it tells them. The copy needs the original's GSDML file, exchanges the
+  cyclic data and accepts the start-up parameters, but it does not do what the original does with them. It does not
+  copy the serial number, diagnosis or maker's own records. Unplug the original before you start the copy; Start refuses while its
+  IP address is still on the cable.
 - Conformance class A, real-time class 1 (RT). The update time is 1 to 512 ms; the Details page shows how many frames
   were late and by how much. Not supported: IRT, PROFIsafe, MRP, shared device, optional pluggable submodules, more than
   one device per controller.
-- The device uses the development vendor ID 0xFFFF, which PI has not assigned to anyone. It is not certified.
+- FieldRack's own device uses the development vendor ID 0xFFFF, which PI has not assigned to anyone. It is not certified.
 
 ## Tests
 

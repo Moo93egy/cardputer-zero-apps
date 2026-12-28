@@ -101,7 +101,7 @@ static void signals() {
   CHECK(parse_value("0x1F", v) && v == 31);
   CHECK(parse_value("on", v) && v == 1);
   CHECK(!parse_value("abc", v));
-  s.slot = 17;
+  s.slot = kPnSlots;
   CHECK(!check(s).empty());
   s = Signal{};
   s.wave = Wave::Sine;
@@ -258,6 +258,15 @@ static void profiles() {
   }
   Profile p;
   std::string e;
+  {  // a simulated device that copies another one, with data in the head and in a high slot
+    Profile c = sample(Role::PnDevice), q;
+    c.expected.vendor = 0x1234, c.expected.order = "ORD-1";
+    c.expected.modules.push_back({0, 0x77, "Head", {{1, 5, 1, 0, {}}}});
+    c.signals[0].slot = 0, c.signals[1].slot = kPnSlots - 1, c.signals[1].address = kPnSlotBytes - 2;
+    CHECK(check(c).empty() && from_json(to_json(c), q, e) && to_json(q) == to_json(c) && q.expected.modules.size() == 1 && q.expected.order == "ORD-1");
+    c.signals[1].address = kPnSlotBytes - 1;
+    CHECK(!check(c).empty());
+  }
   CHECK(!from_json("{", p, e) && !e.empty());
   CHECK(!from_json("[]", p, e));
   std::vector<Signal> list;

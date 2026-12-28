@@ -80,6 +80,21 @@ int main(int argc, char** argv) {
     for (const auto& s : found) if (s.name == argv[3]) printf("reset: %s\n", profinet::factory_reset(argv[2], s.mac).c_str());
     return 0;
   }
+  if (cmd == "inputs") {  // <port> <station name> <configuration with its modules>: the values the device has now
+    std::vector<profinet::Station> found;
+    sim::Profile p;
+    if (!read_file(argv[4], text) || !sim::from_json(text, p, error)) return 1;
+    profinet::discover(argv[2], found);
+    for (const auto& s : found) {
+      if (s.name != argv[3]) continue;
+      profinet::Visit v(argv[2], s);
+      if (!v.reachable()) error = v.borrow(v.free_address());
+      printf("told %d %s\n", v.read_inputs(p.expected, p.signals), error.c_str());
+      for (const auto& x : p.signals) printf("%s=%g ", x.name.c_str(), x.value);
+      printf("\n");
+    }
+    return 0;
+  }
   if (cmd == "web") {
     uint32_t ip = 0;
     sim::parse_ip(argv[3], ip);

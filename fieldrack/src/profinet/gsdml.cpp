@@ -365,7 +365,7 @@ std::vector<Signal> signals_for(const GsdHead& h, const std::vector<PnModule>& p
     const auto m = std::find_if(h.modules.begin(), h.modules.end(), [&](const GsdModule& g) { return g.module.ident == p.ident; });
     if (m == h.modules.end()) continue;
     for (Signal s : m->points) {
-      if (s.address + wire_bytes(s) > 64) continue;  // beyond what a signal can address
+      if (p.slot >= kPnSlots || s.address + wire_bytes(s) > kPnSlotBytes) continue;  // beyond what a signal can address
       s.slot = p.slot;
       if (s.name.empty() || s.name.size() > 40) s.name = address_text(s, false);
       if (std::any_of(out.begin(), out.end(), [&](const Signal& o) { return o.name == s.name; })) s.name += " " + address_text(s, false);
@@ -398,6 +398,7 @@ bool parse_gsdml(const std::string& xml, Gsdml& g, std::string& error) {
     h.station.vendor = static_cast<uint16_t>(number(identity.attribute("VendorID").value()));
     h.station.device = static_cast<uint16_t>(number(identity.attribute("DeviceID").value()));
     h.station.product = h.name;
+    h.station.order = h.order;
     h.station.min_interval = std::clamp(d.attribute("MinDeviceInterval").as_uint(32), 1u, 0xffffu);
     const std::string modes = d.child("SystemDefinedSubmoduleList").child("InterfaceSubmoduleItem").child("ApplicationRelations").attribute("StartupMode").value();
     h.station.advanced = modes.find("Advanced") != std::string::npos;
