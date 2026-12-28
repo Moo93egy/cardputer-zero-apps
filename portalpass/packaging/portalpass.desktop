@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=PortalPass
+Comment=Sign in to Wi-Fi networks with a login page
+Exec=/usr/share/APPLaunch/bin/portalpass
+Terminal=false
+Icon=share/images/portalpass.png
+Type=Application
+Categories=Network;
