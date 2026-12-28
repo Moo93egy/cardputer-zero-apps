@@ -1,0 +1,484 @@
+[
+ [
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "0",
+   "last_changed": "@iso-86340"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "0",
+   "last_changed": "@iso-85440"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "0",
+   "last_changed": "@iso-84540"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "0",
+   "last_changed": "@iso-83640"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "0",
+   "last_changed": "@iso-82740"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "0",
+   "last_changed": "@iso-81840"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "0",
+   "last_changed": "@iso-80940"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "0",
+   "last_changed": "@iso-80040"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "162.3",
+   "last_changed": "@iso-79140"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "41.0",
+   "last_changed": "@iso-78240"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "109.3",
+   "last_changed": "@iso-77340"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "484.9",
+   "last_changed": "@iso-76440"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "486.2",
+   "last_changed": "@iso-75540"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "626.4",
+   "last_changed": "@iso-74640"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "733.4",
+   "last_changed": "@iso-73740"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "979.3",
+   "last_changed": "@iso-72840"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "897.6",
+   "last_changed": "@iso-71940"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "1169.1",
+   "last_changed": "@iso-71040"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "1236.3",
+   "last_changed": "@iso-70140"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "1424.5",
+   "last_changed": "@iso-69240"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "1380.3",
+   "last_changed": "@iso-68340"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "1618.3",
+   "last_changed": "@iso-67440"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "1678.2",
+   "last_changed": "@iso-66540"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "1692.9",
+   "last_changed": "@iso-65640"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "1771.9",
+   "last_changed": "@iso-64740"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "2050.4",
+   "last_changed": "@iso-63840"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "1943.4",
+   "last_changed": "@iso-62940"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "2383.6",
+   "last_changed": "@iso-62040"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "2179.8",
+   "last_changed": "@iso-61140"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "2230.5",
+   "last_changed": "@iso-60240"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "2355.1",
+   "last_changed": "@iso-59340"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "2771.0",
+   "last_changed": "@iso-58440"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "2618.4",
+   "last_changed": "@iso-57540"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "2611.8",
+   "last_changed": "@iso-56640"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "2634.6",
+   "last_changed": "@iso-55740"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "2700.9",
+   "last_changed": "@iso-54840"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "3015.2",
+   "last_changed": "@iso-53940"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "3038.1",
+   "last_changed": "@iso-53040"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "3102.2",
+   "last_changed": "@iso-52140"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "3149.1",
+   "last_changed": "@iso-51240"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "2903.8",
+   "last_changed": "@iso-50340"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "3128.7",
+   "last_changed": "@iso-49440"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "3044.8",
+   "last_changed": "@iso-48540"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "3225.3",
+   "last_changed": "@iso-47640"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "3216.8",
+   "last_changed": "@iso-46740"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "3228.2",
+   "last_changed": "@iso-45840"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "2872.7",
+   "last_changed": "@iso-44940"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "3160.1",
+   "last_changed": "@iso-44040"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "3137.7",
+   "last_changed": "@iso-43140"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "3101.1",
+   "last_changed": "@iso-42240"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "2710.2",
+   "last_changed": "@iso-41340"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "2686.5",
+   "last_changed": "@iso-40440"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "2579.1",
+   "last_changed": "@iso-39540"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "2471.5",
+   "last_changed": "@iso-38640"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "2714.0",
+   "last_changed": "@iso-37740"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "2611.1",
+   "last_changed": "@iso-36840"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "2445.8",
+   "last_changed": "@iso-35940"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "2422.9",
+   "last_changed": "@iso-35040"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "2241.5",
+   "last_changed": "@iso-34140"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "1995.7",
+   "last_changed": "@iso-33240"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "1808.8",
+   "last_changed": "@iso-32340"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "1692.7",
+   "last_changed": "@iso-31440"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "1838.5",
+   "last_changed": "@iso-30540"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "1497.3",
+   "last_changed": "@iso-29640"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "1420.8",
+   "last_changed": "@iso-28740"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "1339.3",
+   "last_changed": "@iso-27840"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "1054.1",
+   "last_changed": "@iso-26940"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "1024.2",
+   "last_changed": "@iso-26040"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "910.6",
+   "last_changed": "@iso-25140"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "960.8",
+   "last_changed": "@iso-24240"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "700.1",
+   "last_changed": "@iso-23340"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "561.4",
+   "last_changed": "@iso-22440"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "701.4",
+   "last_changed": "@iso-21540"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "402.8",
+   "last_changed": "@iso-20640"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "430.9",
+   "last_changed": "@iso-19740"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "230.6",
+   "last_changed": "@iso-18840"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "0",
+   "last_changed": "@iso-17940"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "0",
+   "last_changed": "@iso-17040"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "0",
+   "last_changed": "@iso-16140"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "0",
+   "last_changed": "@iso-15240"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "0",
+   "last_changed": "@iso-14340"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "0",
+   "last_changed": "@iso-13440"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "0",
+   "last_changed": "@iso-12540"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "0",
+   "last_changed": "@iso-11640"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "0",
+   "last_changed": "@iso-10740"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "0",
+   "last_changed": "@iso-9840"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "0",
+   "last_changed": "@iso-8940"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "0",
+   "last_changed": "@iso-8040"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "0",
+   "last_changed": "@iso-7140"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "0",
+   "last_changed": "@iso-6240"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "0",
+   "last_changed": "@iso-5340"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "0",
+   "last_changed": "@iso-4440"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "0",
+   "last_changed": "@iso-3540"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "0",
+   "last_changed": "@iso-2640"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "0",
+   "last_changed": "@iso-1740"
+  },
+  {
+   "entity_id": "sensor.solar_power",
+   "state": "0",
+   "last_changed": "@iso-840"
+  }
+ ]
+]

@@ -1,0 +1,484 @@
+[
+ [
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "20.3",
+   "last_changed": "@iso-86340"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "20.2",
+   "last_changed": "@iso-85440"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "20.4",
+   "last_changed": "@iso-84540"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "20.3",
+   "last_changed": "@iso-83640"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "20.4",
+   "last_changed": "@iso-82740"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "20.5",
+   "last_changed": "@iso-81840"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "20.4",
+   "last_changed": "@iso-80940"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "20.5",
+   "last_changed": "@iso-80040"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "20.5",
+   "last_changed": "@iso-79140"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "20.4",
+   "last_changed": "@iso-78240"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "20.5",
+   "last_changed": "@iso-77340"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "20.6",
+   "last_changed": "@iso-76440"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "20.7",
+   "last_changed": "@iso-75540"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "20.7",
+   "last_changed": "@iso-74640"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "20.8",
+   "last_changed": "@iso-73740"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "20.9",
+   "last_changed": "@iso-72840"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "20.8",
+   "last_changed": "@iso-71940"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "20.9",
+   "last_changed": "@iso-71040"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "21.0",
+   "last_changed": "@iso-70140"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "20.9",
+   "last_changed": "@iso-69240"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "21.0",
+   "last_changed": "@iso-68340"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "21.1",
+   "last_changed": "@iso-67440"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "21.1",
+   "last_changed": "@iso-66540"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "21.2",
+   "last_changed": "@iso-65640"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "21.2",
+   "last_changed": "@iso-64740"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "21.4",
+   "last_changed": "@iso-63840"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "21.4",
+   "last_changed": "@iso-62940"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "21.4",
+   "last_changed": "@iso-62040"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "21.5",
+   "last_changed": "@iso-61140"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "21.5",
+   "last_changed": "@iso-60240"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "21.5",
+   "last_changed": "@iso-59340"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "21.7",
+   "last_changed": "@iso-58440"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "21.6",
+   "last_changed": "@iso-57540"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "21.6",
+   "last_changed": "@iso-56640"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "21.6",
+   "last_changed": "@iso-55740"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "21.7",
+   "last_changed": "@iso-54840"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "21.8",
+   "last_changed": "@iso-53940"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "21.8",
+   "last_changed": "@iso-53040"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "21.7",
+   "last_changed": "@iso-52140"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "21.7",
+   "last_changed": "@iso-51240"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "21.7",
+   "last_changed": "@iso-50340"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "21.8",
+   "last_changed": "@iso-49440"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "21.8",
+   "last_changed": "@iso-48540"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "21.8",
+   "last_changed": "@iso-47640"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "21.8",
+   "last_changed": "@iso-46740"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "21.8",
+   "last_changed": "@iso-45840"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "21.9",
+   "last_changed": "@iso-44940"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "21.8",
+   "last_changed": "@iso-44040"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "21.7",
+   "last_changed": "@iso-43140"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "21.8",
+   "last_changed": "@iso-42240"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "21.6",
+   "last_changed": "@iso-41340"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "21.7",
+   "last_changed": "@iso-40440"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "21.6",
+   "last_changed": "@iso-39540"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "21.6",
+   "last_changed": "@iso-38640"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "21.5",
+   "last_changed": "@iso-37740"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "21.6",
+   "last_changed": "@iso-36840"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "21.4",
+   "last_changed": "@iso-35940"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "21.5",
+   "last_changed": "@iso-35040"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "21.5",
+   "last_changed": "@iso-34140"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "21.3",
+   "last_changed": "@iso-33240"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "21.3",
+   "last_changed": "@iso-32340"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "21.3",
+   "last_changed": "@iso-31440"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "21.2",
+   "last_changed": "@iso-30540"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "21.2",
+   "last_changed": "@iso-29640"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "21.2",
+   "last_changed": "@iso-28740"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "21.0",
+   "last_changed": "@iso-27840"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "21.0",
+   "last_changed": "@iso-26940"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "20.9",
+   "last_changed": "@iso-26040"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "20.8",
+   "last_changed": "@iso-25140"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "20.9",
+   "last_changed": "@iso-24240"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "20.9",
+   "last_changed": "@iso-23340"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "20.8",
+   "last_changed": "@iso-22440"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "20.6",
+   "last_changed": "@iso-21540"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "20.7",
+   "last_changed": "@iso-20640"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "20.7",
+   "last_changed": "@iso-19740"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "20.6",
+   "last_changed": "@iso-18840"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "20.6",
+   "last_changed": "@iso-17940"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "20.5",
+   "last_changed": "@iso-17040"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "20.4",
+   "last_changed": "@iso-16140"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "20.3",
+   "last_changed": "@iso-15240"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "20.3",
+   "last_changed": "@iso-14340"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "20.3",
+   "last_changed": "@iso-13440"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "20.3",
+   "last_changed": "@iso-12540"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "20.3",
+   "last_changed": "@iso-11640"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "20.3",
+   "last_changed": "@iso-10740"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "20.3",
+   "last_changed": "@iso-9840"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "20.3",
+   "last_changed": "@iso-8940"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "20.2",
+   "last_changed": "@iso-8040"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "20.2",
+   "last_changed": "@iso-7140"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "20.2",
+   "last_changed": "@iso-6240"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "20.3",
+   "last_changed": "@iso-5340"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "20.2",
+   "last_changed": "@iso-4440"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "20.2",
+   "last_changed": "@iso-3540"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "20.2",
+   "last_changed": "@iso-2640"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "20.3",
+   "last_changed": "@iso-1740"
+  },
+  {
+   "entity_id": "sensor.living_room_temperature",
+   "state": "20.2",
+   "last_changed": "@iso-840"
+  }
+ ]
+]

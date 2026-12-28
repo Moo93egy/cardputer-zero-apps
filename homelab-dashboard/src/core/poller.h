@@ -23,11 +23,23 @@ struct Snapshot {
   std::vector<Action> actions;
   std::deque<double> history;   // the last metric values, oldest first
   int64_t updated_at = 0;       // unix seconds of the last finished poll, 0 = never
+  int64_t since = 0;            // when the health last changed (unix seconds)
   bool loading = true;          // no poll finished yet
   bool busy = false;            // a poll or an action is running now
   std::string message;          // result of the last action
   int64_t message_at = 0;
 };
+
+// One line of the lab overview: something that needs a look, or (health Ok) a bit of good news.
+struct OverviewRow {
+  size_t widget = 0;   // index in the list of snapshots
+  size_t line = 0;     // its line on the detail screen
+  Health health = Health::Unknown;
+  std::string text;
+};
+// Everything that is down, then what needs a look, then the highlights. A service with many
+// problems shows the first ones and how many more there are.
+std::vector<OverviewRow> overview_rows(const std::vector<Snapshot>& snaps, int64_t now, size_t per_service = 3);
 
 using HttpFactory = std::function<std::unique_ptr<Http>()>;
 
@@ -50,7 +62,7 @@ class Poller {
   void refresh_all();
   void run_action(size_t i, char key);
 
-  static constexpr size_t kHistory = 40;
+  static constexpr size_t kHistory = 120;
 
  private:
   struct Slot {

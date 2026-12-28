@@ -10,6 +10,7 @@
 #include "core/config.h"
 #include "core/format.h"
 #include "core/http.h"
+#include "core/poller.h"
 #include "core/services.h"
 #include "core/truenas_api.h"
 #include "core/websocket.h"
@@ -174,7 +175,7 @@ static void test_config() {
 
   // The demo config loads every widget.
   const AppConfig demo = demo_config();
-  CHECK_EQ(demo.widgets.size(), 14u);
+  CHECK_EQ(demo.widgets.size(), 17u);
   for (const WidgetConfig& w : demo.widgets) {
     std::string e;
     CHECK(make_widget(w, e) != nullptr);
@@ -619,8 +620,8 @@ static void test_homeassistant_setup() {
   CHECK(r.status == SetupResult::Status::Done);
   CHECK_EQ(r.widget.value("token", std::string()), "demo-long-lived-token");
   CHECK_EQ(r.widget.value("name", std::string()), "Home");
-  CHECK_EQ(r.message, "Home Assistant 2026.11.3 · 18 entities");
-  CHECK_EQ(r.entities.size(), 18u);
+  CHECK_EQ(r.message, "Home Assistant 2026.11.3 · 19 entities");
+  CHECK_EQ(r.entities.size(), 19u);
   CHECK_EQ(r.entities[0].id, "person.sam");
 
   // MFA step and a wrong password, scripted.
@@ -662,7 +663,133 @@ static void test_truenas_setup() {
   CHECK(r.message.find("4/6 apps") == 0);
 }
 
+static void test_history_helpers() {
+  CHECK_EQ(fmt::parse_iso("2026-12-25T10:00:00Z"), 1798192800);
+  CHECK_EQ(fmt::parse_iso("2026-12-25T10:00:00.1234567Z"), 1798192800);
+  CHECK_EQ(fmt::parse_iso("2026-12-25T11:30:00+01:30"), 1798192800);
+  CHECK_EQ(fmt::parse_iso("never"), 0);
+  CHECK_EQ(fmt::iso(1798192800), "2026-12-25T10:00:00Z");
+  CHECK_EQ(fmt::str(json{{"a", nullptr}}, "a", "x"), "x");
+  CHECK_EQ(fmt::num(json{{"a", "5"}}, "a", 2), 2);
+  const std::vector<double> d = downsample({1, 3, NAN, 5, NAN, NAN}, 3);
+  CHECK_EQ(d.size(), 3u);
+  CHECK(d[0] == 2 && d[1] == 5 && std::isnan(d[2]));
+  CHECK_EQ(fill_fixture_times(R"({"a":"@now-10","b":"@iso+0","c":"@mil-1","d":"x@now"})", 1798192800),
+           R"({"a":1798192790,"b":"2026-12-25T10:00:00Z","c":1798192799000,"d":"x@now"})");
+}
+
+static void test_lab_services() {
+  WidgetState p = fetch_demo("Proxmox");
+  CHECK_EQ(p.graphs.size(), 4u);  // CPU and memory of two nodes
+  CHECK_EQ(p.graphs[0].label, "pve1 CPU");
+  CHECK_EQ(p.graphs[0].points.size(), kGraphPoints);
+  CHECK(has_line(p, "backup 200@pve1", Health::Warn));
+  CHECK(!has_line(p, "backup 201@pve2", Health::Warn));   // the next run worked
+  CHECK(!has_line(p, "vncproxy 101@pve1", Health::Warn));  // a closed console is no problem
+
+  WidgetState t = fetch_demo("TrueNAS");
+  CHECK_EQ(t.graphs.size(), 2u);
+  CHECK(has_line(t, "disk sda", Health::Ok));
+  CHECK(has_line(t, "memory in use", Health::Ok));
+
+  WidgetState h = fetch_demo("Energy");
+  CHECK_EQ(h.graphs.size(), 3u);  // the lock has no number
+  if (!h.graphs.empty()) CHECK_EQ(h.graphs[0].unit, "W");
+
+  h = fetch_demo("Home");
+  CHECK_EQ(h.graphs.size(), 2u);
+  CHECK(has_line(h, "Back door battery", Health::Warn));
+
+  WidgetState j = fetch_demo("Jellyfin");
+  CHECK_EQ(j.error, "");
+  CHECK_EQ(j.value, "2 streams");
+  CHECK(j.health == Health::Warn);
+  CHECK(has_line(j, "Slow Trains 2x4", Health::Ok));
+  CHECK(has_line(j, "Generate Trickplay Images", Health::Warn));
+  CHECK(has_line(j, "disk Movies", Health::Ok));
+  CHECK(!has_line(j, "disk Shows", Health::Ok));  // the same disk
+
+  WidgetState w = fetch_demo("Wazuh");
+  CHECK_EQ(w.error, "");
+  CHECK_EQ(w.value, "4/6 up");  // the manager itself does not count
+  CHECK(w.health == Health::Warn);
+  CHECK(has_line(w, "win11", Health::Warn));
+  CHECK(has_line(w, "old-pi", Health::Unknown));
+  CHECK(has_line(w, "vulnerabilities", Health::Ok));
+  CHECK(has_line(w, "sshd: brute force trying to get access to the system", Health::Warn));
+  CHECK_EQ(w.graphs.size(), 1u);
+
+  WidgetState m = fetch_demo("Hermes");
+  CHECK_EQ(m.error, "");
+  CHECK_EQ(m.value, "1 working");
+  CHECK(m.health == Health::Ok);
+  CHECK_EQ(m.caption, "3 connected · 2 jobs");
+}
+
+// Wazuh 5 has other index and field names, and a token that ran out is renewed.
+static void test_wazuh_5() {
+  class W5 : public Http {
+   public:
+    int logins = 0;
+    std::string index;
+    json query;
+    HttpResponse request(const HttpRequest& q) override {
+      const auto has = [&](const char* s) { return q.url.find(s) != std::string::npos; };
+      if (has("/authenticate")) return ++logins, ok("jwt" + std::to_string(logins));
+      if (has("_search")) {
+        if (has("vulnerabilities")) return ok("{}");
+        index = q.url, query = json::parse(q.body);
+        return ok(R"({"hits":{"total":{"value":3}},"aggregations":{"high":{"doc_count":1,"rules":{"buckets":[
+          {"key":"Ransomware","doc_count":1,"last":{"value":1000},"critical":{"doc_count":1},"agents":{"buckets":[]}}]}}}})");
+      }
+      bool fresh = false;
+      for (const auto& [k, v] : q.headers) fresh |= v == "Bearer jwt2";
+      if (!fresh) return status(401);
+      if (has("/agents/summary")) return ok(R"({"data":{"connection":{"active":1,"disconnected":0,"total":1}}})");
+      if (has("/agents")) return ok(R"({"data":{"affected_items":[{"id":"001","name":"a","status":"active"}]}})");
+      return ok(R"({"data":{"api_version":"v5.0.0"}})");
+    }
+  } http;
+  WidgetConfig wc;
+  wc.type = "wazuh";
+  wc.opts = json{{"url", "https://w:55000"}, {"username", "u"}, {"password", "p"}, {"indexer_url", "https://w:9200"}};
+  std::string err;
+  auto w = make_widget(wc, err);
+  const WidgetState s = w->fetch(http);
+  CHECK_EQ(s.error, "");
+  CHECK_EQ(http.logins, 2);
+  CHECK(http.index.find("/wazuh-findings-v5-*/") != std::string::npos);
+  CHECK_EQ(http.query["aggs"]["high"]["filter"].dump(), R"({"terms":{"wazuh.rule.level":["high","critical"]}})");
+  CHECK_EQ(http.query["aggs"]["high"]["aggs"]["rules"]["aggs"]["critical"]["filter"].dump(), R"({"term":{"wazuh.rule.level":"critical"}})");
+  CHECK_EQ(http.query["query"].dump(), R"({"range":{"@timestamp":{"gte":"now-24h","lte":"now"}}})");
+  CHECK(has_line(s, "Ransomware", Health::Down));
+}
+
+static void test_overview() {
+  Snapshot fine, dead, busy;
+  fine.loading = dead.loading = busy.loading = false;
+  fine.state.health = Health::Ok;
+  fine.state.highlights = {{Health::Ok, "RAM", "40%"}};
+  dead.state = error_state("No route to host");
+  dead.since = 1000;
+  busy.state.health = Health::Warn;
+  busy.state.lines = {{Health::Ok, "a", ""}, {Health::Warn, "b", "1"}, {Health::Warn, "c", ""}, {Health::Down, "d", ""},
+                      {Health::Warn, "e", ""}, {Health::Warn, "f", ""}};
+  const auto rows = overview_rows({fine, busy, dead}, 1000 + 7200);
+  CHECK_EQ(rows.size(), 6u);
+  CHECK_EQ(rows[0].text, "d");  // what is down comes first
+  CHECK_EQ(rows[0].line, 3u);
+  CHECK_EQ(rows[1].text, "No route to host · 2h");
+  CHECK_EQ(rows[2].text, "b: 1");
+  CHECK_EQ(rows[4].text, "and 2 more");
+  CHECK_EQ(rows[5].text, "RAM: 40%");
+}
+
 int main() {
+  test_history_helpers();
+  test_lab_services();
+  test_wazuh_5();
+  test_overview();
   test_format();
   test_http_helpers();
   test_config();

@@ -1,0 +1,250 @@
+{
+ "hits": {
+  "total": {
+   "value": 1097,
+   "relation": "eq"
+  },
+  "hits": []
+ },
+ "aggregations": {
+  "hours": {
+   "buckets": [
+    {
+     "key_as_string": "@iso-86340",
+     "doc_count": 3
+    },
+    {
+     "key_as_string": "@iso-84540",
+     "doc_count": 9
+    },
+    {
+     "key_as_string": "@iso-82740",
+     "doc_count": 7
+    },
+    {
+     "key_as_string": "@iso-80940",
+     "doc_count": 17
+    },
+    {
+     "key_as_string": "@iso-79140",
+     "doc_count": 8
+    },
+    {
+     "key_as_string": "@iso-77340",
+     "doc_count": 22
+    },
+    {
+     "key_as_string": "@iso-75540",
+     "doc_count": 12
+    },
+    {
+     "key_as_string": "@iso-73740",
+     "doc_count": 12
+    },
+    {
+     "key_as_string": "@iso-71940",
+     "doc_count": 23
+    },
+    {
+     "key_as_string": "@iso-70140",
+     "doc_count": 21
+    },
+    {
+     "key_as_string": "@iso-68340",
+     "doc_count": 16
+    },
+    {
+     "key_as_string": "@iso-66540",
+     "doc_count": 27
+    },
+    {
+     "key_as_string": "@iso-64740",
+     "doc_count": 19
+    },
+    {
+     "key_as_string": "@iso-62940",
+     "doc_count": 33
+    },
+    {
+     "key_as_string": "@iso-61140",
+     "doc_count": 33
+    },
+    {
+     "key_as_string": "@iso-59340",
+     "doc_count": 36
+    },
+    {
+     "key_as_string": "@iso-57540",
+     "doc_count": 35
+    },
+    {
+     "key_as_string": "@iso-55740",
+     "doc_count": 31
+    },
+    {
+     "key_as_string": "@iso-53940",
+     "doc_count": 33
+    },
+    {
+     "key_as_string": "@iso-52140",
+     "doc_count": 33
+    },
+    {
+     "key_as_string": "@iso-50340",
+     "doc_count": 42
+    },
+    {
+     "key_as_string": "@iso-48540",
+     "doc_count": 28
+    },
+    {
+     "key_as_string": "@iso-46740",
+     "doc_count": 42
+    },
+    {
+     "key_as_string": "@iso-44940",
+     "doc_count": 27
+    },
+    {
+     "key_as_string": "@iso-43140",
+     "doc_count": 29
+    },
+    {
+     "key_as_string": "@iso-41340",
+     "doc_count": 30
+    },
+    {
+     "key_as_string": "@iso-39540",
+     "doc_count": 40
+    },
+    {
+     "key_as_string": "@iso-37740",
+     "doc_count": 32
+    },
+    {
+     "key_as_string": "@iso-35940",
+     "doc_count": 28
+    },
+    {
+     "key_as_string": "@iso-34140",
+     "doc_count": 36
+    },
+    {
+     "key_as_string": "@iso-32340",
+     "doc_count": 22
+    },
+    {
+     "key_as_string": "@iso-30540",
+     "doc_count": 96
+    },
+    {
+     "key_as_string": "@iso-28740",
+     "doc_count": 24
+    },
+    {
+     "key_as_string": "@iso-26940",
+     "doc_count": 26
+    },
+    {
+     "key_as_string": "@iso-25140",
+     "doc_count": 25
+    },
+    {
+     "key_as_string": "@iso-23340",
+     "doc_count": 21
+    },
+    {
+     "key_as_string": "@iso-21540",
+     "doc_count": 14
+    },
+    {
+     "key_as_string": "@iso-19740",
+     "doc_count": 12
+    },
+    {
+     "key_as_string": "@iso-17940",
+     "doc_count": 7
+    },
+    {
+     "key_as_string": "@iso-16140",
+     "doc_count": 18
+    },
+    {
+     "key_as_string": "@iso-14340",
+     "doc_count": 14
+    },
+    {
+     "key_as_string": "@iso-12540",
+     "doc_count": 14
+    },
+    {
+     "key_as_string": "@iso-10740",
+     "doc_count": 3
+    },
+    {
+     "key_as_string": "@iso-8940",
+     "doc_count": 7
+    },
+    {
+     "key_as_string": "@iso-7140",
+     "doc_count": 13
+    },
+    {
+     "key_as_string": "@iso-5340",
+     "doc_count": 9
+    },
+    {
+     "key_as_string": "@iso-3540",
+     "doc_count": 1
+    },
+    {
+     "key_as_string": "@iso-1740",
+     "doc_count": 7
+    }
+   ]
+  },
+  "high": {
+   "doc_count": 3,
+   "rules": {
+    "buckets": [
+     {
+      "key": "sshd: brute force trying to get access to the system",
+      "doc_count": 2,
+      "last": {
+       "value": "@mil-29000"
+      },
+      "critical": {
+       "doc_count": 0
+      },
+      "agents": {
+       "buckets": [
+        {
+         "key": "docker",
+         "doc_count": 2
+        }
+       ]
+      }
+     },
+     {
+      "key": "Multiple authentication failures followed by a success",
+      "doc_count": 1,
+      "last": {
+       "value": "@mil-28800"
+      },
+      "critical": {
+       "doc_count": 0
+      },
+      "agents": {
+       "buckets": [
+        {
+         "key": "docker",
+         "doc_count": 1
+        }
+       ]
+      }
+     }
+    ]
+   }
+  }
+ }
+}

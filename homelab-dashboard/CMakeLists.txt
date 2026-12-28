@@ -46,13 +46,16 @@ add_library(labdash_core STATIC
   src/core/widgets/arr.cpp
   src/core/widgets/checks.cpp
   src/core/widgets/docker.cpp
+  src/core/widgets/hermes.cpp
   src/core/widgets/homeassistant.cpp
+  src/core/widgets/jellyfin.cpp
   src/core/widgets/jellyseerr.cpp
   src/core/widgets/pihole.cpp
   src/core/widgets/proxmox.cpp
   src/core/widgets/qbittorrent.cpp
   src/core/widgets/truenas.cpp
-  src/core/widgets/uptime_kuma.cpp)
+  src/core/widgets/uptime_kuma.cpp
+  src/core/widgets/wazuh.cpp)
 target_compile_definitions(labdash_core PRIVATE LABDASH_UA_VERSION="${PROJECT_VERSION}")
 target_include_directories(labdash_core PUBLIC src)
 target_link_libraries(labdash_core PUBLIC nlohmann_json::nlohmann_json CURL::libcurl Threads::Threads)

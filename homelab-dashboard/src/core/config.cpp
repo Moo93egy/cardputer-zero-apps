@@ -24,6 +24,7 @@ bool parse_config(const std::string& text, AppConfig& out, std::string& error) {
   out.refresh_s = j.value("refresh_seconds", out.refresh_s);
   if (out.refresh_s < 5) out.refresh_s = 5;
   out.layout = j.value("layout", out.layout);
+  out.overview = j.value("start", std::string("overview")) != "tiles";
   out.dark = j.value("theme", std::string("dark")) != "light";
 
   if (!j.contains("widgets") || !j["widgets"].is_array()) {

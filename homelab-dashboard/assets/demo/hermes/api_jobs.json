@@ -1,0 +1,22 @@
+{
+ "jobs": [
+  {
+   "id": "a1",
+   "name": "Morning brief",
+   "state": "scheduled",
+   "enabled": true,
+   "last_status": "ok",
+   "last_error": null,
+   "next_run_at": "@iso+31000"
+  },
+  {
+   "id": "a2",
+   "name": "Backup check",
+   "state": "scheduled",
+   "enabled": true,
+   "last_status": "ok",
+   "last_error": null,
+   "next_run_at": "@iso+7300"
+  }
+ ]
+}
