@@ -1,0 +1,145 @@
+#include "ui/common.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cstdio>
+
+#include "net/ip.h"
+
+namespace zerorouter::ui {
+
+std::string speed_text(double bytes) {
+  const double v = bytes * 8;
+  char b[32];
+  if (v >= 1e6) std::snprintf(b, sizeof(b), v < 1e7 ? "%.1f Mbit/s" : "%.0f Mbit/s", v / 1e6);
+  else std::snprintf(b, sizeof(b), "%.0f kbit/s", v / 1e3);
+  return b;
+}
+
+std::string job_text(const App& app, const std::string& key) {
+  if (app.config["out"].value("port", "") == key) return "Internet side";
+  for (const auto& n : app.config["networks"]) for (const auto& p : n["ports"]) if (p == key) return n.value("name", "");
+  return "not used";
+}
+
+void free_port(json& c, const std::string& key) {
+  if (c["out"].value("port", "") == key) c["out"]["port"] = "";
+  for (auto& n : c["networks"]) {
+    json keep = json::array();
+    for (const auto& p : n["ports"]) if (p != key) keep.push_back(p);
+    n["ports"] = keep;
+  }
+}
+
+int add_network(json& c, const std::string& outside) {
+  const auto taken = [&](uint32_t net) {
+    uint32_t a = 0;
+    int p = 24;
+    if (net::address_from_text(outside, a, p) && ((a ^ net) & net::mask_of(std::min(p, 24))) == 0) return true;
+    for (const auto& n : c["networks"]) if (net::address_from_text(n.value("address", ""), a, p) && ((a ^ net) & net::mask_of(std::min(p, 24))) == 0) return true;
+    return false;
+  };
+  int id = 1;
+  while (std::any_of(c["networks"].begin(), c["networks"].end(), [&](const json& n) { return n["id"] == id; })) ++id;
+  uint32_t third = 10;
+  while (third < 250 && taken(192u << 24 | 168u << 16 | third << 8)) third += 10;
+  c["networks"].push_back({{"id", id}, {"name", "Network " + std::to_string(id)}, {"address", "192.168." + std::to_string(third) + ".1/24"}, {"ports", json::array()}});
+  return id;
+}
+
+void save_form(App& app, FormScreen& fs, std::function<void(json&)> edit, const std::string& said) {
+  fs.set_busy(true, "Saving...");
+  app.change(fs.alive(), std::move(edit), [&app, &fs, said](const std::string& e) {
+    fs.set_busy(false);
+    if (!e.empty()) return fs.set_status(e, true);
+    app.info(said);
+    app.nav->pop();
+  });
+}
+
+// ---------- LiveList ----------
+
+LiveList::LiveList(App& app, const std::string& title, const std::string& hint)
+    : Screen(app), header_(root_, app.fonts, title), list_(root_, app.fonts, 4, 21, 312, 133, 19), foot_(make_label(root_, app.fonts.small, color::kDim, "")) {
+  header_.set_hint(hint);
+  lv_obj_set_pos(foot_, 6, 155);
+  lv_obj_set_size(foot_, 308, 14);
+  lv_label_set_long_mode(foot_, LV_LABEL_LONG_MODE_DOTS);
+}
+void LiveList::load() {
+  last_ = app_.now;
+  if (loading_) return;
+  loading_ = true;
+  refresh();
+}
+void LiveList::foot(const std::string& text, uint32_t c) {
+  lv_label_set_text(foot_, text.c_str());
+  lv_obj_set_style_text_color(foot_, lv_color_hex(c), 0);
+}
+bool LiveList::on_key(const KeyEvent& k) {
+  if (k.key == Key::Esc) return app_.nav->pop(), true;
+  if (k.key == Key::Enter) {
+    if (list_.size()) open(static_cast<size_t>(std::max(list_.selected(), 0)));
+    return true;
+  }
+  if (k.key == Key::Char && letter(static_cast<char>(std::tolower(static_cast<unsigned char>(k.ch))))) return true;
+  return list_.handle_key(k);
+}
+
+// ---------- entries ----------
+
+namespace {
+class EntriesScreen : public LiveList {
+ public:
+  EntriesScreen(App& app, EntryKind kind) : LiveList(app, kind.title, "N: add  Enter: change"), kind_(std::move(kind)) {
+    list_.set_empty_text(kind_.empty);
+    foot(kind_.foot);
+    fill();
+  }
+
+ protected:
+  void refresh() override {
+    app_.refresh(alive_, [this](bool ok) {
+      loaded();
+      if (ok) fill();
+    });
+  }
+  void open(size_t row) override { edit(static_cast<int>(row)); }
+  bool letter(char c) override {
+    if (c != 'n') return false;
+    edit(-1);
+    return true;
+  }
+
+ private:
+  void fill() {
+    std::vector<ListView::Row> rows;
+    if (app_.config.contains(kind_.key)) for (const auto& e : app_.config[kind_.key]) rows.push_back(kind_.row(e));
+    list_.set_rows(std::move(rows), true);
+  }
+  void edit(int index) {
+    const json old = index < 0 ? json::object() : app_.config[kind_.key].at(static_cast<size_t>(index));
+    std::vector<Field> f = kind_.fields(old);
+    f.push_back(button_field("save", index < 0 ? "Add" : "Save"));
+    if (index >= 0) f.push_back(button_field("remove", "Remove"));
+    app_.nav->push(std::make_unique<FormScreen>(app_, index < 0 ? "Add" : kind_.title, std::move(f), [&app = app_, key = kind_.key, read = kind_.read, old, index](FormScreen& fs, const std::string& button) {
+      const bool remove = button == "remove";
+      const json now = remove ? json() : read(fs);
+      save_form(app, fs, [key, old, now, index, remove](json& c) {
+        json& l = c[key];
+        if (index < 0) return l.push_back(now);
+        // The web page may have changed the list meanwhile.
+        const auto it = std::find(l.begin(), l.end(), old);
+        if (it == l.end()) return remove ? void() : l.push_back(now);
+        if (remove) l.erase(it);
+        else *it = now;
+      }, remove ? "Removed" : "Saved");
+    }));
+  }
+  EntryKind kind_;
+};
+}  // namespace
+
+std::unique_ptr<Screen> make_entries_screen(App& app, EntryKind kind) { return std::make_unique<EntriesScreen>(app, std::move(kind)); }
+
+}  // namespace zerorouter::ui

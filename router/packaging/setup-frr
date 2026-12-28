@@ -1,0 +1,17 @@
+#!/bin/sh
+# Installs FRRouting (OSPF, BGP, RIP) and lets ZeroRouter talk to it. Run once: sudo /usr/share/zerorouter/setup-frr
+set -eu
+[ "$(id -u)" = 0 ] || { echo "Run it with sudo: sudo $0" >&2; exit 1; }
+USER_NAME="$(getent passwd 1000 | cut -d: -f1)"
+[ -n "$USER_NAME" ] || { echo "There is no user with the number 1000." >&2; exit 1; }
+if [ ! -f /etc/frr/daemons ]; then
+  apt-get update
+  apt-get install -y frr
+fi
+sed -i 's/^\(ospfd\|bgpd\|ripd\)=no/\1=yes/' /etc/frr/daemons
+usermod -aG frrvty "$USER_NAME"
+systemctl enable frr
+systemctl restart frr
+# The router's service takes up the new group. The router goes on if it was on.
+systemctl try-restart zerorouter.service
+echo "Done. Choose the protocol in ZeroRouter: Routes > Routing protocol."
