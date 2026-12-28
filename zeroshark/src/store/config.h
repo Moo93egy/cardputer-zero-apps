@@ -18,6 +18,7 @@ struct Config {
   int stop_choice = 0;          // stop after: 0 never, 1 1 min, 2 10 min, 3 1 h, 4 1000 packets, 5 10000 packets
   int time_choice = 0;          // 0 seconds since start, 1 time of day, 2 since previous packet
   bool autoscroll = true;
+  std::string tap_a, tap_b;     // the network tap's two ports ("" = the usual pair)
   int theme_choice = 0;         // 0 light (Wireshark's), 1 dark
 
   int snaplen() const;

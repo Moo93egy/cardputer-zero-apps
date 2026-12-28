@@ -9,6 +9,7 @@
 #include "cap/filter.h"
 #include "cap/packets.h"
 #include "cap/system.h"
+#include "cap/tap.h"
 #include "core/worker.h"
 #include "lvgl.h"
 #include "platform/keys.h"
@@ -81,6 +82,8 @@ class App {
   uint32_t now = 0;
 
   cap::Capture capture;
+  cap::Tap tap;                      // network tap: two ports bridged, captured on the bridge
+  bool tap_capture = false;          // the capture runs on the tap's bridge
   cap::PacketStore packets;
   cap::Stats stats;
   cap::Filter display;               // display filter
@@ -93,6 +96,10 @@ class App {
   // Takes new packets from the capture (call every frame).
   void pump();
   std::string start_capture();   // "" or an error (also shown)
+  // Captures on the running tap's bridge (both directions between the two ports).
+  std::string start_tap_capture();
+  // Stops the capture on the tap (if any), then the tap; the ports go back as they were.
+  void stop_tap();
   void stop_capture();
   std::string open_file(const std::string& path);
   bool set_display_filter(const std::string& expr, std::string& error);
@@ -120,6 +127,8 @@ class App {
 
  private:
   std::string last_reported_;
+  uint32_t last_guard_ = 0;
+  std::string start_on(const std::string& iface, const std::string& label, bool promiscuous);
 };
 
 // Screens (screens/*.cpp).
@@ -131,6 +140,7 @@ std::unique_ptr<Screen> make_capture_screen(App& app);
 std::unique_ptr<Screen> make_detail_screen(App& app, uint64_t number);
 std::unique_ptr<Screen> make_stats_screen(App& app);
 std::unique_ptr<Screen> make_files_screen(App& app);
+std::unique_ptr<Screen> make_tap_screen(App& app);
 std::unique_ptr<Screen> make_filter_screen(App& app, const std::string& title, const std::string& initial,
                                            std::vector<std::string> presets,
                                            std::function<std::string(const std::string&)> check,
