@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 #include <nlohmann/json.hpp>
 #include <set>
 
@@ -12,6 +13,10 @@ namespace smartzeros::iptv {
 namespace {
 
 using nlohmann::json;
+
+constexpr long long kMaxTime = 253402300799;          // the end of the year 9999
+constexpr long long kMaxDuration = 30LL * 24 * 3600;  // seconds; anything longer is not a real length
+constexpr int kMaxChannelNumber = 999999999;
 
 // Xtream panels send the same field as a string, a number, null or false depending on the panel.
 std::string s_of(const json& j, const char* key) {
@@ -31,7 +36,10 @@ long long i_of(const json& j, const char* key, long long fallback = 0) {
   auto it = j.find(key);
   if (it == j.end() || it->is_null()) return fallback;
   if (it->is_number_integer()) return it->get<long long>();
-  if (it->is_number_float()) return static_cast<long long>(it->get<double>());
+  if (it->is_number_float()) {
+    const double v = it->get<double>();
+    return std::abs(v) < 9e18 ? static_cast<long long>(v) : fallback;
+  }
   if (it->is_boolean()) return it->get<bool>() ? 1 : 0;
   if (it->is_string()) {
     const std::string s = it->get<std::string>();
@@ -41,6 +49,27 @@ long long i_of(const json& j, const char* key, long long fallback = 0) {
   }
   return fallback;
 }
+
+int to_int(long long v) {
+  return static_cast<int>(std::clamp<long long>(v, std::numeric_limits<int>::min(), std::numeric_limits<int>::max()));
+}
+
+int int_of(const json& j, const char* key, int fallback = 0) { return to_int(i_of(j, key, fallback)); }
+
+// Like atoi, but a number that is too big becomes the biggest int.
+int int_from(const std::string& s) { return to_int(std::strtoll(s.c_str(), nullptr, 10)); }
+
+int archive_days_from(long long v) { return static_cast<int>(std::clamp<long long>(v, 0, kMaxArchiveDays)); }
+
+// Unix time; 0 (unknown) for what cannot be a date, so that sums with it never overflow.
+time_t time_of(const json& j, const char* key) {
+  const long long v = i_of(j, key);
+  return v > 0 && v <= kMaxTime ? static_cast<time_t>(v) : 0;
+}
+
+// Seconds; 0 (unknown) for what cannot be a length.
+int length_of(long long secs) { return secs > 0 && secs <= kMaxDuration ? static_cast<int>(secs) : 0; }
+int length_of_minutes(long long mins) { return mins > 0 && mins <= kMaxDuration / 60 ? static_cast<int>(mins * 60) : 0; }
 
 double d_of(const json& j, const char* key) {
   auto it = j.find(key);
@@ -77,14 +106,12 @@ int year_of(const std::string& s) {
 
 // "01:52:00" or "112 min" -> seconds
 int duration_of(const json& info) {
-  long long secs = i_of(info, "duration_secs");
-  if (secs > 0) return static_cast<int>(secs);
+  const int secs = length_of(i_of(info, "duration_secs"));
+  if (secs > 0) return secs;
   const std::string d = s_of(info, "duration");
   int h = 0, m = 0, s = 0;
-  if (std::sscanf(d.c_str(), "%d:%d:%d", &h, &m, &s) == 3) return h * 3600 + m * 60 + s;
-  const long long mins = i_of(info, "episode_run_time");
-  if (mins > 0) return static_cast<int>(mins * 60);
-  return 0;
+  if (std::sscanf(d.c_str(), "%d:%d:%d", &h, &m, &s) == 3) return length_of(h * 3600LL + m * 60LL + s);
+  return length_of_minutes(i_of(info, "episode_run_time"));
 }
 
 // Keeps only the keys a list needs, so a 40 000-film catalogue does not build a huge JSON tree.
@@ -132,9 +159,9 @@ Result<Account> parse_xtream_account(const std::string& body) {
   if (i_of(*ui, "auth", 1) == 0) return Result<Account>::fail(ErrorKind::Unauthorized, "Wrong user name or password");
   Account a;
   a.status = s_of(*ui, "status");
-  a.expires = static_cast<time_t>(i_of(*ui, "exp_date"));
-  a.max_connections = static_cast<int>(i_of(*ui, "max_connections"));
-  a.active_connections = static_cast<int>(i_of(*ui, "active_cons"));
+  a.expires = time_of(*ui, "exp_date");
+  a.max_connections = int_of(*ui, "max_connections");
+  a.active_connections = int_of(*ui, "active_cons");
   a.trial = i_of(*ui, "is_trial") != 0;
   a.message = html_strip(s_of(*ui, "message"));
   auto si = j.find("server_info");
@@ -194,17 +221,17 @@ Result<std::vector<Entry>> parse_xtream_streams(const std::string& body, Kind ki
     if (e.name.empty()) e.name = trim(s_of(s, "title"));
     e.image = s_of(s, kind == Kind::Series ? "cover" : "stream_icon");
     e.category_id = s_of(s, "category_id");
-    e.num = static_cast<int>(i_of(s, "num"));
+    e.num = int_of(s, "num");
     e.ext = s_of(s, "container_extension");
     if (kind == Kind::Live) {
       e.epg_id = s_of(s, "epg_channel_id");
       e.archive = i_of(s, "tv_archive") != 0;
-      e.archive_days = static_cast<int>(i_of(s, "tv_archive_duration"));
+      e.archive_days = archive_days_from(i_of(s, "tv_archive_duration"));
     } else {
       e.rating = d_of(s, "rating");
       if (e.rating <= 0) e.rating = d_of(s, "rating_5based") * 2;
       e.rating = std::clamp(e.rating, 0.0, 10.0);
-      e.year = static_cast<int>(i_of(s, "year"));
+      e.year = int_of(s, "year");
       if (e.year <= 0) e.year = year_of(s_of(s, "releaseDate"));
       if (e.year <= 0) e.year = year_of(s_of(s, "release_date"));
       if (e.year <= 0) e.year = year_of(e.name);
@@ -213,7 +240,7 @@ Result<std::vector<Entry>> parse_xtream_streams(const std::string& body, Kind ki
       e.cast = s_of(s, "cast");
       e.director = s_of(s, "director");
       e.added = s_of(s, kind == Kind::Series ? "last_modified" : "added");
-      e.duration_s = static_cast<int>(i_of(s, "episode_run_time")) * 60;
+      e.duration_s = length_of_minutes(i_of(s, "episode_run_time"));
     }
     out.push_back(std::move(e));
   }
@@ -278,7 +305,7 @@ Result<SeriesInfo> parse_xtream_series_info(const std::string& body, const Entry
   if (seasons != j.end() && seasons->is_array()) {
     for (const auto& s : *seasons) {
       if (!s.is_object()) continue;
-      const int n = static_cast<int>(i_of(s, "season_number", -1));
+      const int n = int_of(s, "season_number", -1);
       if (n >= 0) season_names[n] = trim(s_of(s, "name"));
     }
   }
@@ -291,8 +318,8 @@ Result<SeriesInfo> parse_xtream_series_info(const std::string& body, const Entry
     if (e.id.empty()) return;
     e.name = trim(s_of(ep, "title"));
     e.ext = s_of(ep, "container_extension");
-    e.season = static_cast<int>(i_of(ep, "season", season_hint));
-    e.episode = static_cast<int>(i_of(ep, "episode_num", -1));
+    e.season = int_of(ep, "season", season_hint);
+    e.episode = int_of(ep, "episode_num", -1);
     e.series_id = show.id;
     e.series_name = show.name;
     e.category_id = show.category_id;
@@ -311,7 +338,7 @@ Result<SeriesInfo> parse_xtream_series_info(const std::string& body, const Entry
   if (eps != j.end()) {
     if (eps->is_object()) {
       for (auto it = eps->begin(); it != eps->end(); ++it) {
-        const int hint = std::atoi(it.key().c_str());
+        const int hint = int_from(it.key());
         if (it->is_array()) for (const auto& ep : *it) add_episode(ep, hint);
       }
     } else if (eps->is_array()) {
@@ -350,8 +377,8 @@ Result<std::vector<Programme>> parse_xtream_epg(const std::string& body) {
     Programme g;
     g.title = trim(base64_decode(s_of(p, "title")));
     g.description = trim(base64_decode(s_of(p, "description")));
-    g.start = static_cast<time_t>(i_of(p, "start_timestamp"));
-    g.end = static_cast<time_t>(i_of(p, "stop_timestamp"));
+    g.start = time_of(p, "start_timestamp");
+    g.end = time_of(p, "stop_timestamp");
     g.server_start = s_of(p, "start");
     if (g.start <= 0) g.start = parse_server_time(g.server_start);
     if (g.end <= 0) g.end = parse_server_time(s_of(p, "end"));
@@ -496,15 +523,15 @@ Result<Playlist> parse_m3u(const std::string& body) {
       pl.series_episodes.push_back(std::move(e));
     } else {
       e.kind = Kind::Live;
-      e.num = a.count("tvg-chno") ? std::atoi(a["tvg-chno"].c_str()) : 0;
-      if (e.num <= 0) e.num = number + 1;
+      e.num = a.count("tvg-chno") ? int_from(a["tvg-chno"]) : 0;
+      if (e.num <= 0 || e.num > kMaxChannelNumber) e.num = number + 1;
       number = std::max(number, e.num);
       const std::string cu = a.count("catchup") ? a["catchup"] : (a.count("catchup-type") ? a["catchup-type"] : "");
       if (!cu.empty() || a.count("timeshift") || a.count("tvg-rec") || a.count("catchup-days")) {
         e.archive = true;
         e.catchup = cu.empty() ? "default" : lower(cu);
         e.catchup_source = a.count("catchup-source") ? a["catchup-source"] : "";
-        e.archive_days = std::atoi((a.count("catchup-days") ? a["catchup-days"] : (a.count("timeshift") ? a["timeshift"] : "1")).c_str());
+        e.archive_days = archive_days_from(int_from(a.count("catchup-days") ? a["catchup-days"] : (a.count("timeshift") ? a["timeshift"] : "1")));
         if (e.archive_days <= 0) e.archive_days = 1;
       }
       e.category_id = group_id(live_groups, live_order, group);
@@ -655,12 +682,13 @@ std::string base64_decode(const std::string& in) {
   }
   if (in.size() % 4 != 0) return in;
   std::string out;
-  int val = 0, bits = -8;
+  uint32_t val = 0;  // unsigned: the bits already written run out at the top
+  int bits = -8;
   for (char c : in) {
     if (c == '=' || c == '\n' || c == '\r') continue;
     const size_t p = chars.find(c);
     if (p == std::string::npos) return in;
-    val = (val << 6) + static_cast<int>(p);
+    val = (val << 6) + static_cast<uint32_t>(p);
     bits += 6;
     if (bits >= 0) {
       out.push_back(static_cast<char>((val >> bits) & 0xFF));
@@ -730,6 +758,7 @@ std::string html_strip(const std::string& s) {
 time_t parse_server_time(const std::string& s) {
   int Y, M, D, h, m, sec = 0;
   if (std::sscanf(s.c_str(), "%d-%d-%d %d:%d:%d", &Y, &M, &D, &h, &m, &sec) < 5) return 0;
+  if (Y < 1900 || Y > 9999 || M < 1 || M > 12) return 0;
   std::tm tm{};
   tm.tm_year = Y - 1900;
   tm.tm_mon = M - 1;
@@ -770,7 +799,7 @@ std::string day_text(time_t t, time_t now) {
 
 std::string duration_text(int seconds) {
   if (seconds <= 0) return {};
-  const int mins = (seconds + 30) / 60;
+  const int mins = seconds / 60 + (seconds % 60 >= 30 ? 1 : 0);
   if (mins < 60) return std::to_string(mins) + "m";
   return std::to_string(mins / 60) + "h " + std::to_string(mins % 60) + "m";
 }

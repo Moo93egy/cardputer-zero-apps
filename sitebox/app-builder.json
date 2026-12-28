@@ -1,0 +1,49 @@
+{
+  "package_name": "sitebox",
+  "version": "0.1.0",
+  "app_name": "SiteBox",
+  "bin_name": "sitebox",
+  "description": "The small server needed on site to set up switches and controllers: DHCP and BOOTP, TFTP and FTP, NTP and syslog on the Ethernet port, each with its own switch.",
+  "store": {
+    "summary": "DHCP, TFTP, FTP, time and syslog server for commissioning.",
+    "locales": {
+      "zh-CN": {
+        "title": "SiteBox",
+        "summary": "现场调试用的小型服务器：DHCP、TFTP、FTP、NTP 对时和 syslog"
+      },
+      "ar": {
+        "title": "SiteBox",
+        "summary": "خادم صغير لأعمال التشغيل في الموقع: DHCP وTFTP وFTP والوقت وsyslog"
+      }
+    },
+    "description": "SiteBox turns the Cardputer Zero into the small server you need on site when you set up switches, PLCs, drives and panels. Plug a network cable into the Zero and switch on what you need. Each service has its own switch.\n\nAddresses (DHCP and BOOTP): see which device got which address, with its maker, and give a device a fixed one. Before SiteBox hands out anything it looks for another DHCP server on the cable, and stays silent when there is one.\n\nFiles (TFTP and FTP): one folder for firmware and configuration files. Copy them from a USB drive, and watch who reads what and how far it is. Devices may store files only when you allow it.\n\nTime (NTP): devices take the Zero's clock. SiteBox says when that clock was last checked, and you can set it by hand when there is no internet.\n\nMessages (syslog): what the devices report, live, by device or only the problems. Kept in a text file per day that you can copy to a USB drive.\n\nSiteBox works on the Ethernet port only, never on Wi-Fi. Everything is off until you switch it on, and off again after a restart of the Zero.\n\nTFTP, FTP and syslog are not encrypted. Use them on a cable you trust.",
+    "categories": [
+      "System Tools"
+    ],
+    "screenshots": [
+      "screenshots/01-home.png",
+      "screenshots/02-addresses.png",
+      "screenshots/05-files.png",
+      "screenshots/06-transfers.png",
+      "screenshots/10-time.png",
+      "screenshots/12-messages.png"
+    ],
+    "icon": "assets/images/sitebox-256.png",
+    "license": "MIT",
+    "source_repo": "https://github.com/Moo93egy/cardputer-zero-apps",
+    "author": {
+      "github": "Moo93egy",
+      "display_name": "Osama"
+    },
+    "share_code": "STBX",
+    "permissions": {
+      "camera": false,
+      "microphone": false,
+      "imu": false,
+      "network": true,
+      "additional_hardware": false,
+      "background_service": true,
+      "external_display": false
+    }
+  }
+}
