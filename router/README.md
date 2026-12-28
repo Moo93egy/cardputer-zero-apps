@@ -19,7 +19,7 @@ Wi-Fi. You answer two questions and it runs. You manage it on the screen or from
 Paste this into a terminal on the Cardputer Zero:
 
 ```sh
-curl -fLo /tmp/zerorouter.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/64e39b037aef86490fe72525acd6a67a45125ee4/dist/zerorouter_0.1.0_arm64.deb && sudo apt install -y /tmp/zerorouter.deb
+curl -fLo /tmp/zerorouter.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/57aff6d97ede7f808303dfd49ec1493bf4994ae7/dist/zerorouter_2.0.0_arm64.deb && sudo apt install -y /tmp/zerorouter.deb
 ```
 
 Coming from 0.1.0: your settings stay. The app opens in the simple mode, and **A** switches to the advanced one.
