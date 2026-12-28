@@ -1,6 +1,6 @@
 # ZLC: a media player with VLC's keys for the Cardputer Zero
 
-**Version 0.2.1**, waiting for review in the Cardputer Zero store, available here now. [Install](#install)
+**Version 0.2.1**, in the Cardputer Zero store. [Install](#install)
 
 Plays your videos, music, playlists and network streams on the M5Stack Cardputer Zero (320x170 screen, 46-key keyboard) or
 on a monitor on its HDMI port, from the **SD card**, a **USB stick or SSD**, or the **network**.

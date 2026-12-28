@@ -416,11 +416,12 @@ std::string to_json(const Profile& p) {
     j["station"] = p.station;
     if (p.role == Role::PnController) {
       j.update({{"device_name", p.peer}, {"device_ip", p.peer_ip}, {"cycle_ms", p.cycle_ms}});
-      j["device"] = {{"gsdml", p.expected.file}, {"vendor", p.expected.vendor}, {"device", p.expected.device}, {"product", p.expected.product},
-                     {"min_interval", p.expected.min_interval}, {"advanced", p.expected.advanced}, {"modules", modules_json(p.expected.modules)}};
     } else {
       j["modules"] = modules_json(p.plugged);
     }
+    if (p.role == Role::PnController || !p.expected.modules.empty())
+      j["device"] = {{"gsdml", p.expected.file}, {"vendor", p.expected.vendor}, {"device", p.expected.device}, {"product", p.expected.product}, {"order", p.expected.order},
+                     {"min_interval", p.expected.min_interval}, {"advanced", p.expected.advanced}, {"modules", modules_json(p.expected.modules)}};
   }
   j["signals"] = json::array();
   for (const auto& s : p.signals) j["signals"].push_back(signal_json(s));
@@ -474,6 +475,7 @@ bool from_json(const std::string& text, Profile& p, std::string& error) {
     get(*d, "vendor", p.expected.vendor);
     get(*d, "device", p.expected.device);
     get(*d, "product", p.expected.product);
+    get(*d, "order", p.expected.order);
     get(*d, "min_interval", p.expected.min_interval);
     get(*d, "advanced", p.expected.advanced);
     p.expected.modules = modules_from(*d, "modules");

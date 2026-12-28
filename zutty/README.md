@@ -1,6 +1,6 @@
 # Zutty
 
-**Version 0.1.1**, not in the Cardputer Zero store yet, available here now. [Install](#install)
+**Version 0.1.1**, waiting for review in the Cardputer Zero store, available here now. [Install](#install)
 
 A terminal for switches, routers, controllers and servers on the M5Stack Cardputer Zero, in the manner of PuTTY:
 USB serial consoles, SSH, Telnet and raw TCP, with saved sessions. Package `zutty-zero`, share code `ZTTY`.

@@ -1,6 +1,6 @@
 # ZeroRouter: a router for the Ethernet ports and Wi-Fi
 
-**Version 2.1.0**, not in the store. [Install](#install)
+**Version 2.1.0**, 0.1.1 is in store review. [Install](#install)
 
 ZeroRouter makes a router of the Cardputer Zero and its ports: the built-in Ethernet port, USB Ethernet adapters and
 Wi-Fi. You answer two questions and it runs. You manage it on the screen or from a browser.

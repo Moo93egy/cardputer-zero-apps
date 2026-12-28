@@ -61,6 +61,8 @@ class Visit {
   std::string borrow(uint32_t ip);
 
   std::string read(uint16_t slot, uint16_t subslot, uint16_t index, Bytes& data);
+  // Gives the input signals the values the device has now, where it tells them. How many it told.
+  int read_inputs(const sim::PnStation& station, std::vector<sim::Signal>& signals);
   // Writes the texts of I&M1 to 3 that differ from `now`.
   std::string write_identity(const Identity& now, const Identity& wanted);
   std::string read_all(Service& out, const std::function<bool(const std::string&)>& progress);  // false: stop

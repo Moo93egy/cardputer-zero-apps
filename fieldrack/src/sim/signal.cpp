@@ -80,8 +80,8 @@ std::string check(const Signal& s) {
     if (s.address < 0 || s.address + registers(s) > 65536) return "The address must be 0 to 65535";
     if (s.bit < 0 || s.bit > 15) return "The bit must be 0 to 15";
   } else if (!is_opc(s.area)) {
-    if (s.slot < 1 || s.slot > 16) return "The slot must be 1 to 16";
-    if (s.address < 0 || s.address + wire_bytes(s) > 64) return "The value must fit in the slot's 64 bytes";
+    if (s.slot < 0 || s.slot >= kPnSlots) return "The slot must be 0 to 127";
+    if (s.address < 0 || s.address + wire_bytes(s) > kPnSlotBytes) return "The value must fit in the slot's first 256 bytes";
     if (s.bit < 0 || s.bit > 7) return "The bit must be 0 to 7";
   }
   if (!(s.scale != 0) || !std::isfinite(s.scale)) return "The scale can't be 0";
