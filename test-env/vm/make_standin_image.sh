@@ -14,8 +14,6 @@ set -euo pipefail
 SRC=$(realpath "$1"); OUT=$2; SIZE=${3:-3072}
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 cp -a "$SRC" "$W/root"
-# mmdebstrap leaves the top folder to whoever ran it; systemd-tmpfiles then refuses to make folders like /run/frr.
-chown root:root "$W/root"; chmod 755 "$W/root"
 mkdir -p "$W/root/usr/share/APPLaunch/applications" "$W/root/boot/firmware"
 echo "cardputer-zero-standin" > "$W/root/etc/hostname"
 # mmdebstrap copies the name servers of the machine that builds the image, and those can be out of reach in the VM
