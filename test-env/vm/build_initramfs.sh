@@ -35,7 +35,7 @@ cp "$ST/boot/vmlinuz-$KVER" "$OUT/vmlinuz"
 
 MODULES="virtio_pci virtio_blk virtio_net virtio_scsi virtio_console virtio_rng \
   virtio-gpu virtio_input evdev uinput virtio_snd snd_pcm snd_timer \
-  ext4 vfat nls_cp437 nls_iso8859_1 nls_ascii"
+  ext4 vfat nls_cp437 nls_iso8859_1 nls_ascii veth"
 
 IR="$WORK/initrd"
 mkdir -p "$IR"/{bin,sbin,dev,proc,sys,newroot,inject,lib/modules/$KVER}

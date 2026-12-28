@@ -9,7 +9,7 @@ OUT=$(realpath "$1"); CZ="python3 ../test-env/cz.py"
 cat > "$OUT/vm-steps.sh" <<'S'
 set -u
 bad=0
-ok() { if eval "$2" >/dev/null 2>&1; then echo "ok    $1"; else echo "FAIL  $1"; bad=1; fi; }
+ok() { if (eval "$2") >/dev/null 2>&1; then echo "ok    $1"; else echo "FAIL  $1"; bad=1; fi; }
 log() { journalctl -u sitebox --no-pager -o cat; }
 pc() { ip netns exec pc bash -c "$1"; }
 
@@ -34,7 +34,7 @@ ok "the ports are open" "for p in 67 69 123 514; do ss -lun | grep -q \":\$p \" 
 
 services() {
   ok "FTP answers $1" "pc 'exec 3<>/dev/tcp/192.168.50.1/21; read -t 5 l <&3; [[ \$l == 220* ]]'"
-  ok "NTP answers $1" "pc 'exec 3<>/dev/udp/192.168.50.1/123; { printf \"\\x23\"; head -c 47 /dev/zero; } >&3; [ \$(timeout 5 dd bs=99 count=1 <&3 2>/dev/null | wc -c) = 48 ]'"
+  ok "NTP answers $1" "pc 'exec 3<>/dev/udp/192.168.50.1/123; { printf \"\\x23\"; head -c 47 /dev/zero; } | dd bs=48 iflag=fullblock >&3; [ \$(timeout 5 dd bs=99 count=1 <&3 2>/dev/null | wc -c) = 48 ]'"
   pc "echo '<11>vm: a message $1' > /dev/udp/192.168.50.1/514"; sleep 1.5
   ok "syslog keeps the message $1" "grep -q 'a message $1' /var/lib/sitebox/messages/*.txt"
 }
