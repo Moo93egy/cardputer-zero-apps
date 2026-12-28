@@ -127,7 +127,7 @@ curl -fLo /tmp/zeroshark.deb https://raw.githubusercontent.com/Moo93egy/cardpute
 **ESP32Flasher** 0.1.4, only here
 
 ```sh
-curl -fLo /tmp/esp32flasher.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/e00b29c9be7a06588dbb7a894c1e972e13abf48d/dist/esp32flasher_0.1.4_arm64.deb && sudo apt install -y /tmp/esp32flasher.deb
+curl -fLo /tmp/esp32flasher.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/68f01afbaf9a9fafb3354061da7de61e44e0a31f/dist/esp32flasher_0.1.4_arm64.deb && sudo apt install -y /tmp/esp32flasher.deb
 ```
 
 **FieldRack** 0.5.0, only here
