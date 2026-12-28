@@ -167,11 +167,7 @@ kill $(cat /tmp/air.pid) $AIRDHCP $AGENT 2>/dev/null
 [ $bad = 0 ] || { tail -5 /tmp/wifi-apt.log; cat /tmp/agent-wifi.log; iw dev; nmcli dev; nmcli con; journalctl -u zerorouter -u NetworkManager --no-pager -o cat | grep -i "wlan\|wifi\|zerorouter" | tail -40; }
 exit $bad
 S
-KO=$(mktemp -d); trap 'rm -rf "$OLD" "$KO"' EXIT
-dpkg-deb -x ../test-env/.cache/kernel/debs/linux-image-*.deb "$KO"; mkdir "$KO/wifi"
-for m in mac80211_hwsim mac80211 cfg80211 libarc4 rfkill ctr ccm cmac gf128mul ghash-generic gcm; do find "$KO/usr" "$KO/lib" -name "$m.ko*" -exec mv {} "$KO/wifi/" \; 2>/dev/null || true; done
-for f in "$KO"/wifi/*.xz; do [ -f "$f" ] && xz -d "$f"; done; for f in "$KO"/wifi/*.zst; do [ -f "$f" ] && zstd -q --rm -d "$f"; done
-tar -C "$KO" -cz wifi | base64 -w 76 | $CZ ssh "base64 -d | tar -C /tmp -xz"
+base64 -w 76 ../test-env/.cache/boot/wifi-modules.tar.gz | $CZ ssh "base64 -d | tar -C /tmp -xz"
 
 rc=0
 $CZ ssh "$(cat "$OUT/vm-steps.sh")" | tee "$OUT/vm-test.txt" || rc=1

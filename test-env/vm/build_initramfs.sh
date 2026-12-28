@@ -67,6 +67,15 @@ while read -r ko; do
 done < "$WORK/order.uniq"
 echo "$KVER" > "$IR/kver"
 
+# Pretend Wi-Fi radios (mac80211_hwsim) and what they need, uncompressed, for tests that load them on their own. The VM
+# doesn't load them, so other tests see no Wi-Fi.
+mkdir -p "$WORK/wifi"
+for m in mac80211_hwsim mac80211 cfg80211 libarc4 rfkill ctr ccm cmac gf128mul ghash-generic gcm; do
+  find "$MODROOT/lib/modules/$KVER" -name "$m.ko*" -exec cp {} "$WORK/wifi/" \;
+done
+for f in "$WORK"/wifi/*; do case "$f" in *.zst) zstd -q --rm -d "$f" ;; *.xz) xz -d "$f" ;; esac; done
+tar -C "$WORK" -czf "$OUT/wifi-modules.tar.gz" wifi
+
 # Files injected into the guest root on every boot.
 cp -a "$HERE/inject/." "$IR/inject/"
 if [ -f "$OUT/id_ed25519.pub" ]; then
