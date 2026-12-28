@@ -1,0 +1,68 @@
+{
+ "data": {
+  "affected_items": [
+   {
+    "id": "000",
+    "name": "wazuh",
+    "status": "active",
+    "os": {
+     "name": "Debian GNU/Linux"
+    },
+    "lastKeepAlive": "9999-12-31T23:59:59+00:00"
+   },
+   {
+    "id": "001",
+    "name": "pve1",
+    "status": "active",
+    "os": {
+     "name": "Debian GNU/Linux"
+    },
+    "lastKeepAlive": "@iso-8"
+   },
+   {
+    "id": "002",
+    "name": "docker",
+    "status": "active",
+    "os": {
+     "name": "Debian GNU/Linux"
+    },
+    "lastKeepAlive": "@iso-5"
+   },
+   {
+    "id": "003",
+    "name": "cardputer",
+    "status": "active",
+    "os": {
+     "name": "Debian GNU/Linux"
+    },
+    "lastKeepAlive": "@iso-9"
+   },
+   {
+    "id": "004",
+    "name": "win11",
+    "status": "disconnected",
+    "os": {
+     "name": "Microsoft Windows 11 Pro"
+    },
+    "lastKeepAlive": "@iso-187000"
+   },
+   {
+    "id": "005",
+    "name": "nas",
+    "status": "active",
+    "os": {
+     "name": "Ubuntu"
+    },
+    "lastKeepAlive": "@iso-3"
+   },
+   {
+    "id": "006",
+    "name": "old-pi",
+    "status": "never_connected"
+   }
+  ],
+  "total_affected_items": 7,
+  "failed_items": []
+ },
+ "error": 0
+}

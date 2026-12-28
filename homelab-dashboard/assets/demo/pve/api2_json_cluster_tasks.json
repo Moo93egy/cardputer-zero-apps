@@ -1,0 +1,44 @@
+{
+ "data": [
+  {
+   "upid": "UPID:pve1:1",
+   "node": "pve1",
+   "type": "vzdump",
+   "id": "200",
+   "user": "root@pam",
+   "starttime": "@now-30600",
+   "endtime": "@now-30000",
+   "status": "job errors"
+  },
+  {
+   "upid": "UPID:pve1:2",
+   "node": "pve1",
+   "type": "vncproxy",
+   "id": "101",
+   "user": "root@pam",
+   "starttime": "@now-4000",
+   "endtime": "@now-3990",
+   "status": "connection timed out"
+  },
+  {
+   "upid": "UPID:pve2:3",
+   "node": "pve2",
+   "type": "vzdump",
+   "id": "201",
+   "user": "root@pam",
+   "starttime": "@now-30000",
+   "endtime": "@now-29000",
+   "status": "OK"
+  },
+  {
+   "upid": "UPID:pve2:4",
+   "node": "pve2",
+   "type": "vzdump",
+   "id": "201",
+   "user": "root@pam",
+   "starttime": "@now-50000",
+   "endtime": "@now-49000",
+   "status": "job errors"
+  }
+ ]
+}

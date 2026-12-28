@@ -4,6 +4,8 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <sys/random.h>
+
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
@@ -12,6 +14,7 @@
 #include <fstream>
 #include <sstream>
 
+#include "core/format.h"
 #include "core/truenas_api.h"
 #include "core/widget.h"
 
@@ -120,6 +123,9 @@ const std::vector<ServiceKind>& service_kinds() {
       {"proxmox", "Proxmox VE", "nodes, VMs, containers, storage"},
       {"homeassistant", "Home Assistant", "doors, locks, lights, climate, updates"},
       {"truenas", "TrueNAS", "apps, pools, alerts"},
+      {"jellyfin", "Jellyfin", "streams, library, disks"},
+      {"wazuh", "Wazuh", "agents, security alerts"},
+      {"hermes", "Hermes Agent", "health, chats, jobs"},
   };
   return k;
 }
@@ -213,13 +219,29 @@ bool try_widget(Http& http, const json& widget, std::string& summary) {
     summary = err;
     return false;
   }
-  const WidgetState s = w->fetch(http);
+  WidgetState s;
+  try {
+    s = w->fetch(http);
+  } catch (const std::exception&) {
+    s = error_state("Unexpected answer from the server");
+  }
   if (!s.error.empty()) {
     summary = s.error;
     return false;
   }
   summary = s.value + (s.caption.empty() ? "" : " · " + s.caption);
   return true;
+}
+
+// The last step of a flow: try the widget, then hand it over.
+SetupResult finish_widget(Http& http, const json& widget, const std::string& note) {
+  SetupResult res;
+  std::string summary;
+  if (!try_widget(http, widget, summary)) return failed(summary);
+  res.status = SetupResult::Status::Done;
+  res.widget = widget;
+  res.message = summary + note;
+  return res;
 }
 
 std::string fmt_value(const json& v) { return v.is_string() ? trim(v.get<std::string>()) : v.dump(); }
@@ -684,12 +706,310 @@ class TrueNasFlow : public SetupFlow {
   bool verify_ = false;
 };
 
+// ---------------------------------------------------------------- Jellyfin
+
+class JellyfinFlow : public SetupFlow {
+ public:
+  explicit JellyfinFlow(Http& http) : http_(http) {}
+
+  std::vector<FormField> fields(const json& e) const override {
+    return {
+        text("url", "Address", e.value("url", std::string()), "jellyfin.lan or 192.168.1.20"),
+        choice("mode", "Sign in with", {"Password", "API key"}, e.contains("token") ? "API key" : "Password"),
+        text("user", "User", "", "an administrator", "mode=Password"),
+        secret("password", "Password", "", "mode=Password"),
+        secret("token", "API key", e.value("token", std::string()), "mode=API key"),
+        cert_field(e),
+        text("name", "Name", e.value("name", std::string()), "automatic"),
+    };
+  }
+
+  SetupResult start(const std::vector<FormField>& form) override {
+    url_ = normalize_url(field_value(form, "url"), "http", 8096);
+    if (url_.empty()) return failed("Enter the address of Jellyfin");
+    verify_ = field_value(form, "cert") == kCertValid;
+    name_ = trim(field_value(form, "name"));
+    if (field_value(form, "mode") == "API key") {
+      const std::string key = trim(field_value(form, "token"));
+      if (key.empty()) return failed("Enter an API key (Dashboard > API Keys)");
+      return finish(key, "");
+    }
+    const std::string user = trim(field_value(form, "user"));
+    if (user.empty()) return failed("Enter your Jellyfin user and password");
+    json j;
+    std::string err;
+    const json login = {{"Username", user}, {"Pw", field_value(form, "password")}};
+    const HttpResponse r = http_.request(request("POST", "/Users/AuthenticateByName", "", login.dump()));
+    if (r.status == 401) return failed("Wrong user name or password");
+    if (!parse_json(r, j, err)) return failed(r.status == 404 ? "No Jellyfin at " + url_ : err);
+    const std::string session = fmt::str(j, "AccessToken");
+    if (session.empty()) return failed("Jellyfin did not sign in");
+    const bool admin = fmt::flag(j.value("User", json::object()).value("Policy", json::object()), "IsAdministrator");
+    // Without administrator rights there are no API keys: keep the session of this sign-in.
+    if (!admin) return finish(session, " (your own streams only: not an administrator)");
+
+    const std::string app = "LabDash (" + device_tag() + ")";
+    std::string key;
+    const HttpResponse made = http_.request(request("POST", "/Auth/Keys?app=" + url_encode(app), session, ""));
+    if (made.ok()) {
+      // Newer versions answer with the key; older ones say nothing, and it is the last in the list.
+      if (parse_json(made, j, err)) key = fmt::str(j, "AccessToken");
+      if (key.empty() && parse_json(http_.request(request("GET", "/Auth/Keys", session, "")), j, err)) {
+        std::string newest;
+        for (const json& k : j.value("Items", json::array())) {
+          if (fmt::str(k, "AppName") != app || fmt::str(k, "DateCreated") < newest) continue;
+          newest = fmt::str(k, "DateCreated");
+          key = fmt::str(k, "AccessToken");
+        }
+      }
+    }
+    http_.request(request("POST", "/Sessions/Logout", session, ""));
+    if (key.empty()) return failed("Could not create an API key: " + (made.ok() ? err : describe_failure(made)));
+    return finish(key, "");
+  }
+
+  SetupResult submit_code(const std::string&) override { return failed("Jellyfin has no codes"); }
+
+ private:
+  HttpRequest request(const std::string& method, const std::string& path, const std::string& token, const std::string& body) const {
+    HttpRequest q;
+    q.method = method;
+    q.url = join_url(url_, path);
+    q.body = body;
+    q.verify_tls = verify_;
+    q.timeout_ms = 10000;
+    std::string auth = "MediaBrowser Client=\"LabDash\", Device=\"Cardputer Zero\", DeviceId=\"" + device_tag() + "\", Version=\"1\"";
+    if (!token.empty()) auth += ", Token=\"" + token + "\"";
+    q.headers.push_back({"Authorization", auth});
+    if (!body.empty()) q.headers.push_back({"Content-Type", "application/json"});
+    return q;
+  }
+
+  SetupResult finish(const std::string& token, const std::string& note) {
+    if (name_.empty()) {
+      json j;
+      std::string err;
+      if (parse_json(http_.request(request("GET", "/System/Info/Public", "", "")), j, err)) name_ = fmt::str(j, "ServerName");
+      if (name_.empty()) name_ = "Jellyfin";
+    }
+    return finish_widget(http_, {{"type", "jellyfin"}, {"name", name_}, {"url", url_}, {"token", token}, {"verify_tls", verify_}}, note);
+  }
+
+  Http& http_;
+  std::string url_, name_;
+  bool verify_ = false;
+};
+
+// ---------------------------------------------------------------- Wazuh
+
+// Wazuh has no lasting tokens. LabDash makes its own read-only users instead, with a random
+// password: one in the server API (role "readonly") and one in the indexer (it may read the alert
+// and vulnerability indices and nothing else). The passwords typed here are not kept.
+class WazuhFlow : public SetupFlow {
+ public:
+  explicit WazuhFlow(Http& http) : http_(http) {}
+
+  std::vector<FormField> fields(const json& e) const override {
+    return {
+        text("url", "Address", e.value("url", std::string()), "wazuh.lan or 192.168.1.50"),
+        choice("mode", "Account", {"Make a read-only one", "Use this one"}, ""),
+        text("user", "API user", "wazuh", "wazuh"),
+        secret("password", "API passw.", "", ""),
+        text("iuser", "Indexer user", "admin", "admin"),
+        secret("ipassword", "Indexer pw", "", ""),
+        text("iurl", "Indexer", e.value("indexer_url", std::string()), "same address, port 9200"),
+        cert_field(e),
+        text("name", "Name", e.value("name", std::string()), "automatic"),
+    };
+  }
+
+  SetupResult start(const std::vector<FormField>& form) override {
+    url_ = normalize_url(field_value(form, "url"), "https", 55000);
+    if (url_.empty()) return failed("Enter the address of your Wazuh server");
+    verify_ = field_value(form, "cert") == kCertValid;
+    std::string user = trim(field_value(form, "user")), password = field_value(form, "password");
+    std::string iuser = trim(field_value(form, "iuser")), ipassword = field_value(form, "ipassword");
+    if (user.empty() || password.empty()) return failed("Enter the user and password of the Wazuh API");
+    const bool own = field_value(form, "mode") != "Use this one";
+    const bool indexer = !iuser.empty() && !ipassword.empty();
+    iurl_ = normalize_url(field_value(form, "iurl"), "https", 9200);
+    if (iurl_.empty()) iurl_ = other_port(url_, 9200);
+
+    // Look at both sign-ins before anything is created.
+    HttpRequest a = request("POST", url_, "/security/user/authenticate?raw=true", "");
+    a.basic_user = user, a.basic_pass = password;
+    const HttpResponse r = http_.request(a);
+    if (r.status == 401) return failed("Wrong API user or password");
+    if (!r.ok()) return failed(describe_failure(r));
+    jwt_ = trim(r.body);
+    if (indexer) {
+      const HttpResponse i = http_.request(indexer_request("GET", "/", iuser, ipassword, ""));
+      if (i.status == 401) return failed("Wrong indexer user or password");
+      if (!i.ok()) return failed("Indexer: " + describe_failure(i) + ". Empty its password to skip alerts");
+    }
+
+    std::string err;
+    if (own) {
+      const std::string name = device_tag(), secret = random_password();
+      if (secret.empty()) return failed("No random numbers");
+      if (!make_api_user(name, secret, err)) return failed("Could not create a user: " + err);
+      if (indexer && !make_indexer_user(name, secret, iuser, ipassword, err)) return failed("Indexer user: " + err);
+      user = iuser = name;
+      password = ipassword = secret;
+    }
+    std::string name = trim(field_value(form, "name"));
+    json w = {{"type", "wazuh"}, {"name", name.empty() ? "Wazuh" : name}, {"url", url_}, {"username", user},
+              {"password", password}, {"verify_tls", verify_}};
+    if (indexer) w["indexer_url"] = iurl_, w["indexer_username"] = iuser, w["indexer_password"] = ipassword;
+    return finish_widget(http_, w, indexer ? "" : " (no indexer, so no alerts)");
+  }
+
+  SetupResult submit_code(const std::string&) override { return failed("Wazuh has no codes"); }
+
+ private:
+  // "https://wazuh.lan:55000/x" -> "https://wazuh.lan:9200"
+  static std::string other_port(const std::string& url, int port) {
+    const size_t host = url.find("://") + 3;
+    std::string h = url.substr(host, url.find('/', host) - host);
+    const size_t colon = h.rfind(':');
+    if (colon != std::string::npos && h.find(']', colon) == std::string::npos) h = h.substr(0, colon);
+    return url.substr(0, host) + h + ":" + std::to_string(port);
+  }
+
+  // Wazuh asks for upper and lower case, a digit and a symbol.
+  static std::string random_password() {
+    static const char kChars[] = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789-.";
+    unsigned char raw[28];
+    if (getrandom(raw, sizeof(raw), 0) != static_cast<ssize_t>(sizeof(raw))) return "";
+    std::string out;
+    for (unsigned char c : raw) out += kChars[c % (sizeof(kChars) - 1)];
+    return out + "aZ7.";
+  }
+
+  HttpRequest request(const std::string& method, const std::string& base, const std::string& path, const std::string& body) const {
+    HttpRequest q;
+    q.method = method;
+    q.url = join_url(base, path);
+    q.body = body;
+    q.verify_tls = verify_;
+    q.timeout_ms = 15000;
+    if (!body.empty()) q.headers.push_back({"Content-Type", "application/json"});
+    return q;
+  }
+  HttpRequest indexer_request(const std::string& method, const std::string& path, const std::string& user,
+                              const std::string& password, const std::string& body) const {
+    HttpRequest q = request(method, iurl_, path, body);
+    q.basic_user = user, q.basic_pass = password;
+    return q;
+  }
+
+  // The API answers 200 with "error" set when a request did nothing.
+  bool api(const std::string& method, const std::string& path, const json& body, json& items, std::string& err) {
+    HttpRequest q = request(method, url_, path, body.is_null() ? "" : body.dump());
+    q.headers.push_back({"Authorization", "Bearer " + jwt_});
+    const HttpResponse r = http_.request(q);
+    const json j = json::parse(r.body, nullptr, false);
+    items = fmt::at_path(j.is_discarded() ? json() : j, "data.affected_items");
+    if (r.ok() && fmt::num(j, "error") == 0) return true;
+    const json why = fmt::at_path(j.is_discarded() ? json() : j, "data.failed_items.0.error.message");
+    err = why.is_string() ? why.get<std::string>() : fmt::str(j, "detail", r.ok() ? "refused" : describe_failure(r));
+    return false;
+  }
+
+  bool make_api_user(const std::string& name, const std::string& password, std::string& err) {
+    json items;
+    std::string role, id;
+    if (!api("GET", "/security/roles?limit=500", nullptr, items, err)) return false;
+    for (const json& x : items.is_array() ? items : json::array())
+      if (fmt::str(x, "name") == "readonly") role = fmt::text(x.value("id", json()));
+    if (role.empty()) {
+      err = "no role \"readonly\"";
+      return false;
+    }
+    if (!api("GET", "/security/users?limit=500", nullptr, items, err)) return false;
+    for (const json& x : items.is_array() ? items : json::array())
+      if (fmt::str(x, "username") == name) id = fmt::text(x.value("id", json()));
+    if (!id.empty()) {  // set up again from this device: a new password for the same user
+      return api("PUT", "/security/users/" + id, {{"password", password}}, items, err);
+    }
+    if (!api("POST", "/security/users", {{"username", name}, {"password", password}}, items, err)) return false;
+    const json new_id = fmt::at_path(items, "0.id");
+    if (!new_id.is_number()) {
+      err = "unexpected answer";
+      return false;
+    }
+    id = fmt::text(new_id);
+    if (api("POST", "/security/users/" + id + "/roles?role_ids=" + role, nullptr, items, err)) return true;
+    json ignored;
+    std::string e2;
+    api("DELETE", "/security/users?user_ids=" + id, nullptr, ignored, e2);
+    return false;
+  }
+
+  bool make_indexer_user(const std::string& name, const std::string& password, const std::string& admin,
+                         const std::string& admin_password, std::string& err) {
+    const json role = {{"description", "LabDash: read alerts and vulnerabilities"},
+                       {"cluster_permissions", {"cluster_composite_ops_ro"}},
+                       {"index_permissions",
+                        json::array({{{"index_patterns", {"wazuh-alerts-*", "wazuh-findings-v5-*", "wazuh-states-vulnerabilities*"}},
+                                      {"allowed_actions", {"read"}}}})}};
+    const json user = {{"password", password}, {"description", "LabDash on the Cardputer Zero"},
+                       {"opendistro_security_roles", {"labdash_read"}}};
+    HttpResponse r = http_.request(indexer_request("PUT", "/_plugins/_security/api/roles/labdash_read", admin, admin_password, role.dump()));
+    if (r.ok()) {
+      r = http_.request(indexer_request("PUT", "/_plugins/_security/api/internalusers/" + url_encode(name), admin, admin_password, user.dump()));
+      if (r.ok()) return true;
+    }
+    const json j = json::parse(r.body, nullptr, false);
+    err = r.status == 403 ? iurl_ + " needs an administrator" : fmt::str(j, "message", describe_failure(r));
+    return false;
+  }
+
+  Http& http_;
+  std::string url_, iurl_, jwt_;
+  bool verify_ = false;
+};
+
+// ---------------------------------------------------------------- Hermes Agent
+
+class HermesFlow : public SetupFlow {
+ public:
+  explicit HermesFlow(Http& http) : http_(http) {}
+
+  std::vector<FormField> fields(const json& e) const override {
+    return {
+        text("url", "Address", e.value("url", std::string()), "hermes.lan or 192.168.1.60"),
+        secret("api_key", "API key", e.value("api_key", std::string()), ""),
+        cert_field(e),
+        text("name", "Name", e.value("name", std::string()), "automatic"),
+    };
+  }
+
+  SetupResult start(const std::vector<FormField>& form) override {
+    const std::string url = normalize_url(field_value(form, "url"), "http", 8642);
+    const std::string key = trim(field_value(form, "api_key"));
+    if (url.empty()) return failed("Enter the address of Hermes Agent");
+    if (key.empty()) return failed("Enter API_SERVER_KEY from ~/.hermes/.env");
+    const std::string name = trim(field_value(form, "name"));
+    return finish_widget(http_, {{"type", "hermes"}, {"name", name.empty() ? "Hermes" : name}, {"url", url}, {"api_key", key},
+                                 {"verify_tls", field_value(form, "cert") == kCertValid}}, "");
+  }
+
+  SetupResult submit_code(const std::string&) override { return failed("Hermes has no codes"); }
+
+ private:
+  Http& http_;
+};
+
 }  // namespace
 
 std::unique_ptr<SetupFlow> make_setup_flow(const std::string& type, Http& http) {
   if (type == "proxmox") return std::make_unique<ProxmoxFlow>(http);
   if (type == "homeassistant") return std::make_unique<HomeAssistantFlow>(http);
   if (type == "truenas") return std::make_unique<TrueNasFlow>(http);
+  if (type == "jellyfin") return std::make_unique<JellyfinFlow>(http);
+  if (type == "wazuh") return std::make_unique<WazuhFlow>(http);
+  if (type == "hermes") return std::make_unique<HermesFlow>(http);
   return nullptr;
 }
 

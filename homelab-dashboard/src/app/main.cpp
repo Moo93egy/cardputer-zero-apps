@@ -4,7 +4,7 @@
 //   labdash --demo           run with built-in sample data
 //   labdash --config FILE    use this config file
 //   labdash --screenshots DIR  save screenshots of the demo (or of --config FILE) and quit
-//   labdash --add TYPE       add proxmox, homeassistant or truenas from a terminal (over SSH)
+//   labdash --add TYPE       add a service (proxmox, homeassistant, truenas, jellyfin, wazuh, hermes) over SSH
 #include <termios.h>
 #include <unistd.h>
 
@@ -112,26 +112,26 @@ int take_screenshots(app::Platform& platform, app::Ui& ui, const std::string& di
   };
   // Let every widget poll a few times so the sparklines have data.
   pump(platform, ui, 1500);
-  ui.show(app::Ui::View::Dashboard, 0);
+  using V = app::Ui::View;
+  ui.show(V::Overview);
+  shot("overview");
+  ui.show(V::Dashboard, 0);
   shot("dashboard");
-  ui.show(app::Ui::View::Dashboard, 6);
+  ui.show(V::Dashboard, 6);
   shot("dashboard-page2");
   ui.handle({app::Key::Char, 'l', false});
-  ui.show(app::Ui::View::Dashboard, 0);
+  ui.show(V::Dashboard, 0);
   shot("list");
   ui.handle({app::Key::Char, 'l', false});
-  ui.show(app::Ui::View::Detail, 2);
-  shot("detail-truenas");
-  ui.show(app::Ui::View::Detail, 1);
-  shot("detail-home");
-  ui.show(app::Ui::View::Detail, 0);
-  shot("detail-proxmox");
-  ui.show(app::Ui::View::Detail, 4);
-  shot("detail-uptime");
-  ui.show(app::Ui::View::Detail, 3);
-  shot("detail-pihole");
-  ui.show(app::Ui::View::Detail, 5);
-  shot("detail-docker");
+  // The order of the widgets in assets/demo/config.json.
+  const char* details[] = {"proxmox", "truenas", "home", "jellyfin", "wazuh", "hermes", "pihole", "uptime", "docker"};
+  for (size_t i = 0; i < sizeof(details) / sizeof(details[0]); ++i) {
+    ui.show(V::Detail, i);
+    shot((std::string("detail-") + details[i]).c_str());
+    if (i > 4) continue;
+    ui.show(V::Graphs, i);
+    shot((std::string("graphs-") + details[i]).c_str());
+  }
   ui.show(app::Ui::View::Help, 0);
   shot("help");
   using W = app::Wizard::View;
@@ -145,6 +145,8 @@ int take_screenshots(app::Platform& platform, app::Ui& ui, const std::string& di
   shot("setup-homeassistant");
   ui.show_services(W::Form, "truenas");
   shot("setup-truenas");
+  ui.show_services(W::Form, "wazuh");
+  shot("setup-wazuh");
   ui.show_services(W::Code, "truenas");
   shot("setup-code");
   ui.show_services(W::Result, "homeassistant");
@@ -258,7 +260,7 @@ int main(int argc, char** argv) {
       std::printf("labdash %s\n", LABDASH_VERSION);
       return 0;
     } else {
-      std::fprintf(stderr, "usage: labdash [--demo] [--config FILE] [--screenshots DIR] [--add proxmox|homeassistant|truenas] [--version]\n");
+      std::fprintf(stderr, "usage: labdash [--demo] [--config FILE] [--screenshots DIR] [--add SERVICE] [--version]\n");
       return 2;
     }
   }

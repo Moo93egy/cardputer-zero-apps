@@ -117,7 +117,8 @@
   "state": "1342.7",
   "attributes": {
    "friendly_name": "House power",
-   "unit_of_measurement": "W"
+   "unit_of_measurement": "W",
+   "device_class": "power"
   },
   "last_changed": "2026-12-09T08:00:00+00:00"
  },
@@ -126,7 +127,18 @@
   "state": "4.2",
   "attributes": {
    "friendly_name": "Outside",
-   "unit_of_measurement": "\u00b0C"
+   "unit_of_measurement": "\u00b0C",
+   "device_class": "temperature"
+  },
+  "last_changed": "2026-12-09T08:00:00+00:00"
+ },
+ {
+  "entity_id": "sensor.back_door_battery",
+  "state": "11",
+  "attributes": {
+   "friendly_name": "Back door battery",
+   "unit_of_measurement": "%",
+   "device_class": "battery"
   },
   "last_changed": "2026-12-09T08:00:00+00:00"
  },

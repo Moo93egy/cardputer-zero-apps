@@ -91,6 +91,28 @@
       "type": "http",
       "name": "Broken",
       "url": "http://127.0.0.1:1/"
+    },
+    {
+      "type": "jellyfin",
+      "name": "Jellyfin",
+      "url": "http://127.0.0.1:8099/jellyfin",
+      "token": "x"
+    },
+    {
+      "type": "wazuh",
+      "name": "Wazuh",
+      "url": "http://127.0.0.1:8099/wazuh",
+      "username": "labdash",
+      "password": "x",
+      "indexer_url": "http://127.0.0.1:8099/wazuh-indexer",
+      "indexer_username": "labdash",
+      "indexer_password": "x"
+    },
+    {
+      "type": "hermes",
+      "name": "Hermes",
+      "url": "http://127.0.0.1:8099/hermes",
+      "api_key": "x"
     }
   ]
 }

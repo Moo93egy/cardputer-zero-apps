@@ -1,13 +1,18 @@
 #include "core/http.h"
 
+#include <algorithm>
 #include <cctype>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
+#include <ctime>
 #include <fstream>
 #include <deque>
 #include <sstream>
 
 #include <nlohmann/json.hpp>
+
+#include "core/format.h"
 
 namespace labdash {
 
@@ -44,11 +49,31 @@ std::string url_encode(const std::string& s) {
 
 std::string fixture_name_for_path(const std::string& path) {
   std::string p = path.substr(0, path.find('?'));
+  // Home Assistant's history has the start time in its path: name the sample by the sensor instead.
+  const std::string history = "/api/history/period/", filter = "filter_entity_id=";
+  if (p.rfind(history, 0) == 0 && path.find(filter) != std::string::npos) {
+    const size_t at = path.find(filter) + filter.size();
+    p = "/api/history/" + path.substr(at, path.find('&', at) - at);
+  }
   while (!p.empty() && p.front() == '/') p.erase(0, 1);
   while (!p.empty() && p.back() == '/') p.pop_back();
   std::string out;
   for (char c : p) out += (std::isalnum(static_cast<unsigned char>(c)) || c == '-' || c == '.') ? c : '_';
   return out.empty() ? "index" : out;
+}
+
+std::string fill_fixture_times(const std::string& body, int64_t now) {
+  std::string out;
+  size_t pos = 0;
+  for (;;) {
+    const size_t n = body.find("\"@now", pos), m = body.find("\"@mil", pos), i = body.find("\"@iso", pos);
+    const size_t at = std::min({n, m, i});
+    const size_t end = at == std::string::npos ? at : body.find('"', at + 1);
+    if (end == std::string::npos) return out + body.substr(pos);
+    const int64_t t = now + std::strtoll(body.c_str() + at + 5, nullptr, 10);
+    out += body.substr(pos, at - pos) + (at == n ? std::to_string(t) : at == m ? std::to_string(t * 1000) : '"' + fmt::iso(t) + '"');
+    pos = end + 1;
+  }
 }
 
 namespace {
@@ -76,7 +101,7 @@ class FixtureHttp : public Http {
       if (!in) continue;
       std::stringstream ss;
       ss << in.rdbuf();
-      r.body = ss.str();
+      r.body = fill_fixture_times(ss.str(), std::time(nullptr));
       r.status = 200;
       r.elapsed_ms = 4 + static_cast<double>(name.size() % 7);
       return r;
@@ -95,7 +120,7 @@ bool read_file(const std::string& path, std::string& out) {
   if (!in) return false;
   std::stringstream ss;
   ss << in.rdbuf();
-  out = ss.str();
+  out = fill_fixture_times(ss.str(), std::time(nullptr));
   return true;
 }
 

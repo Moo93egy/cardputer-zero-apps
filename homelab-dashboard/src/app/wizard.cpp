@@ -159,7 +159,7 @@ void Wizard::finish_job() {
   // Forget the password as soon as it is not needed.
   if (result_.status == SetupResult::Status::Done) {
     for (FormField& f : form_)
-      if (f.key == "password") f.value.clear();
+      if (f.key == "password" || f.key == "ipassword") f.value.clear();
   }
   if (result_.status == SetupResult::Status::NeedCode) {
     code_.clear();
@@ -276,8 +276,11 @@ void Wizard::handle_pick(const KeyEvent& raw) {
   const size_t n = service_kinds().size();
   switch (k.key) {
     case Key::Esc: view_ = View::List; break;
-    case Key::Up: if (pick_sel_ > 0) --pick_sel_; break;
-    case Key::Down: case Key::Tab: if (pick_sel_ + 1 < n) ++pick_sel_; break;
+    case Key::Up: if (pick_sel_ >= 2) pick_sel_ -= 2; break;
+    case Key::Down: if (pick_sel_ + 2 < n) pick_sel_ += 2; break;
+    case Key::Left: if (pick_sel_ > 0) --pick_sel_; break;
+    case Key::Right: if (pick_sel_ + 1 < n) ++pick_sel_; break;
+    case Key::Tab: pick_sel_ = (pick_sel_ + 1) % n; break;
     case Key::Enter: open_form(service_kinds()[pick_sel_].type, -1); break;
     case Key::Char:
       if (k.ch >= '1' && k.ch < static_cast<char>('1' + n)) open_form(service_kinds()[static_cast<size_t>(k.ch - '1')].type, -1);
@@ -472,7 +475,7 @@ void Wizard::render_list(lv_obj_t* scr) {
     if (i == 0) {
       lv_obj_t* l = label(row, LV_SYMBOL_PLUS "  Add a service", fonts_.bold, p.border_sel);
       lv_obj_align(l, LV_ALIGN_LEFT_MID, 8, 0);
-      lv_obj_t* d = label(row, "Proxmox, Home Assistant, TrueNAS", fonts_.small, p.dim);
+      lv_obj_t* d = label(row, "Jellyfin, Wazuh, Proxmox...", fonts_.small, p.dim);
       one_line(d, 150);
       lv_obj_align(d, LV_ALIGN_RIGHT_MID, -6, 0);
       continue;
@@ -505,24 +508,25 @@ void Wizard::render_pick(lv_obj_t* scr) {
   const Palette p = palette(dark_);
   header(scr, "Add a service");
   const auto& kinds = service_kinds();
-  const int top = kHeaderH + 4, row_h = 36;
+  const int top = kHeaderH + 4, row_h = 44, col_w = (kScreenW - 10) / 2;
   for (size_t i = 0; i < kinds.size(); ++i) {
-    const int y = top + static_cast<int>(i) * row_h;
+    const int x = 4 + static_cast<int>(i % 2) * (col_w + 2), y = top + static_cast<int>(i / 2) * row_h;
     const bool sel = i == pick_sel_;
-    lv_obj_t* row = box(scr, 4, y, kScreenW - 8, row_h - 4, sel ? p.tile_sel : p.tile, 4);
+    lv_obj_t* row = box(scr, x, y, col_w, row_h - 4, sel ? p.tile_sel : p.tile, 4);
     if (sel) {
       lv_obj_set_style_border_color(row, p.border_sel, 0);
       lv_obj_set_style_border_width(row, 1, 0);
     }
     lv_obj_t* num = label(row, std::to_string(i + 1), fonts_.big, sel ? p.border_sel : p.dim);
-    lv_obj_align(num, LV_ALIGN_LEFT_MID, 10, 0);
+    lv_obj_align(num, LV_ALIGN_LEFT_MID, 8, 0);
     lv_obj_t* t = label(row, kinds[i].title, fonts_.bold, p.text);
-    lv_obj_set_pos(t, 34, 1);
+    one_line(t, col_w - 30);
+    lv_obj_set_pos(t, 26, 4);
     lv_obj_t* b = label(row, kinds[i].blurb, fonts_.small, p.dim);
-    one_line(b, kScreenW - 50);
-    lv_obj_set_pos(b, 34, 16);
+    one_line(b, col_w - 30);
+    lv_obj_set_pos(b, 26, 20);
   }
-  footer(scr, "Enter or 1-3 choose  \xC2\xB7  Esc back");
+  footer(scr, "Enter or 1-" + std::to_string(kinds.size()) + " choose  \xC2\xB7  Esc back");
 }
 
 void Wizard::render_form(lv_obj_t* scr) {
@@ -709,10 +713,11 @@ void Wizard::demo_view(View v, const std::string& type) {
     auto http = make_fixture_http("/nonexistent");
     form_ = make_setup_flow(type, *http)->fields(json::object());
     for (FormField& f : form_) {
-      if (f.key == "url") f.value = type == "proxmox" ? "192.168.1.10" : type == "truenas" ? "192.168.1.30" : "homeassistant.local";
+      if (f.key == "url") f.value = type == "proxmox" ? "192.168.1.10" : type == "truenas" ? "192.168.1.30"
+                                      : type == "homeassistant" ? "homeassistant.local" : type + ".lan";
       if (f.key == "user" && type == "proxmox") f.value = "root";
       if (f.key == "user" && type == "homeassistant") f.value = "sam";
-      if (f.key == "password") f.value = "hunter22";
+      if (f.key == "password" || f.key == "ipassword") f.value = "hunter22";
     }
     field_sel_ = 3;
     last_typed_ = 0;

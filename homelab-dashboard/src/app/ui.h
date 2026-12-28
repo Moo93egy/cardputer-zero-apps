@@ -45,18 +45,30 @@ class Ui {
   void show_services(Wizard::View v, const std::string& type);
 
   // For screenshots and tests.
-  enum class View { Dashboard, Detail, Help, Setup };
+  enum class View { Overview, Dashboard, Detail, Graphs, Help, Setup };
   void show(View v, size_t selected = 0);
 
  private:
   void render();
   void render_header(lv_obj_t* parent);
+  void render_overview(lv_obj_t* parent);
+  void render_graphs(lv_obj_t* parent);
+  void render_service_bar(lv_obj_t* parent, const Snapshot& s);
+  // Draws points (NAN is a gap) scaled between lo and hi.
+  void plot(lv_obj_t* parent, int x, int y, int w, int h, const std::vector<double>& points, double lo, double hi, lv_color_t color);
   void render_grid(lv_obj_t* parent);
   void render_list(lv_obj_t* parent);
   void render_detail(lv_obj_t* parent);
   void render_help(lv_obj_t* parent);
   void render_setup(lv_obj_t* parent);
 
+  bool handle_overview(const KeyEvent& k);
+  bool handle_graphs(const KeyEvent& k);
+  void open_detail(size_t widget, size_t line);
+  // The graphs of a service: its own history, else what LabDash saw since it started.
+  std::vector<Graph> graphs_of(size_t widget) const;
+  size_t overview_cells() const;
+  size_t overview_cols() const { return snaps_.size() > 6 ? 4 : 3; }
   bool handle_dashboard(const KeyEvent& k);
   bool handle_detail(const KeyEvent& k);
 
@@ -80,6 +92,10 @@ class Ui {
   bool list_layout_ = false;
   bool dark_ = true;
   size_t selected_ = 0;
+  size_t over_sel_ = 0;     // on the overview: the cells first, then the rows
+  size_t graph_row_ = 0;
+  View home_ = View::Overview;  // where Esc leads from a service
+  std::vector<OverviewRow> rows_;
   size_t detail_row_ = 0;
   char confirm_key_ = 0;
   uint32_t confirm_until_ = 0;

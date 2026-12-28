@@ -20,6 +20,9 @@ std::unique_ptr<Widget> make_qbittorrent(const WidgetConfig& cfg, std::string& e
 std::unique_ptr<Widget> make_jellyseerr(const WidgetConfig& cfg, std::string& error);
 std::unique_ptr<Widget> make_homeassistant(const WidgetConfig& cfg, std::string& error);
 std::unique_ptr<Widget> make_truenas(const WidgetConfig& cfg, std::string& error);
+std::unique_ptr<Widget> make_jellyfin(const WidgetConfig& cfg, std::string& error);
+std::unique_ptr<Widget> make_wazuh(const WidgetConfig& cfg, std::string& error);
+std::unique_ptr<Widget> make_hermes(const WidgetConfig& cfg, std::string& error);
 std::unique_ptr<Widget> make_http_check(const WidgetConfig& cfg, std::string& error);
 std::unique_ptr<Widget> make_tcp_check(const WidgetConfig& cfg, std::string& error);
 

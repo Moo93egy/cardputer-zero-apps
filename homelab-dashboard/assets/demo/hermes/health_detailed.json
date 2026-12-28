@@ -1,0 +1,41 @@
+{
+ "status": "ok",
+ "platform": "hermes-agent",
+ "version": "0.21.0",
+ "gateway_state": "running",
+ "readiness": {
+  "status": "ok",
+  "checks": {
+   "config": {
+    "status": "ok"
+   },
+   "state_db": {
+    "status": "ok"
+   },
+   "disk": {
+    "status": "ok",
+    "used_percent": 41
+   }
+  }
+ },
+ "platforms": {
+  "telegram": {
+   "state": "connected"
+  },
+  "discord": {
+   "state": "connected"
+  },
+  "api_server": {
+   "state": "connected"
+  }
+ },
+ "metrics_today": {
+  "requests": 38,
+  "messages": 38,
+  "tokens": 214000,
+  "latency_p95_ms": 8200
+ },
+ "active_agents": 1,
+ "gateway_busy": true,
+ "pid": 812
+}
