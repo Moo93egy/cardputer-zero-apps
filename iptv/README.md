@@ -1,6 +1,6 @@
 # IPTV SmartZeros: an IPTV player for the Cardputer Zero
 
-**Version 0.4.1**, in the Cardputer Zero store. [Install](#install)
+**Version 0.4.2**; the Cardputer Zero store has 0.4.1. [Install](#install)
 
 Watch live TV, movies and series from **your own IPTV subscription** on the M5Stack Cardputer Zero
 (320x170 screen, 46-key keyboard), or on a monitor on its HDMI port. It works with **Xtream Codes** logins and
@@ -22,7 +22,7 @@ are responsible for what you watch with it.
 From the store app on the Cardputer Zero: search for **IPTV SmartZeros**. Or paste this into a terminal on the device:
 
 ```sh
-curl -fLo /tmp/iptv-smartzeros.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/iptv-smartzeros_0.4.1_arm64.deb && sudo apt install -y /tmp/iptv-smartzeros.deb
+curl -fLo /tmp/iptv-smartzeros.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/03fac0316b0e2cd2516687a2c4682c3327df44bb/dist/iptv-smartzeros_0.4.2_arm64.deb && sudo apt install -y /tmp/iptv-smartzeros.deb
 ```
 
 The same command updates an older version.
@@ -162,6 +162,8 @@ tests         unit tests (no framework)
 
 ## Changes
 
+- 0.4.2: absurd numbers from a provider (catch-up days, lengths, channel numbers, dates) no longer overflow. With a very
+  large number of catch-up days the past programmes could disappear.
 - 0.4.1: smooth video on the monitor: H.264 up to 720p is decoded by the hardware and goes to the desktop as it is. The
   monitor stays black as long as the app is open, whatever the output setting, and a video never moves to the small screen
   by itself. Playback runs in a program of its own; Esc held for 3 seconds always quits. Channels whose playlist comes

@@ -392,6 +392,63 @@ void test_fuzz() {
   CHECK(true);
 }
 
+// Numbers no provider should send. The sanitizer build stops at any overflow.
+void test_absurd_numbers() {
+  const std::string text = "A guide text that is much longer than four letters, \xC3\xA4 \xF0\x9F\x93\xBA";
+  CHECK(iptv::base64_decode("QSBndWlkZSB0ZXh0IHRoYXQgaXMgbXVjaCBsb25nZXIgdGhhbiBmb3VyIGxldHRlcnMsIMOkIPCfk7o=") == text);
+
+  auto live = iptv::parse_xtream_streams(
+      R"J([{"stream_id":1,"name":"A","tv_archive":1,"tv_archive_duration":30000},
+          {"stream_id":2,"name":"B","tv_archive":1,"tv_archive_duration":"4294967296","num":99999999999},
+          {"stream_id":3,"name":"C","tv_archive":1,"tv_archive_duration":-5,"num":1e300}])J", Kind::Live);
+  CHECK(live.ok() && live.value.size() == 3);
+  CHECK(live.value[0].archive_days == iptv::kMaxArchiveDays && live.value[1].archive_days == iptv::kMaxArchiveDays);
+  CHECK(live.value[2].archive_days == 0 && live.value[2].num == 0 && live.value[1].num > 0);
+
+  auto films = iptv::parse_xtream_streams(
+      R"J([{"stream_id":1,"name":"A","episode_run_time":99999999},{"stream_id":2,"name":"B","episode_run_time":"9223372036854775807"},
+          {"stream_id":3,"name":"C","episode_run_time":90}])J", Kind::Movie);
+  CHECK(films.ok() && films.value[0].duration_s == 0 && films.value[1].duration_s == 0 && films.value[2].duration_s == 5400);
+  for (const char* info : {R"J({"info":{"duration_secs":99999999999}})J", R"J({"info":{"duration":"999999:00:00"}})J",
+                           R"J({"info":{"episode_run_time":9223372036854775807}})J"}) {
+    auto m = iptv::parse_xtream_vod_info(info, iptv::Entry());
+    CHECK(m.ok() && m.value.duration_s == 0);
+  }
+  CHECK(iptv::duration_text(2147483647) == "596523h 14m" && iptv::duration_text(5429) == "1h 30m" && iptv::duration_text(5430) == "1h 31m");
+
+  auto pl = iptv::parse_m3u(
+      "#EXTM3U\n#EXTINF:-1 tvg-chno=\"2147483647\" catchup=\"shift\" catchup-days=\"99999999999\",A\nhttp://x/1\n"
+      "#EXTINF:-1 catchup-days=\"30000\",B\nhttp://x/2\n#EXTINF:-1 timeshift=\"7\",C\nhttp://x/3\n");
+  CHECK(pl.ok() && pl.value.live.size() == 3);
+  CHECK(pl.value.live[0].num == 1 && pl.value.live[1].num == 2);
+  CHECK(pl.value.live[0].archive_days == iptv::kMaxArchiveDays && pl.value.live[1].archive_days == iptv::kMaxArchiveDays &&
+        pl.value.live[2].archive_days == 7);
+
+  CHECK(iptv::parse_server_time("-2147483648-01-01 00:00:00") == 0 && iptv::parse_server_time("2026--2147483648-01 00:00:00") == 0);
+  auto acc = iptv::parse_xtream_account(R"J({"user_info":{"auth":1,"status":"Active","exp_date":"-9223372036854775808"}})J");
+  CHECK(acc.ok() && acc.value.expires == 0);
+
+  // The past programmes of a channel with an absurd archive, also when it comes from elsewhere than a parser.
+  const long long now = std::time(nullptr);
+  MapHttp http;
+  http.pages["action=get_simple_data_table"] =
+      R"J({"epg_listings":[{"title":"UGFzdA==","start_timestamp":)J" + std::to_string(now - 7200) + R"J(,"stop_timestamp":)J" +
+      std::to_string(now - 3600) + R"J(,"has_archive":1},{"title":"SHVnZQ==","start_timestamp":5,"stop_timestamp":9223372036854775807}]})J";
+  store::Profile prof;
+  prof.server = "h";
+  prof.username = "u";
+  iptv::Source src(http, prof);
+  src.set_epg_offset(60);
+  iptv::Entry ch;
+  ch.id = "1";
+  ch.archive = true;
+  for (int days : {30000, 2147483647}) {
+    ch.archive_days = days;
+    auto arc = src.archive(ch);
+    CHECK(arc.ok() && arc.value.size() == 1 && arc.value[0].title == "Past");
+  }
+}
+
 void test_store() {
   char tmpl[] = "/tmp/smartzeros_store_XXXXXX";
   const std::string dir = mkdtemp(tmpl);
@@ -609,6 +666,7 @@ int main() {
   test_redact();
   test_variant();
   test_fuzz();
+  test_absurd_numbers();
   test_store();
   test_format();
   test_pictures();

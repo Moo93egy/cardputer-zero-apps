@@ -113,7 +113,7 @@ bool entry_parse(const json& j, iptv::Entry& e) {
   e.series_name = str(j, "sn");
   e.genre = str(j, "g");
   e.num = num(j, "num", 0);
-  e.archive_days = num(j, "arc", 0);
+  e.archive_days = std::clamp(num(j, "arc", 0), 0, iptv::kMaxArchiveDays);
   e.archive = e.archive_days > 0;
   e.year = num(j, "y", 0);
   e.rating = dbl(j, "r");
