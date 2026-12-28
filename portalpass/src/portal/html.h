@@ -69,7 +69,7 @@ struct Page {
 
 // Cisco controllers: does what the script of their sample page does when the button is pressed. Finds the
 // address the form goes to, fills redirect_url, and pairs hidden user name and password boxes with the
-// visible ones ("Last name", "Visitor ID"). False: not such a form.
+// visible ones ("Family name", "Badge number"). False: not such a form.
 bool prepare_cisco_form(const Page& page, Form& form);
 Page parse_page(const std::string& html, const std::string& url);
 std::string decode_entities(const std::string& s);

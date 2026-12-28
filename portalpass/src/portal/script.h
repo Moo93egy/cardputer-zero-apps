@@ -6,7 +6,7 @@
 
 namespace portalpass::portal {
 
-// One piece of a value a page's script puts together, for example the letters of the last name, at most 11.
+// One piece of a value a page's script puts together, for example the first letters of a name.
 struct Piece {
   struct Step {
     enum class Do { Replace, Cut, Lower, Upper, Trim };
@@ -37,6 +37,6 @@ std::vector<Assignment> assignments(const std::string& js, const std::string& na
 bool read_recipe(const std::string& js, const Assignment& from, const std::map<std::string, std::string>& boxes, Recipe& out);
 
 std::string cook(const Recipe& r, const std::map<std::string, std::string>& values);
-std::string describe(const Recipe& r);  // "lastname (changed) + visitid"
+std::string describe(const Recipe& r);  // "family (changed) + badge"
 
 }  // namespace portalpass::portal

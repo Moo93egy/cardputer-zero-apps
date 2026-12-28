@@ -319,61 +319,61 @@ void test_flows() {
   }
 }
 
-// A controller's page whose visible boxes are copied into hidden ones, as seen on a guest network.
-const char* kVisitor = R"H(<html><head><title>Guest Portal</title><script>
+// A controller's page whose visible boxes are copied into hidden ones.
+const char* kCopied = R"H(<html><head><title>Guest Portal</title><script>
 function submitAction(){
   var link = document.location.href; var redirectUrl = "";
   if (document.forms[0].action == "") { document.forms[0].action = args.switch_url; }
   document.forms[0].redirect_url.value = redirectUrl;
-  document.forms[0].password.value = document.forms[0].visitid.value;
+  document.forms[0].password.value = document.forms[0].badge.value;
   // letters only
   var username = document.getElementById("ln").value.replace(/[^a-z]/gi, '');
-  if (username.length > 11)
-    username = username.substring(0, 11);
-  document.forms[0].username.value = username + document.forms[0].visitid.value;
+  if (username.length > 9)
+    username = username.substring(0, 9);
+  document.forms[0].username.value = username + document.forms[0].badge.value;
   document.forms[0].buttonClicked.value = 4;
   document.forms[0].submit();
 }</script></head><body><form method="post" action="%A%">
 <input type="hidden" name="buttonClicked" value="0"><input type="hidden" name="redirect_url" value=""><input type="hidden" name="err_flag" value="0">
-Last name: <input type="text" name="lastname" id="ln"> Visitor ID: <input type="text" name="visitid">
-<label><input type="checkbox" id="ok"> I accept terms and conditions</label><input type="submit" name="Submit" value="Submit" onclick="submitAction()">
+Family name: <input type="text" name="family" id="ln"> Badge number: <input type="text" name="badge">
+<label><input type="checkbox" id="ok"> I accept the rules</label><input type="submit" name="Submit" value="Submit" onclick="submitAction()">
 <input type="hidden" name="username"><input type="hidden" name="password"></form></body></html>)H";
 
-std::string visitor_page(const std::string& action) {
-  std::string h = kVisitor;
+std::string copied_page(const std::string& action) {
+  std::string h = kCopied;
   return h.replace(h.find("%A%"), 3, action);
 }
 
-void test_visitor_page() {
+void test_copied_page() {
   const std::string url = "https://guest.example/login.html?redirect=http://check.example/a?b=1";
   {
     Table t;
     t.redirect(k204, url);
-    t.page("GET " + url, visitor_page("javascript:submitAction()"));
-    t.page("POST " + url, visitor_page("javascript:submitAction()"));
+    t.page("GET " + url, copied_page("javascript:submitAction()"));
+    t.page("POST " + url, copied_page("javascript:submitAction()"));
     portal::Engine e(env_of(t));
     auto s = e.check();
     CHECK(s.kind == Kind::SignIn && s.sign_in_form() && s.sign_in_form()->action == url && s.sign_in_form()->is_login());
-    CHECK(s.sign_in_form()->inputs[5].type == "checkbox" && s.sign_in_form()->key(5) == "#5" && s.sign_in_form()->inputs[5].label == "I accept terms and conditions");
-    s = e.submit(s, {{"lastname", "O'Smithson-Longname"}, {"visitid", "998877"}, {"#5", "1"}}, 6);
+    CHECK(s.sign_in_form()->inputs[5].type == "checkbox" && s.sign_in_form()->key(5) == "#5" && s.sign_in_form()->inputs[5].label == "I accept the rules");
+    s = e.submit(s, {{"family", "O'Smithson-Longname"}, {"badge", "445566"}, {"#5", "1"}}, 6);
     std::string sent;
     for (const auto& q : t.asked) if (q.method == "POST") sent = q.body;
-    CHECK(sent == "buttonClicked=4&redirect_url=http%3A%2F%2Fcheck.example%2Fa%3Fb%3D1&err_flag=0&lastname=O%27Smithson-Longname&visitid=998877&Submit=Submit&username=OSmithsonLo998877&password=998877");
+    CHECK(sent == "buttonClicked=4&redirect_url=http%3A%2F%2Fcheck.example%2Fa%3Fb%3D1&err_flag=0&family=O%27Smithson-Longname&badge=445566&Submit=Submit&username=OSmithson445566&password=445566");
     CHECK(s.kind == Kind::SignIn && has(s.message, "asks for the sign-in again"));
     const std::string r = e.report(s, {});
-    CHECK(has(r, "function submitAction()") && has(r, "action=javascript:submitAction()") && !has(r, "Smithson") && !has(r, "998877"));
+    CHECK(has(r, "function submitAction()") && has(r, "action=javascript:submitAction()") && !has(r, "Smithson") && !has(r, "445566"));
   }
   {  // the controller's address comes in the link
     const std::string u = "https://guest.example/p?switch_url=https%3A%2F%2F192.0.2.1%2Flogin.html&redirect=x";
-    auto p = portal::parse_page(visitor_page(""), u);
+    auto p = portal::parse_page(copied_page(""), u);
     CHECK(portal::prepare_cisco_form(p, p.forms[0]) && p.forms[0].action == "https://192.0.2.1/login.html");
-    p = portal::parse_page(visitor_page("/login.html"), u);
+    p = portal::parse_page(copied_page("/login.html"), u);
     CHECK(portal::prepare_cisco_form(p, p.forms[0]) && p.forms[0].action == "https://guest.example/login.html");
   }
   const auto loose = portal::parse_page("<form><p>Rules<p><input type=checkbox id=a> I accept <a href=/t>the terms</a><p>Name<input name=n></form>", url);
   CHECK(loose.forms[0].inputs[0].label == "I accept the terms" && loose.forms[0].inputs[1].label == "Name");
   {  // the script writes the address when the page opens; without one in the link browsers go to "undefined"
-    std::string h = visitor_page("javascript:none()");
+    std::string h = copied_page("javascript:none()");
     h.replace(h.find("function submitAction"), 0, "function load(){ document.forms[0].action = args.switch_url; }\n");
     auto p = portal::parse_page(h, url);
     CHECK(portal::prepare_cisco_form(p, p.forms[0]) && p.forms[0].action == "https://guest.example/undefined" && !p.forms[0].guessed);
@@ -381,7 +381,7 @@ void test_visitor_page() {
     CHECK(portal::prepare_cisco_form(p, p.forms[0]) && p.forms[0].action == "https://192.0.2.1/login.html");
     h.replace(h.find("username + document"), 8, "md5(username)");
     p = portal::parse_page(h, url);
-    CHECK(portal::prepare_cisco_form(p, p.forms[0]) && p.forms[0].guessed && portal::describe(p.forms[0].find("username")->recipe) == "lastname");
+    CHECK(portal::prepare_cisco_form(p, p.forms[0]) && p.forms[0].guessed && portal::describe(p.forms[0].find("username")->recipe) == "family");
   }
   {  // how values are put together
     const std::map<std::string, std::string> boxes = {{"a", "a"}, {"b", "b"}, {"idb", "b"}}, typed = {{"a", " Ann-Lee "}, {"b", "77"}};
@@ -443,7 +443,7 @@ int main() {
   test_page();
   test_scripts();
   test_quirks();
-  test_visitor_page();
+  test_copied_page();
   test_redaction();
   test_network_text();
   test_demo_flow();

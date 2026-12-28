@@ -72,7 +72,7 @@ set it in the Zero's Wi-Fi settings, there is no page.
 
 ## Limits
 
-- Tested on one real network (Cisco, for visitors), where 0.1.2 signs in. Everything else is tested against
+- 0.1.2 signs in on one real network with a Cisco controller. Everything else is tested against
   simulated portals only.
 - Sign-in with a Google or Microsoft account works at best in Chromium.
 - IPv4 only.

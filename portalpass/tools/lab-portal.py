@@ -40,18 +40,18 @@ b.onclick = go; b.onkeydown = e => { if (e.key == 'Enter') go(); };
 </script></body></html>"""
 
 
-# Like the page of a Cisco controller for visitors: the form has no address, a script fills the hidden boxes.
+# Like the page of a Cisco controller that copies boxes: the form has no address, a script fills the hidden boxes.
 CISCO = """<html><head><title>Lab Works Guest Portal</title><script>
 function submitAction() { const f = document.forms[0];
   if (!document.getElementById('ok').checked) { alert('Please accept the terms'); return; }
   f.redirect_url.value = location.href.split('redirect=')[1] || ''; 
-  let user = f.lastname.value.replace(/[^a-z]/g, ''); if (user.length > 5) user = user.substring(0, 5);
-  f.username.value = user + f.visitid.value; f.password.value = f.visitid.value;
+  let user = f.family.value.replace(/[^a-z]/g, ''); if (user.length > 5) user = user.substring(0, 5);
+  f.username.value = user + f.badge.value; f.password.value = f.badge.value;
   f.buttonClicked.value = 4; f.action = ''; f.submit(); }
 </script></head><body>%s<form method="post" action="javascript:submitAction()">
 <input type="hidden" name="buttonClicked" value="0"><input type="hidden" name="redirect_url" value=""><input type="hidden" name="err_flag" value="0">
-<p>Last name: <input type="text" name="lastname"></p><p>Visitor ID: <input type="text" name="visitid"></p>
-<p><input type="checkbox" id="ok"> I accept terms and conditions</p><input type="submit" name="Submit" value="Submit">
+<p>Family name: <input type="text" name="family"></p><p>Badge number: <input type="text" name="badge"></p>
+<p><input type="checkbox" id="ok"> I accept the rules</p><input type="submit" name="Submit" value="Submit">
 <input type="hidden" name="username"><input type="hidden" name="password"></form></body></html>"""
 
 
