@@ -386,10 +386,13 @@ static void test_old_name() {
     std::ofstream(home / p) << text;
   };
   std::string text;
+  const std::string log = "12:24:35 I ZeroFlasher 0.1.3 starting, data in " + (home / ".config/zeroflasher").string() + "\n12:24:36 I bye\n";
   put("ZeroFlasher/backups/a.bin", "backup");
   CHECK_EQ(adopt_old_name(home.string()), std::string());  // never ran: not our folder
-  CHECK(fs::exists(home / "ZeroFlasher/backups/a.bin"));
-  put(".config/zeroflasher/zeroflasher.log", "x");
+  put(".config/zeroflasher/zeroflasher.log", "Zero Flasher 1.0 started\n");  // another app with the same names
+  CHECK_EQ(adopt_old_name(home.string()), std::string());
+  CHECK(fs::exists(home / "ZeroFlasher/backups/a.bin") && !fs::exists(home / "ESP32Flasher"));
+  put(".config/zeroflasher/zeroflasher.log", log);
   put(".config/zeroflasher/settings.json", "{\"last_dir\": \"" + (home / "ZeroFlasher/backups").string() + "\"}");
   fs::create_directories(home / "ESP32Flasher");
   CHECK(!adopt_old_name(home.string()).empty());
@@ -401,7 +404,7 @@ static void test_old_name() {
   fs::remove_all(home);
   put("ZeroFlasher/a.bin", "old");
   put("ESP32Flasher/a.bin", "new");
-  put(".config/zeroflasher/zeroflasher.log", "x");
+  put(".config/zeroflasher/zeroflasher.log", log);
   adopt_old_name(home.string());
   CHECK(read_file((home / "ESP32Flasher/a.bin").string(), text, 100) && text == "new");
   CHECK(read_file((home / "ZeroFlasher/a.bin").string(), text, 100) && text == "old");

@@ -171,8 +171,10 @@ std::string adopt_old_name(const std::string& home) {
   const fs::path old_settings = home + "/.config/zeroflasher", settings = home + "/.config/esp32flasher";
   const fs::path old_files = home + "/ZeroFlasher", files = home + "/ESP32Flasher";
   std::error_code ec;
-  // The log is there after every start of the old version.
-  if (exists(settings.string()) || !fs::is_regular_file(old_settings / "zeroflasher.log", ec)) return "";
+  // Another app may be called Zero Flasher and use the same folders. Every start of ours wrote this line to its log.
+  std::string log;
+  if (exists(settings.string()) || !read_file((old_settings / "zeroflasher.log").string(), log, 4 << 20)) return "";
+  if (log.find(" starting, data in " + old_settings.string() + "\n") == std::string::npos) return "";
   std::string done;
   // An empty folder of the new name is no reason to leave the files behind. This fails when it isn't empty.
   fs::remove(files, ec);
