@@ -64,7 +64,7 @@ curl -fLo /tmp/podshelf.deb https://raw.githubusercontent.com/Moo93egy/cardputer
 curl -fLo /tmp/finch-jellyfin.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/finch-jellyfin_0.3.1_arm64.deb && sudo apt install -y /tmp/finch-jellyfin.deb
 ```
 
-**IPTV SmartZeros** 0.4.1, also in the store
+**IPTV SmartZeros** 0.4.2, the store has 0.4.1
 
 ```sh
 curl -fLo /tmp/iptv-smartzeros.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/iptv-smartzeros_0.4.1_arm64.deb && sudo apt install -y /tmp/iptv-smartzeros.deb
