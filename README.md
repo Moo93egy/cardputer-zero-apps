@@ -137,10 +137,10 @@ curl -fLo /tmp/esp32flasher.deb https://raw.githubusercontent.com/Moo93egy/cardp
 curl -fLo /tmp/fieldrack.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/938903922da1415a30420bc780abc2344659114f/dist/fieldrack_0.6.0_arm64.deb && sudo apt install -y /tmp/fieldrack.deb
 ```
 
-**ZeroRouter** 2.2.0, 0.1.1 is in store review
+**ZeroRouter** 2.2.1, 0.1.1 is in store review
 
 ```sh
-curl -fLo /tmp/zerorouter.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/38eeded06767818f8c46b7e8ef4b708827380770/dist/zerorouter_2.2.0_arm64.deb && sudo apt install -y /tmp/zerorouter.deb
+curl -fLo /tmp/zerorouter.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/bff5376c89146a0722ada2ceaff8e2981506acbb/dist/zerorouter_2.2.1_arm64.deb && sudo apt install -y /tmp/zerorouter.deb
 ```
 
 **Zutty** 0.1.1, store review pending
