@@ -12,6 +12,7 @@
 | Beyond Earth | `beyond-earth/` | beyond-earth | BYND | yes |
 | Dirt Duel | `dirt-duel/` | dirt-duel | DIRT | yes |
 | ZeroKick | `soccer/` | zerokick | KICK | yes |
+| Zero Eleven | `zero-eleven/` | zeroeleven | ELVN | yes |
 | ZLC | `zlc/` | zlc | ZLCP | yes |
 | CloudStream ZR | `cloudstream-zr/` | cloudstream-zr | CSZR | in review |
 | LabDash | `homelab-dashboard/` | labdash | LDSH | not submitted |

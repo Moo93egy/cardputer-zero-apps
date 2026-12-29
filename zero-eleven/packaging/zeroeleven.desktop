@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Zero Eleven
+Comment=Eleven against eleven, football in 3D
+Exec=/usr/share/APPLaunch/bin/zeroeleven
+Terminal=false
+Icon=share/images/zeroeleven.png
+Type=Application
+Categories=Game;

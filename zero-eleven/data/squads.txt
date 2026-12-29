@@ -1,0 +1,724 @@
+# The squads, from the lists on Wikipedia's team pages in December 2026 (players called up in the last year count too,
+# so the newest list is not always followed one to one). The ratings are this project's own estimates.
+# Edit this file and run tools/make_squads.py, then build. A line: number, role, rating with an optional gift, name with Z- in front.
+# Gifts: p pace, s shot, c passes, t tackles, d dribbles.
+
+= MAR | Morocco | 0 | C1272D,006233,C1272D | F4F4F4,F4F4F4,F4F4F4 | 4-3-3
+1 GK 85 Z-Bounou
+12 GK 73 Z-Munir
+2 RB 88p Z-Hakimi
+3 LB 81 Z-Mazraoui
+5 CB 80 Z-Aguerd
+14 CB 77 Z-Issa Diop
+25 CB 74 Z-Halhal
+26 LB 76 Z-Salah-Eddine
+6 DM 80 Z-Bouaddi
+24 CM 80 Z-El Aynaoui
+23 AM 81c Z-El Khannouss
+18 CM 76 Z-Targhalline
+15 CM 75 Z-El Mourabet
+10 RW 85d Z-Brahim Díaz
+17 LW 82d Z-Ezzalzouli
+19 ST 81s Z-En-Nesyri
+16 RW 77p Z-Yassine
+21 ST 76 Z-Zabiri
+
+= SEN | Senegal | 0 | F6F6F0,F6F6F0,F6F6F0 | 11864A,11864A,11864A | 4-3-3
+1 GK 77 Z-Yehvann Diouf
+23 GK 76 Z-Diaw
+3 CB 83 Z-Koulibaly
+19 CB 80 Z-Niakhaté
+25 LB 80p Z-Malick Diouf
+2 RB 77 Z-Diatta
+27 CB 75 Z-Malang Sarr
+5 DM 80t Z-Idrissa Gueye
+26 CM 82 Z-Pape Gueye
+17 CM 82 Z-Matar Sarr
+8 CM 82c Z-Lamine Camara
+6 CM 79 Z-Diarra
+10 AM 84d Z-Iliman Ndiaye
+11 ST 83p Z-Nicolas Jackson
+18 RW 85p Z-Ismaila Sarr
+13 LW 83s Z-Mané
+20 LW 79d Z-Mbaye
+9 ST 77 Z-Boulaye Dia
+
+= EGY | Egypt | 0 | CE1126,F4F4F4,1A1A1A | F4F4F4,1A1A1A,F4F4F4 | 4-3-3
+1 GK 78 Z-Shobeir
+23 GK 77 Z-El Shenawy
+3 RB 76 Z-Hany
+6 CB 77 Z-Abdelmonem
+5 CB 76 Z-Rabia
+13 LB 76 Z-Fatouh
+4 CB 73 Z-Abdelmaguid
+15 LB 72 Z-Hafez
+19 DM 77t Z-Attia
+17 DM 74 Z-Lasheen
+8 CM 78 Z-Ashour
+25 RW 79c Z-Zizo
+10 RW 88s Z-Salah
+22 ST 85p Z-Marmoush
+7 LW 78 Z-Trézéguet
+20 LW 77d Z-Ibrahim Adel
+14 ST 77s Z-Mostafa Mohamed
+12 RW 75 Z-Hassan
+
+= ALG | Algeria | 0 | F4F4F4,F4F4F4,F4F4F4 | 0B7A43,0B7A43,0B7A43 | 4-3-3
+1 GK 74 Z-Mastil
+16 GK 72 Z-Benbot
+21 CB 80 Z-Bensebaini
+15 LB 82d Z-Aït-Nouri
+14 RB 77 Z-Belghali
+5 CB 74 Z-Belaïd
+4 CB 73 Z-Touba
+3 CB 72 Z-Abada
+19 DM 79c Z-Bentaleb
+6 CM 76 Z-Zorgane
+8 CM 80 Z-Chaïbi
+10 AM 82d Z-Maza
+20 DM 76 Z-Zerrouki
+13 CM 77 Z-Abdelli
+11 LW 82p Z-Amoura
+9 ST 82 Z-Gouiri
+7 RW 80d Z-Hadj Moussa
+18 LW 75 Z-Boulbina
+
+= NGA | Nigeria | 0 | 0B8A4A,F4F4F4,0B8A4A | F4F4F4,0B8A4A,F4F4F4 | 4-4-2
+23 GK 74 Z-Nwabali
+16 GK 74 Z-Okonkwo
+2 RB 80 Z-Aina
+21 CB 81t Z-Bassey
+5 CB 77 Z-Fredrick
+6 CB 74 Z-Ajayi
+3 LB 76 Z-Onyemaechi
+12 RB 75 Z-Osayi-Samuel
+4 DM 79t Z-Ndidi
+17 CM 82c Z-Iwobi
+14 CM 74 Z-Yusuf
+10 CM 75 Z-Dele-Bashiru
+18 DM 76 Z-Nnadi
+15 LW 78p Z-Simon
+11 RW 74 Z-Usor
+22 ST 79 Z-Akor Adams
+9 ST 77s Z-Arokodare
+19 ST 77 Z-Awoniyi
+
+= CIV | Ivory Coast | 0 | F47C20,F4F4F4,0B8A4A | F4F4F4,F4F4F4,F4F4F4 | 4-3-3
+1 GK 78 Z-Fofana
+23 GK 76 Z-Lafont
+17 RB 75 Z-Zogbé
+21 CB 82 Z-Ndicka
+2 CB 81 Z-Diomandé
+5 CB 80 Z-Solet
+22 LB 77 Z-Ouattara
+7 LB 76 Z-Kamara
+18 DM 80t Z-Sangaré
+8 CM 80 Z-Kessié
+4 CM 78 Z-Inao Oulaï
+13 CM 76 Z-Yalcouyé
+15 RW 83d Z-Amad Diallo
+10 LW 84p Z-Yan Diomande
+24 LW 79p Z-Touré
+19 RW 78 Z-Pépé
+14 ST 76 Z-Diakité
+12 ST 77 Z-Wahi
+
+= JPN | Japan | 1 | 1B2A78,F4F4F4,1B2A78 | F4F4F4,1B2A78,F4F4F4 | 3-4-3
+1 GK 79 Z-Zion Suzuki
+23 GK 74 Z-Hayakawa
+4 CB 79 Z-Itakura
+21 CB 81 Z-Hiroki Ito
+5 CB 77 Z-Watanabe
+16 CB 77 Z-Machida
+3 CB 76 Z-Seko
+2 RB 77 Z-Sugawara
+24 DM 80t Z-Kaishu Sano
+17 CM 79c Z-Tanaka
+27 CM 75 Z-Matsuki
+14 RM 79p Z-Junya Ito
+10 RM 80 Z-Doan
+13 LM 80 Z-Nakamura
+20 RW 83d Z-Kubo
+8 LW 79 Z-Minamino
+19 ST 77 Z-Ogawa
+11 LW 77p Z-Maeda
+
+= KOR | South Korea | 1 | E0313B,1A1A1A,E0313B | F4F4F4,2A2A6A,F4F4F4 | 4-2-3-1
+1 GK 75 Z-Kim Seung-gyu
+21 GK 76 Z-Jo Hyeon-woo
+4 CB 85t Z-Kim Min-jae
+3 CB 75 Z-Lee Han-beom
+22 RB 77 Z-Seol Young-woo
+2 LB 73 Z-Lee Myung-jae
+15 RB 71 Z-Choi Jun
+16 DM 73 Z-Park Jin-seob
+6 CM 79c Z-Hwang In-beom
+8 CM 72 Z-Kim Bong-soo
+10 AM 79 Z-Lee Jae-sung
+19 RW 84d Z-Lee Kang-in
+11 LW 79p Z-Hwang Hee-chan
+23 LW 76 Z-Eom Ji-sung
+14 RW 76 Z-Lee Dong-gyeong
+7 ST 84s Z-Son Heung-min
+18 ST 79 Z-Oh Hyeon-gyu
+9 ST 74 Z-Oh Se-hun
+
+= IRN | Iran | 1 | F4F4F4,F4F4F4,F4F4F4 | D8262C,D8262C,D8262C | 4-4-2
+1 GK 75 Z-Niazmand
+12 GK 70 Z-Khalifeh
+2 RB 73 Z-Hardani
+14 RB 73 Z-Yousefi
+4 CB 72 Z-Fallah
+5 CB 72 Z-Hazbavi
+33 CB 71 Z-Aghasi
+19 CB 73 Z-Nemati
+21 LB 73 Z-Noorafkan
+6 DM 76 Z-Ezatolahi
+16 CM 74 Z-Ghorbani
+15 CM 71 Z-Razzaghinia
+7 AM 73 Z-Hosseinnejad
+8 LM 76p Z-Mohebi
+10 RM 73 Z-M. Mohebi
+18 ST 75 Z-Hosseinzadeh
+20 ST 80s Z-Azmoun
+24 ST 73 Z-Eckert
+
+= KSA | Saudi Arabia | 1 | 0B7A43,0B7A43,0B7A43 | F4F4F4,F4F4F4,0B7A43 | 4-3-3
+1 GK 75 Z-Al-Owais
+21 GK 74 Z-Al-Aqidi
+12 RB 76 Z-Abdulhamid
+5 CB 75 Z-Al-Tambakti
+4 CB 73 Z-Al-Amri
+3 CB 71 Z-Lajami
+13 LB 73 Z-Boushal
+2 LB 71 Z-Al-Harbi
+8 DM 73 Z-Al-Khaibari
+23 CM 74 Z-Kanno
+6 CM 72 Z-N. Al-Dawsari
+7 CM 77c Z-Al-Juwayr
+18 AM 72 Z-Al-Johani
+10 LW 79d Z-S. Al-Dawsari
+17 RW 73 Z-Abu Al-Shamat
+9 ST 76 Z-Al-Buraikan
+11 ST 73 Z-Al-Shehri
+14 LW 73 Z-Al-Hamdan
+
+= AUS | Australia | 1 | F7B90F,0B5D3B,F4F4F4 | 17324D,17324D,17324D | 3-4-3
+18 GK 74 Z-Beach
+12 GK 73 Z-Gauci
+19 CB 77 Z-Souttar
+3 CB 77 Z-Circati
+25 CB 75 Z-L. Herrington
+6 CB 71 Z-Geria
+4 RB 74 Z-Italiano
+16 LB 74 Z-Behich
+5 LB 73 Z-Bos
+14 CM 76 Z-McGree
+8 CM 75 Z-Metcalfe
+24 DM 73 Z-Okon-Engstler
+23 CM 69 Z-Klein
+10 RW 78p Z-Irankunda
+11 LW 72 Z-Younis
+13 LW 72d Z-Arzani
+9 ST 74 Z-K. Yengi
+26 ST 74 Z-T. Yengi
+
+= IRQ | Iraq | 1 | 0A7D46,0A7D46,0A7D46 | F4F4F4,1A1A1A,F4F4F4 | 4-4-2
+12 GK 70 Z-Al-Rekabe
+22 GK 73 Z-Basil
+3 RB 70 Z-Maknzi
+4 CB 70 Z-Amer
+5 CB 72 Z-Hashim
+24 CB 69 Z-Rasheed
+15 LB 71 Z-Yahya
+2 RB 70 Z-Al-Imam
+16 DM 74 Z-Al-Ammari
+10 CM 75c Z-Iqbal
+20 CM 72 Z-Sher
+6 CM 70 Z-Ismail
+8 RM 75 Z-Bayesh
+21 LM 74 Z-Farji
+11 RM 71 Z-Gwargis
+9 ST 74 Z-Ali Al-Saedi
+18 ST 76s Z-Aymen Hussein
+13 ST 69 Z-Saif Rasheed
+
+= FRA | France | 2 | 21304D,F4F4F4,D8262C | F4F4F4,21304D,F4F4F4 | 4-2-3-1
+16 GK 87 Z-Maignan
+1 GK 77 Z-Restes
+20 RB 86 Z-Koundé
+4 CB 87t Z-Upamecano
+15 CB 85 Z-Konaté
+17 CB 89 Z-Saliba
+3 LB 79 Z-Truffert
+19 LB 84p Z-Theo Hernandez
+8 DM 86t Z-Tchouaméni
+18 CM 85 Z-Zaïre-Emery
+13 CM 83 Z-Koné
+14 CM 82 Z-Rabiot
+11 RW 90d Z-Olise
+9 AM 85d Z-Cherki
+7 RW 90d Z-Dembélé
+12 LW 86p Z-Barcola
+22 LW 87d Z-Doué
+10 ST 92p Z-Mbappé
+
+= ESP | Spain | 2 | C60B1E,1B2A5A,C60B1E | 23B5B0,23B5B0,23B5B0 | 4-3-3
+23 GK 86 Z-Unai Simón
+1 GK 87 Z-Raya
+12 RB 84 Z-Porro
+5 CB 87 Z-Cubarsí
+4 CB 84 Z-Huijsen
+14 CB 82 Z-Laporte
+22 LB 85 Z-Cucurella
+2 CB 81 Z-Pubill
+18 DM 86 Z-Zubimendi
+13 DM 89c Z-Rodri
+20 CM 91c Z-Pedri
+8 CM 86 Z-Fabián Ruiz
+6 CM 85 Z-Merino
+10 RW 92d Z-Yamal
+17 LW 87p Z-Nico Williams
+15 LW 84 Z-Baena
+21 ST 86 Z-Oyarzabal
+7 ST 84 Z-Ferran Torres
+
+= ENG | England | 2 | F4F4F4,1B2550,F4F4F4 | C8202B,F4F4F4,C8202B | 4-2-3-1
+1 GK 83 Z-Pickford
+13 GK 80 Z-Trafford
+2 RB 84c Z-Alexander-Arnold
+5 CB 84 Z-Konsa
+6 CB 81 Z-Quansah
+15 CB 80 Z-Burn
+3 LB 82 Z-Lewis Hall
+14 LB 80p Z-Spence
+4 DM 89 Z-Rice
+8 CM 85 Z-Anderson
+10 AM 89 Z-Bellingham
+7 AM 83 Z-Gibbs-White
+17 AM 84 Z-Rogers
+21 LW 84d Z-Eze
+11 LW 84p Z-Gordon
+20 RW 79p Z-Ngumoha
+9 ST 91s Z-Kane
+19 ST 81 Z-Calvert-Lewin
+
+= GER | Germany | 2 | F4F4F4,1A1A1A,F4F4F4 | 1F3A5F,1F3A5F,1F3A5F | 4-2-3-1
+1 GK 84 Z-ter Stegen
+12 GK 79 Z-Urbig
+6 RB 88c Z-Kimmich
+4 CB 85 Z-Tah
+15 CB 86 Z-Schlotterbeck
+2 CB 81 Z-Thiaw
+11 LB 82 Z-Brown
+18 LB 79 Z-Mittelstädt
+5 DM 86 Z-Pavlovic
+8 CM 83 Z-Nmecha
+14 CM 80 Z-Bischof
+17 AM 89d Z-Wirtz
+22 RW 82d Z-Karl
+20 LW 81p Z-El Mala
+10 RW 79 Z-Gruda
+7 ST 84 Z-Havertz
+9 ST 79 Z-Füllkrug
+19 LW 76 Z-Scherhant
+
+= POR | Portugal | 2 | B01020,0A6B3B,B01020 | F4F4F4,F4F4F4,F4F4F4 | 4-3-3
+1 GK 87 Z-Diogo Costa
+12 GK 78 Z-Rui Silva
+2 RB 83 Z-Dalot
+4 CB 81 Z-António Silva
+5 CB 88 Z-Rúben Dias
+3 CB 83 Z-Inácio
+13 CB 80 Z-Veiga
+19 LB 90p Z-Nuno Mendes
+20 LB 84 Z-Cancelo
+21 DM 82c Z-Rúben Neves
+15 CM 89 Z-João Neves
+23 CM 91c Z-Vitinha
+8 AM 88s Z-Bruno Fernandes
+17 RW 85p Z-Pedro Neto
+16 RW 83d Z-Trincão
+10 LW 82 Z-João Félix
+9 ST 84 Z-Gonçalo Ramos
+7 LW 77p Z-Forbs
+
+= NED | Netherlands | 2 | F36C21,F36C21,F36C21 | F4F4F4,1F3C88,F4F4F4 | 4-3-3
+1 GK 83 Z-Verbruggen
+12 GK 80 Z-Flekken
+22 RB 83p Z-Dumfries
+14 RB 86 Z-J. Timber
+6 CB 83 Z-van Hecke
+15 CB 86p Z-van de Ven
+4 CB 78 Z-van den Berg
+3 LB 80 Z-Maatsen
+2 CB 79 Z-Geertruida
+20 DM 81 Z-Koopmeiners
+8 CM 81c Z-Veerman
+5 CM 80 Z-Q. Timber
+10 CM 85 Z-Reijnders
+7 RW 81 Z-Kluivert
+11 LW 85s Z-Gakpo
+9 LW 81p Z-Summerville
+18 ST 83p Z-Malen
+17 LW 79d Z-Lang
+
+= ITA | Italy | 3 | 1F5FB8,F4F4F4,1F5FB8 | F4F4F4,1F5FB8,F4F4F4 | 3-5-2
+1 GK 89 Z-Donnarumma
+13 GK 83 Z-Vicario
+6 CB 88 Z-Bastoni
+5 CB 86 Z-Calafiori
+3 CB 80 Z-Scalvini
+22 CB 80 Z-Gatti
+4 CB 78 Z-Ahanor
+11 LM 87c Z-Dimarco
+14 RM 82p Z-Palestra
+2 RB 79 Z-Kayode
+8 CM 87 Z-Tonali
+18 CM 87 Z-Barella
+10 DM 81c Z-Fagioli
+12 CM 79 Z-Ricci
+16 CM 78 Z-Pisilli
+9 ST 82 Z-Pio Esposito
+20 ST 81 Z-Scamacca
+21 RW 78 Z-Vergara
+
+= BEL | Belgium | 3 | B8142A,B8142A,B8142A | BFE3F5,F4F4F4,BFE3F5 | 4-2-3-1
+1 GK 85 Z-Lammens
+12 GK 77 Z-Vandevoordt
+21 RB 79 Z-Castagne
+4 CB 77 Z-Mechele
+15 CB 77 Z-Ngoy
+3 CB 80 Z-Theate
+5 LB 82 Z-De Cuyper
+18 LB 78 Z-Seys
+23 DM 80 Z-Raskin
+6 DM 79 Z-Lavia
+8 CM 85 Z-Tielemans
+20 CM 79 Z-Vanaken
+7 AM 86c Z-De Bruyne
+11 LW 88d Z-Doku
+10 LW 85s Z-Trossard
+14 RW 80 Z-Lukebakio
+17 ST 83 Z-De Ketelaere
+22 LW 81d Z-Godts
+
+= CRO | Croatia | 3 | F2F2F2,F2F2F2,1F3C88 | 1B2550,1B2550,1B2550 | 4-3-3
+1 GK 81 Z-Livakovic
+23 GK 78 Z-Kotarski
+2 RB 82 Z-Stanisic
+4 CB 87 Z-Gvardiol
+3 CB 81 Z-Vuskovic
+5 CB 77 Z-Caleta-Car
+13 RB 75 Z-Smolcic
+8 CM 82c Z-Kovacic
+10 CM 83c Z-Modric
+17 CM 83 Z-Petar Sucic
+22 DM 75 Z-Misic
+15 CM 79 Z-Mario Pasalic
+16 AM 82d Z-Baturina
+7 AM 78 Z-Majer
+14 LW 78 Z-Perisic
+19 RW 78 Z-Marco Pasalic
+11 ST 80s Z-Budimir
+20 ST 79 Z-Matanovic
+
+= NOR | Norway | 3 | C8102E,F4F4F4,1B2550 | F4F4F4,1B2550,F4F4F4 | 4-3-3
+1 GK 79 Z-Nyland
+13 GK 74 Z-Selvik
+14 RB 82 Z-Ryerson
+3 CB 80 Z-Ajer
+17 CB 80 Z-Heggem
+4 CB 77 Z-Østigård
+5 LB 79 Z-Møller Wolfe
+16 RB 76 Z-M. H. Pedersen
+8 DM 82 Z-Berge
+6 DM 78 Z-Patrick Berg
+10 CM 88c Z-Ødegaard
+19 AM 77 Z-Aasgaard
+18 CM 75 Z-Horn Myhre
+22 RW 80d Z-Bobb
+20 LW 84p Z-Nusa
+21 LW 81 Z-Schjelderup
+9 ST 93s Z-Haaland
+7 ST 83 Z-Sørloth
+
+= TUR | Turkey | 3 | F4F4F4,F4F4F4,F4F4F4 | D8142A,D8142A,D8142A | 4-2-3-1
+23 GK 81 Z-Çakir
+1 GK 76 Z-Berke Özer
+2 RB 79 Z-Çelik
+3 CB 79 Z-Demiral
+14 CB 78 Z-Bardakci
+15 CB 77 Z-Kabak
+4 CB 73 Z-Topçu
+20 LB 82 Z-Kadioglu
+13 LB 75 Z-Elmali
+10 DM 86c Z-Çalhanoglu
+16 DM 79t Z-Yüksek
+6 CM 82 Z-Kökçü
+5 CM 75 Z-Salih Özcan
+8 AM 88d Z-Güler
+11 AM 81 Z-Can Uzun
+17 RW 79 Z-Akgün
+21 LW 81p Z-Yilmaz
+19 ST 77 Z-Deniz Gül
+
+= SUI | Switzerland | 3 | D52B1E,F4F4F4,D52B1E | F4F4F4,D52B1E,F4F4F4 | 4-2-3-1
+1 GK 86 Z-Kobel
+12 GK 77 Z-Mvogo
+5 CB 85 Z-Akanji
+4 CB 79 Z-Elvedi
+18 CB 75 Z-Cömert
+13 LB 77 Z-Rodriguez
+17 RB 74 Z-Schmidt
+16 RB 76 Z-Athekame
+8 CM 80 Z-Freuler
+6 DM 81t Z-Zakaria
+14 CM 80 Z-Jashari
+20 CM 78 Z-Aebischer
+22 AM 80c Z-Rieder
+9 AM 82 Z-Manzambi
+11 RW 82p Z-Ndoye
+19 LW 80d Z-Vargas
+7 ST 80 Z-Embolo
+10 ST 78 Z-Amdouni
+
+= USA | USA | 4 | F4F4F4,1B2A5A,F4F4F4 | 1B2A5A,1B2A5A,C8202B | 3-4-3
+1 GK 77 Z-Freese
+23 GK 75 Z-Turner
+5 LB 82p Z-Antonee Robinson
+3 CB 81 Z-Richards
+13 CB 78 Z-McKenzie
+12 CB 76 Z-Miles Robinson
+16 RB 77 Z-Freeman
+6 CB 73 Z-Trusty
+2 RB 76 Z-Scally
+4 DM 81t Z-Adams
+8 CM 82 Z-McKennie
+14 CM 77 Z-Tessmann
+17 AM 81 Z-Tillman
+10 LW 85d Z-Pulisic
+21 RW 79p Z-Weah
+11 RW 77 Z-Aaronson
+20 ST 83 Z-Balogun
+19 ST 77 Z-Wright
+
+= MEX | Mexico | 4 | 0B6B45,F4F4F4,C8202B | F6F6F6,6B1F2A,F6F6F6 | 4-3-3
+1 GK 78 Z-Rangel
+12 GK 76 Z-Malagón
+15 RB 76 Z-Reyes
+5 CB 78 Z-Vásquez
+3 CB 77 Z-Montes
+23 LB 76 Z-Gallardo
+20 LB 74 Z-Chávez
+6 DM 78 Z-Lira
+4 DM 79t Z-Álvarez
+8 CM 79c Z-Fidalgo
+7 CM 78 Z-Vargas
+18 RW 77 Z-Alvarado
+10 AM 80d Z-Mora
+11 ST 79 Z-Giménez
+9 ST 79 Z-Raúl Jiménez
+16 LW 79s Z-Quiñones
+19 LW 76 Z-Vega
+14 ST 77 Z-González
+
+= CAN | Canada | 4 | D52B1E,D52B1E,D52B1E | F4F4F4,F4F4F4,F4F4F4 | 4-4-2
+16 GK 74 Z-Crépeau
+1 GK 76 Z-St. Clair
+2 RB 79 Z-Johnston
+5 CB 78p Z-Bombito
+4 CB 75 Z-de Fougerolles
+15 CB 73 Z-Waterman
+22 LB 76 Z-Laryea
+19 LB 85p Z-Davies
+7 CM 79 Z-Eustáquio
+13 CM 78 Z-Saliba
+6 CM 74 Z-Choinière
+8 RB 76 Z-Sigur
+17 RM 79p Z-Buchanan
+20 LM 76 Z-Ahmed
+11 LM 75 Z-Millar
+10 ST 84s Z-Jonathan David
+12 ST 77 Z-Oluwaseyi
+9 ST 78 Z-Promise David
+
+= PAN | Panama | 4 | D21034,D21034,D21034 | F4F4F4,1F3C88,F4F4F4 | 3-4-3
+22 GK 72 Z-Mosquera
+12 GK 72 Z-Mejía
+23 RB 76 Z-Murillo
+16 CB 74 Z-Andrade
+3 CB 73 Z-Córdoba
+4 CB 72 Z-Escobar
+2 RB 72 Z-Blackman
+15 LB 70 Z-Gutiérrez
+13 CB 69 Z-Ramos
+8 CM 77c Z-Carrasquilla
+6 CM 73 Z-Martínez
+14 DM 71 Z-Harvey
+20 CM 67 Z-Welch
+10 RW 73 Z-Bárcenas
+11 LW 73d Z-Ismael Díaz
+7 LW 72 Z-J. L. Rodríguez
+17 ST 73 Z-Fajardo
+18 ST 72 Z-Waterman
+
+= CRC | Costa Rica | 4 | C8202B,1F3C88,F4F4F4 | F4F4F4,F4F4F4,F4F4F4 | 5-3-2
+1 GK 74 Z-Sequeira
+18 GK 68 Z-Madriz
+4 CB 74 Z-Mitchell
+3 CB 73 Z-J. P. Vargas
+5 CB 69 Z-Faerron
+6 CB 68 Z-Salazar
+2 RB 70 Z-Quirós
+22 RM 71 Z-Carlos Mora
+15 LB 68 Z-Araya
+14 DM 71 Z-Galo
+8 CM 72 Z-Bran
+10 CM 70 Z-Núñez
+20 CM 69 Z-Soto
+7 LW 70p Z-Bennette
+9 ST 77s Z-Ugalde
+11 LW 73 Z-Alcócer
+21 RW 71 Z-Zamora
+17 ST 71 Z-Madrigal
+
+= JAM | Jamaica | 4 | F9C80E,1A1A1A,F9C80E | 1A1A1A,0B8A4A,1A1A1A | 4-2-3-1
+1 GK 76 Z-Blake
+13 GK 70 Z-Waite
+5 CB 77 Z-Pinnock
+17 CB 73 Z-Lowe
+6 CB 72 Z-King
+15 CB 73 Z-Latibeaudiere
+3 LB 72 Z-Bell
+2 RB 72 Z-Lembikisa
+20 LB 70 Z-Leigh
+4 DM 71 Z-Lambert
+8 DM 73 Z-Hayden
+16 CM 72 Z-Anderson
+10 AM 74 Z-Palmer
+14 CM 73 Z-De Cordova-Reid
+7 RW 79p Z-Bailey
+22 LW 77d Z-Gray
+11 ST 75p Z-Nicholson
+18 ST 72 Z-Cephas
+
+= ARG | Argentina | 5 | 8CBDE8,1A1A1A,F4F4F4 | 1F2A5C,1F2A5C,1F2A5C | 4-3-3
+23 GK 87 Z-E. Martínez
+12 GK 79 Z-Rulli
+4 RB 79 Z-Montiel
+26 RB 80 Z-Molina
+13 CB 86t Z-Romero
+6 CB 86 Z-L. Martínez
+2 CB 80 Z-Balerdi
+3 LB 80 Z-Tagliafico
+5 DM 81c Z-Paredes
+8 CM 87 Z-E. Fernández
+20 CM 86 Z-Mac Allister
+14 CM 82 Z-Palacios
+7 CM 81 Z-De Paul
+18 AM 86d Z-Nico Paz
+17 RW 81p Z-Simeone
+22 ST 89s Z-Lautaro
+9 ST 89 Z-J. Alvarez
+11 LW 81 Z-Almada
+
+= BRA | Brazil | 5 | F9DC2C,1F4FA8,F4F4F4 | 1F4FA8,F4F4F4,1F4FA8 | 4-2-3-1
+1 GK 87 Z-Alisson
+12 GK 78 Z-Bento
+2 RB 82p Z-Wesley
+13 RB 79 Z-Vanderson
+4 CB 86 Z-Marquinhos
+3 CB 89t Z-Gabriel
+14 CB 79 Z-Vitor Reis
+6 LB 78 Z-Douglas Santos
+16 LB 80 Z-Carlos Augusto
+8 CM 87 Z-Bruno Guimarães
+5 DM 80 Z-Casemiro
+21 DM 82 Z-Andrey Santos
+18 CM 80 Z-João Gomes
+10 RW 88s Z-Raphinha
+7 LW 90p Z-Vinícius Jr
+11 RW 86d Z-Estêvão
+20 ST 83 Z-Matheus Cunha
+9 ST 83s Z-Endrick
+
+= URU | Uruguay | 5 | 6CB4E4,1A1A1A,1A1A1A | B3202A,B3202A,B3202A | 4-3-3
+1 GK 76 Z-Mele
+23 GK 73 Z-Fiermarin
+4 CB 83p Z-R. Araujo
+2 CB 82t Z-Giménez
+3 CB 78 Z-Cáceres
+16 LB 79 Z-Olivera
+13 RB 75 Z-Varela
+12 LB 78 Z-Piquerez
+25 LM 74 Z-Sanabria
+8 CM 90 Z-Valverde
+6 DM 81 Z-Bentancur
+14 DM 76 Z-Torreira
+17 AM 80 Z-Zalazar
+10 AM 80c Z-de Arrascaeta
+20 LW 81p Z-M. Araujo
+11 RW 78 Z-Pellistri
+9 ST 81 Z-Núñez
+21 ST 77 Z-Viñas
+
+= COL | Colombia | 5 | FCD116,1B2A5A,C8202B | 1B2A5A,1B2A5A,1B2A5A | 4-2-3-1
+12 GK 76 Z-Vargas
+1 GK 74 Z-Montero
+2 RB 85 Z-Muñoz
+3 CB 81 Z-Lucumí
+23 CB 80 Z-D. Sánchez
+13 CB 76 Z-Mina
+17 LB 78 Z-Mojica
+4 LB 77 Z-Cabal
+16 DM 80t Z-Lerma
+8 DM 77 Z-Puerta
+6 CM 81 Z-Ríos
+5 CM 77 Z-Castaño
+10 AM 80 Z-J. Arias
+22 AM 77 Z-Asprilla
+7 LW 89p Z-Luis Díaz
+9 ST 84s Z-Luis Suárez
+14 ST 79 Z-J. Durán
+11 LW 76 Z-C. Durán
+
+= ECU | Ecuador | 5 | F7D417,1F3C88,D52B1E | 1B2550,1B2550,1B2550 | 4-4-2
+1 GK 75 Z-Galíndez
+12 GK 71 Z-Ramírez
+17 RB 77p Z-Preciado
+6 CB 88t Z-Pacho
+3 CB 85 Z-Hincapié
+2 CB 76 Z-F. Torres
+7 LB 82 Z-Estupiñán
+25 CB 73 Z-Porozo
+23 DM 88t Z-Caicedo
+15 CM 77 Z-Vite
+5 DM 72 Z-Alcívar
+13 AM 79d Z-Páez
+10 RW 77 Z-Yeboah
+20 LW 78p Z-N. Angulo
+16 LW 74 Z-Sarmiento
+11 ST 75 Z-K. Rodríguez
+9 ST 74 Z-J. Caicedo
+24 RW 73 Z-Arroyo
+
+= PAR | Paraguay | 5 | D52B1E,1F3C88,1F3C88 | F4F4F4,F4F4F4,F4F4F4 | 4-4-2
+12 GK 74 Z-Gill
+22 GK 71 Z-Olveira
+4 RB 75 Z-Cáceres
+15 CB 80t Z-G. Gómez
+3 CB 79 Z-Alderete
+6 LB 77 Z-Alonso
+2 RB 71 Z-Benítez
+13 CB 72 Z-Gamarra
+26 LB 73 Z-Maidana
+14 DM 74 Z-Ojeda
+16 DM 76 Z-Bobadilla
+8 CM 81 Z-D. Gómez
+20 CM 76 Z-Villasanti
+23 CM 75 Z-Galarza
+10 RM 78p Z-Almirón
+11 AM 78 Z-Maurício
+19 ST 80d Z-Enciso
+24 ST 73 Z-Caballero
