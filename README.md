@@ -30,6 +30,7 @@ Each app has its own folder, and its README explains the keys and features.
 | **Beyond Earth** | A living civilization, from the first towns to Mars, in four eras | [`beyond-earth/`](beyond-earth/) | Store |
 | **Dirt Duel** | Turn-based tank battles with 20 weapons: over Wi-Fi, on one device or solo | [`dirt-duel/`](dirt-duel/) | Store |
 | **ZeroKick** | Six-a-side football in 3D, solo, two on one Zero or over Wi-Fi, with controllers and HDMI | [`soccer/`](soccer/) | Store |
+| **Zero Eleven** | 11-a-side football in 3D with 36 national teams, formations and strategies, solo, two on one Zero or over Wi-Fi | [`zero-eleven/`](zero-eleven/) | Store |
 
 ### Tools
 
@@ -105,6 +106,12 @@ curl -fLo /tmp/dirt-duel.deb https://raw.githubusercontent.com/Moo93egy/cardpute
 
 ```sh
 curl -fLo /tmp/zerokick.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/zerokick_0.8.4_arm64.deb && sudo apt install -y /tmp/zerokick.deb
+```
+
+**Zero Eleven** 0.5.4, also in the store
+
+```sh
+curl -fLo /tmp/zeroeleven.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/38403b792927ab260181f47072145cca789ca059/dist/zeroeleven_0.5.4_arm64.deb && sudo apt install -y /tmp/zeroeleven.deb
 ```
 
 **ProxZero** 0.1.0, also in the store
