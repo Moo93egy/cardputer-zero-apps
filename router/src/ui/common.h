@@ -17,6 +17,9 @@ std::string short_speed(double bytes_per_second);  // "12.4 M"
 std::string size_text(double bytes);               // "3.4 GB"
 std::string new_password();                       // easy to type: "k7mp-4xwt"
 Icon port_icon(const json& port);
+// USB Wi-Fis that are plugged in but did not start: their lines below the ports, and what to do about them.
+void add_asleep(const App& app, std::vector<ListView::Row>& rows);
+void explain_asleep(App& app, size_t which);
 // Shows the Wi-Fi networks around `key` and gives the chosen one: name, and whether it is open.
 void choose_wifi(App& app, const Worker::Alive& alive, const std::string& key, std::function<void(std::string, bool)> chosen);
 // What a port is used for: "Internet side", the network's name, or "not used".

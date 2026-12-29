@@ -43,6 +43,20 @@ std::string new_password() {
 }
 
 Icon port_icon(const json& p) { return p["wifi"].get<bool>() ? Icon::Wifi : p["built_in"].get<bool>() ? Icon::Ports : Icon::Usb; }
+void add_asleep(const App& app, std::vector<ListView::Row>& rows) {
+  for (const auto& a : app.status.value("asleep", json::array())) {
+    rows.push_back({"USB Wi-Fi " + a["name"].get<std::string>(), a["driver"].get<bool>() ? "didn't start" : "no driver", true, 0, color::kWarn});
+    rows.back().icon = Icon::Wifi, rows.back().icon_color = color::kWarn;
+  }
+}
+void explain_asleep(App& app, size_t which) {
+  const json list = app.status.value("asleep", json::array());
+  if (which >= list.size()) return;
+  const std::string name = list[which]["name"];
+  app.show_text(name, list[which]["driver"].get<bool>()
+                          ? "The Zero sees this USB Wi-Fi and has a driver for it, but it didn't start.\n\n1. Unplug it for 10 seconds, then plug it in again.\n2. Use a USB hub with its own power supply. Many dongles need more power than the Zero's port gives.\n3. Try it in another computer. If it fails there too, the dongle is broken."
+                          : "The Zero sees this USB Wi-Fi, but its Linux has no driver for it. Dongles with a MediaTek MT7612U or MT7921U chip have one.");
+}
 
 void choose_wifi(App& app, const Worker::Alive& alive, const std::string& key, std::function<void(std::string, bool)> chosen) {
   app.info("Looking around...");

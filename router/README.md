@@ -1,6 +1,6 @@
 # ZeroRouter: a router for the Ethernet ports and Wi-Fi
 
-**Version 2.2.0**, 0.1.1 is in store review. [Install](#install)
+**Version 2.2.1**, 0.1.1 is in store review. [Install](#install)
 
 ZeroRouter makes a router of the Cardputer Zero and its ports: the built-in Ethernet port, USB Ethernet adapters and
 Wi-Fi. You answer two questions and it runs. You manage it on the screen or from a browser.
@@ -119,11 +119,15 @@ The chipset decides what works. The Zero's system has drivers for these:
 |---|---|---|
 | MT7921AU, MT7612U, MT7610U | yes | yes |
 | RTL8812AU, RTL8814AU, RTL8821AU, RTL8822BU, RTL8821CU, RTL8822CU | yes | yes |
+| AR9271 (2.4 GHz only) | yes | yes |
 | MT7601U | yes | no |
 
 Hotspot support is from [this list of USB Wi-Fi chipsets](https://github.com/morrownr/USB-WiFi/blob/main/home/USB_WiFi_Chipsets.md).
-**No real dongle has been tried on the Zero yet**, only the Linux kernel's pretend Wi-Fi radios. If a dongle can't be a
+**No real dongle has been tried as a port of the router yet**, only the Linux kernel's pretend Wi-Fi radios. If a dongle can't be a
 hotspot, ZeroRouter says so.
+
+A dongle that is plugged in but did not start is listed below the ports as "didn't start", or "no driver", and **Enter**
+says what to do. Most often it needs a USB hub with its own power supply.
 
 ### OSPF, BGP and RIP
 

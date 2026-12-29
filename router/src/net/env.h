@@ -23,6 +23,11 @@ struct Port {
   int64_t changes = 0;  // goes up each time a cable is plugged in or out
   std::string driver = "";  // "r8152"
 };
+// A USB Wi-Fi that is plugged in, but that Linux made no port of.
+struct Asleep {
+  std::string name;     // "UB91"
+  bool driver = false;  // there is a driver, so it is the dongle that did not start
+};
 struct Address {
   uint32_t ip = 0;
   int prefix = 24;
@@ -51,8 +56,26 @@ class Child {
   int pid_ = 0;
 };
 
+// Finds them. A dongle gets ten seconds to start before it counts.
+class AsleepSearch {
+ public:
+  AsleepSearch(std::string usb, std::string modules) : usb_(std::move(usb)), modules_(std::move(modules)) {}
+  std::vector<Asleep> step(int64_t now_ms);
+
+ private:
+  struct Seen {
+    std::string id, name;
+    bool driver = false, wifi = false;
+    int64_t since = 0, last = 0;
+  };
+  std::string usb_, modules_;
+  std::map<std::string, Seen> seen_;  // by the place on the bus
+  int64_t next_ = 0;
+};
+
 struct Env {
   std::function<std::vector<Port>()> ports;
+  std::function<std::vector<Asleep>()> asleep;
   std::function<Address(const std::string& iface)> address;       // the first one, ip 0: none
   std::function<uint32_t(const std::string& iface)> gateway;      // of the default route there, 0: none
   std::function<std::map<uint32_t, Neighbour>()> neighbours;

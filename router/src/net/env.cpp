@@ -16,6 +16,7 @@
 #include <sys/random.h>
 #include <sys/socket.h>
 #include <sys/un.h>
+#include <sys/utsname.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -36,6 +37,7 @@
 
 namespace zerorouter::net {
 namespace {
+const char* const kWifiWords[] = {"802.11", "wlan", "wi-fi", "wifi", "wireless lan"};
 std::string read_file(const std::string& path) {
   std::ifstream f(path);
   std::stringstream s;
@@ -444,11 +446,78 @@ uint32_t parse_gateway(const std::string& text, const std::string& iface) {
   return best;
 }
 
+namespace {
+// Whether the kernel has a Wi-Fi driver for this USB device ("v0CF3p9271"), by the lists that depmod wrote.
+bool wifi_driver(const std::string& modules, const std::string& id) {
+  std::ifstream aliases(modules + "/modules.alias");
+  const std::string start = "alias usb:" + id;
+  std::set<std::string> drivers;
+  for (std::string l; std::getline(aliases, l);) if (l.compare(0, start.size(), start) == 0) drivers.insert(l.substr(l.rfind(' ') + 1));
+  if (drivers.empty()) return false;
+  std::ifstream files(modules + "/modules.dep");
+  for (std::string l; std::getline(files, l);) {
+    l.erase(std::min(l.find(':'), l.size()));
+    if (l.find("/net/wireless/") == std::string::npos) continue;
+    std::string name = l.substr(l.rfind('/') + 1);
+    name.erase(std::min(name.find(".ko"), name.size()));
+    std::replace(name.begin(), name.end(), '-', '_');
+    if (drivers.count(name)) return true;
+  }
+  return false;
+}
+std::vector<std::string> names_in(const std::string& dir) {
+  std::vector<std::string> out;
+  if (DIR* d = opendir(dir.c_str())) {
+    while (const dirent* e = readdir(d)) if (e->d_name[0] != '.') out.emplace_back(e->d_name);
+    closedir(d);
+  }
+  return out;
+}
+}  // namespace
+
+std::vector<Asleep> AsleepSearch::step(int64_t now) {
+  std::vector<Asleep> out;
+  if (now >= next_) {
+    next_ = now + 2000;
+    for (const auto& place : names_in(usb_)) {
+      const std::string dir = usb_ + "/" + place;
+      if (place.find(':') != std::string::npos || !exists(dir + "/idVendor")) continue;
+      std::string id = "v" + line_of(dir + "/idVendor") + "p" + line_of(dir + "/idProduct");
+      for (char& c : id) if (c != 'v' && c != 'p') c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+      bool works = false, input = false;
+      for (const auto& part : names_in(dir)) {
+        if (part.compare(0, place.size() + 1, place + ":") != 0) continue;
+        works = works || exists(dir + "/" + part + "/net"), input = input || line_of(dir + "/" + part + "/bInterfaceClass") == "03";
+      }
+      if (works) {
+        seen_.erase(place);
+        continue;
+      }
+      Seen& s = seen_[place];
+      if (s.id != id) {
+        s = {id, "", wifi_driver(modules_, id), false, now, now};
+        for (const char c : line_of(dir + "/product")) if (c >= ' ' && c <= '~' && s.name.size() < 24) s.name += c;
+        const std::string text = lower(s.name);
+        s.wifi = s.driver || (!input && std::any_of(std::begin(kWifiWords), std::end(kWifiWords), [&](const char* w) { return text.find(w) != std::string::npos; }));
+        if (s.name.empty()) s.name = "USB Wi-Fi";
+      }
+      s.last = now;
+    }
+    // One that keeps dropping off the bus is gone for a moment each time.
+    for (auto it = seen_.begin(); it != seen_.end();) it = now - it->second.last > 8000 ? seen_.erase(it) : std::next(it);
+  }
+  for (const auto& [place, s] : seen_) if (s.wifi && now - s.since >= 10000) out.push_back({s.name, s.driver});
+  return out;
+}
+
 Env system_env(Loop& loop) {
   Env e;
   const auto search = std::make_shared<DhcpSearch>(loop);
   const auto prober = std::make_shared<Prober>(loop);
   e.ports = [search, prober] { return search->step(), prober->step(), read_ports(); };
+  utsname kernel{};
+  uname(&kernel);
+  e.asleep = [found = std::make_shared<AsleepSearch>("/sys/bus/usb/devices", std::string("/lib/modules/") + kernel.release)] { return found->step(steady_ms()); };
   e.probe = [prober](const std::string& i, std::function<void(int)> done) { prober->start(i, std::move(done)); };
   e.wake = wake_up;
   e.tailscale = ask_tailscale;

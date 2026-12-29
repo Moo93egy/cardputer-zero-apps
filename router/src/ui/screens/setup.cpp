@@ -30,6 +30,7 @@ class SetupScreen : public Screen {
       return true;
     }
     const auto row = static_cast<size_t>(std::max(list_.selected(), 0));
+    if (step_ < 2 && row >= ports_.size() && k.key == Key::Enter) return explain_asleep(app_, row - ports_.size()), true;
     if (step_ == 0) {
       if (k.key == Key::Enter && row < ports_.size()) return take_from(ports_[row], false), true;
       if (k.key == Key::Char && (k.ch == 'w' || k.ch == 'W') && row < ports_.size() && ports_[row]["wifi"].get<bool>()) return take_from(ports_[row], true), true;
@@ -79,6 +80,7 @@ class SetupScreen : public Screen {
         rows.push_back(r), ports_.push_back(p);
       }
     }
+    if (step < 2) add_asleep(app_, rows);
     if (step == 0) lv_label_set_text(ask_, "Where does the internet come from?"), note("Enter: take it   W: another Wi-Fi");
     if (step == 1) lv_label_set_text(ask_, "Where are your machines?"), note("Space: choose, more than one if you like   Enter: next");
     if (step == 2) {

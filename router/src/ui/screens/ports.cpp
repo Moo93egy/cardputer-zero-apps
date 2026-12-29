@@ -204,7 +204,8 @@ class PortsScreen : public LiveList {
     });
   }
   void open(size_t i) override {
-    if (i < ports_.size()) app_.nav->push(make_port_menu(app_, ports_[i]["key"]));
+    if (i < ports_.size()) return app_.nav->push(make_port_menu(app_, ports_[i]["key"]));
+    explain_asleep(app_, i - ports_.size());
   }
 
  private:
@@ -218,6 +219,7 @@ class PortsScreen : public LiveList {
       rows.push_back({p["label"].get<std::string>() + state, job_text(app_, p["key"]), !here, 0, used ? color::kAccent : 0});
       rows.back().icon = port_icon(p), rows.back().icon_color = cable ? color::kGood : here ? color::kStopped : color::kWarn;
     }
+    add_asleep(app_, rows);
     list_.set_rows(std::move(rows), true);
   }
   std::vector<json> ports_;

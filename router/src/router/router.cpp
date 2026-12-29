@@ -138,6 +138,7 @@ void Router::clean() {
 void Router::tick() {
   const int64_t now = env_.now_ms();
   ports_ = env_.ports();
+  if (env_.asleep) asleep_ = env_.asleep();
   names_.clear();
   for (const auto& p : ports_) names_.emplace(p.key, p.iface);
   read_radios();
@@ -661,6 +662,11 @@ json Router::hints(const json& nets) const {
     if (n.ports.empty()) add("ports", n.name + " has no port yet", "");
     else if (!link) add("cable:" + id, s["here"] == 0 ? "Plug the adapter for " + n.name + " in" : "Plug a machine into " + label(n.ports[0]), "");
   }
+  json first = json::array();
+  for (const auto& a : asleep_)
+    first.push_back({{"id", "asleep:" + a.name}, {"fix", ""}, {"text", a.driver ? "USB Wi-Fi " + a.name + " didn't start. Unplug it for 10 seconds and plug it in again. If that doesn't help, use a USB hub with its own power supply, or try it in another computer"
+                                                                               : "USB Wi-Fi " + a.name + " can't be used: this Zero has no driver for it"}});
+  list.insert(list.begin(), first.begin(), first.end());
   const Port* op = find(active().out.port);
   if (op && op->wifi && !env_.address(op->iface).ip) add("wifi", label(op->key) + " is not in a Wi-Fi yet", "Choose one");
   for (const auto& p : ports_) {
@@ -960,6 +966,8 @@ json Router::status() {
       problems.insert(problems.begin(), n.name + " and the internet side use the same addresses (" + net_text(out_.ip, out_.prefix) + "). Give " + n.name + " another one");
   }
   const json tips = hints(nets);
+  json asleep = json::array();
+  for (const auto& a : asleep_) asleep.push_back({{"name", a.name}, {"driver", a.driver}});
   std::string state = "off", text = "Off";
   const std::string todo = config_.networks.empty() ? "Choose which port is which first" : config_.out.port.empty() ? "No internet side: only your own networks" : "";
   if (on_) {
@@ -977,7 +985,7 @@ json Router::status() {
     else if (!config_.out.port.empty() && !op) state = "waiting", text = label(outside) + " is not plugged in";
     else if (op && !op->cable && !op->wifi) state = "waiting", text = "No cable on the internet side";
     else if (op && !out_.ip) state = "waiting", text = op->wifi ? "Wi-Fi is not connected" : "Waiting for an address from the internet side";
-    else if (std::none_of(nets.begin(), nets.end(), [](const json& n) { return n["machines"] > 0; }) && !tips.empty() && tips[0]["id"].get<std::string>().rfind("use:", 0) != 0) state = "waiting", text = tips[0]["text"];
+    else if (std::none_of(nets.begin(), nets.end(), [](const json& n) { return n["machines"] > 0; }) && asleep_.size() < tips.size() && tips[asleep_.size()]["id"].get<std::string>().rfind("use:", 0) != 0) state = "waiting", text = tips[asleep_.size()]["text"];
     else if (config_.out.port.empty()) text = todo;
     else if (internet_state(outside)["state"] == "none") state = "waiting", text = "No internet behind " + label(outside);
     else if (std::none_of(nets.begin(), nets.end(), [](const json& n) { return n["machines"] > 0; })) text = "Ready. Nobody has joined yet";
@@ -992,7 +1000,7 @@ json Router::status() {
   }
   return {{"ok", true}, {"on", on_}, {"state", state}, {"text", text}, {"problems", problems}, {"ports", ports}, {"outside", o}, {"networks", nets},
           {"web", {{"on", config_.web.on}, {"password", !config_.web.password.empty()}, {"urls", urls}}}, {"dynamic", config_.dyn.protocol}, {"revision", config_.revision}, {"version", ZEROROUTER_VERSION}, {"advanced", config_.advanced},
-          {"set_up", !config_.networks.empty() && !config_.out.port.empty()}, {"hints", tips}, {"suggestion", suggestion()}, {"remote", remote_short()}, {"since", on_ ? (env_.now_ms() - on_since_) / 1000 : 0}};
+          {"set_up", !config_.networks.empty() && !config_.out.port.empty()}, {"hints", tips}, {"asleep", asleep}, {"suggestion", suggestion()}, {"remote", remote_short()}, {"since", on_ ? (env_.now_ms() - on_since_) / 1000 : 0}};
 }
 
 void Router::request(const json& r, const Reply& reply) {

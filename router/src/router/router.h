@@ -135,6 +135,7 @@ class Router {
   Config config_;
   bool on_ = false;
   std::vector<net::Port> ports_;
+  std::vector<net::Asleep> asleep_;
   std::map<std::string, std::string> names_;  // key -> interface
   Live live_;
   net::Address out_;

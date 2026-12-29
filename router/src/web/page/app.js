@@ -334,6 +334,7 @@ const pages = {
   'Set up'() {
     const s = status.suggestion || { from: '', to: [] }, ports = status.ports.filter((p) => p.here && !p.vlan);
     const pick = (type, p, on, note) => el('label', {}, el('input', { type, name: type === 'radio' ? 'from' : 'to', value: p.key, checked: on }), icon(p.wifi ? 'wifi' : p.built_in ? 'ports' : 'usb'), p.label, el('span', { className: 'dim' }, note));
+    const asleep = (status.asleep || []).map((a) => el('p', { className: 'dim' }, icon('wifi'), ` USB Wi-Fi ${a.name}: ` + (a.driver ? 'plugged in, but it didn\'t start' : 'no driver on this Zero')));
     const from = el('div', { className: 'pick' }, ports.map((p) => pick('radio', p, p.key === s.from, p.internet ? p.network || 'internet found' : p.wifi ? 'not connected' : p.cable ? 'no internet yet' : 'no cable')));
     const to = el('div', { className: 'pick' }), box = el('div', {}), wifi = el('div', {});
     const old = config.hotspots[0] || {}, spot = { name: text('Wi-Fi name', old.name || 'ZeroRouter'), password: text('Password, 8 characters or more', old.password || newPassword()), five: check('5 GHz: faster, but not as far', old.five) };
@@ -352,7 +353,7 @@ const pages = {
     from.addEventListener('change', show);
     show();
     const step = (n, t) => el('div', { className: 'step' }, el('i', {}, String(n)), el('h2', {}, t));
-    return [el('section', {}, step(1, 'Where does the internet come from?'), from, wifi), el('section', {}, step(2, 'Where are your machines?'), to, box),
+    return [el('section', {}, step(1, 'Where does the internet come from?'), from, ...asleep, wifi), el('section', {}, step(2, 'Where are your machines?'), to, box),
       el('section', {}, step(3, 'Start'), el('p', { style: 'margin-top: 10px' }, 'The Zero gives your machines addresses and lets them use the internet. Your other settings stay. If you change the port you are connected through, this page can go away.'), el('button', { onclick: async () => {
         const f = source(), r = { do: 'setup', from: f?.key || '', to: [...chosen] };
         if (f?.wifi) take(join, r);

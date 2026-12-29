@@ -29,7 +29,9 @@ ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes
 # Not ProtectKernelTunables: passing packets on is switched in /proc/sys/net.
-ProtectKernelModules=yes
+# Instead of ProtectKernelModules, which would hide the list of drivers too.
+SystemCallFilter=~@module
+SystemCallErrorNumber=EPERM
 ProtectKernelLogs=yes
 ProtectControlGroups=yes
 ProtectClock=yes

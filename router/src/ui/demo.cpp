@@ -30,6 +30,7 @@ class DemoLink : public Link {
       return std::vector<Port>{{"02:00:5e:10:00:01", "eth0", "USB 10/100 LAN", false, true, true, 100, 1}, {"02:00:5e:10:4c:68", "enx02005e104c68", "USB 10/100/1000 LAN", false, false, true, 1000, 1},
                                {"02:00:5e:10:9a:2f", "enx02005e109a2f", "USB 10/100/1000 LAN", false, false, true, 100, 1}, {"wlan0", "wlan0", "", true, true, true, 0, 1}, {"wl02005e10d0c4", "wlx02005e10d0c4", "802.11ac dongle", true, false, true, 0, 1, "mt76x2u"}};
     };
+    if (std::getenv("ZEROROUTER_DEMO_ASLEEP")) e.asleep = [] { return std::vector<Asleep>{{"UB91", true}, {"802.11ax WLAN", false}}; };
     e.address = [](const std::string& i) { return at(i == "eth0" ? "10.20.30.57/24" : i == "zr1" ? "192.168.10.1/24" : i == "zr2" ? "192.168.20.1/24" : i == "wlan0" ? "172.20.4.20/24" : ""); };
     e.gateway = [](const std::string& i) { return i == "eth0" ? at("10.20.30.1").ip : i == "wlan0" ? at("172.20.4.1").ip : 0u; };
     e.probe = [](const std::string& i, const std::function<void(int)>& done) { done(i == "eth0" ? 14 : 31); };

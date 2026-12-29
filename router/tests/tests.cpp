@@ -1,6 +1,9 @@
 // Unit tests: no network, no graphics. The real thing is tested by tools/net-lab.sh.
 #include <cstdio>
 #include <cstdlib>
+#include <unistd.h>
+
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 
@@ -461,7 +464,35 @@ static void test_remote() {
   std::filesystem::remove_all(dir);
 }
 
+// A USB Wi-Fi without a network port: after ten seconds it is reported, with and without a driver.
+static void test_asleep() {
+  namespace fs = std::filesystem;
+  const fs::path dir = fs::temp_directory_path() / ("zr-asleep-" + std::to_string(getpid())), usb = dir / "usb", mod = dir / "mod";
+  const auto put = [](const fs::path& p, const std::string& t) { fs::create_directories(p.parent_path()), std::ofstream(p) << t << "\n"; };
+  const auto device = [&](const std::string& at, const char* v, const char* p, const char* name) { put(usb / at / "idVendor", v), put(usb / at / "idProduct", p), put(usb / at / "product", name); };
+  put(mod / "modules.alias", "alias usb:v0CF3p9271d*dc*dsc*dp*ic*isc*ip*in* ath9k_htc\nalias usb:v0BDAp8153d*dc*dsc*dp*icFFisc*ip*in* r8152\nalias usb:v0BDAp8812d*dc*dsc*dp*ic*isc*ip*in* rtw88_8812au");
+  put(mod / "modules.dep", "kernel/drivers/net/wireless/ath/ath9k/ath9k_htc.ko.xz: kernel/net/wireless/cfg80211.ko.xz\nkernel/drivers/net/usb/r8152.ko.xz:\nkernel/drivers/net/wireless/realtek/rtw88/rtw88-8812au.ko.xz:");
+  device("1-1.2", "0cf3", "9271", "UB91"), device("1-1.1", "0bda", "8153", "LAN"), device("1-1.3", "046d", "c52b", "USB Receiver"), device("1-1.4", "a69c", "0001", "AX WLAN\x01"), device("1-1.5", "0bda", "8812", "");
+  fs::create_directories(usb / "1-1.5" / "1-1.5:1.0" / "net" / "wlan1");
+  put(usb / "1-1.2:1.0" / "bInterfaceClass", "ff");
+  AsleepSearch s(usb, mod);
+  CHECK(s.step(0).empty() && s.step(9000).empty());
+  auto r = s.step(12000);
+  std::sort(r.begin(), r.end(), [](const Asleep& a, const Asleep& b) { return a.name < b.name; });
+  CHECK(r.size() == 2 && r[0].name == "AX WLAN" && !r[0].driver && r[1].name == "UB91" && r[1].driver);
+  // It keeps falling off the bus: still reported. Started, or gone for good: not any more.
+  fs::rename(usb / "1-1.2", dir / "away");
+  CHECK(s.step(16000).size() == 2);
+  fs::rename(dir / "away", usb / "1-1.2"), fs::remove_all(usb / "1-1.4");
+  CHECK(s.step(18000).size() == 2 && s.step(28000).size() == 1);
+  fs::create_directories(usb / "1-1.2" / "1-1.2:1.0" / "net" / "wlan1");
+  CHECK(s.step(31000).empty());
+  CHECK(AsleepSearch(dir / "none", dir / "none").step(0).empty());
+  fs::remove_all(dir);
+}
+
 int main() {
+  test_asleep();
   test_config();
   test_old_settings();
   test_setup();
