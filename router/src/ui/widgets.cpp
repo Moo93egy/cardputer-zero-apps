@@ -90,6 +90,45 @@ lv_obj_t* make_screen_root(lv_obj_t* parent) {
   return o;
 }
 
+namespace {
+#include "ui/icons.inc"
+constexpr int kIconCount = static_cast<int>(sizeof(kIcons16) / sizeof(kIcons16[0]));
+const lv_image_dsc_t* icon_image(Icon icon, int size) {
+  static std::vector<lv_image_dsc_t> all = [] {
+    std::vector<lv_image_dsc_t> v;
+    for (const int s : kIconSizes) {
+      for (int i = 0; i < kIconCount; ++i) {
+        lv_image_dsc_t d{};
+        d.header.magic = LV_IMAGE_HEADER_MAGIC;
+        d.header.cf = LV_COLOR_FORMAT_A8;
+        d.header.w = d.header.h = static_cast<uint32_t>(s);
+        d.header.stride = static_cast<uint32_t>(s);
+        d.data_size = static_cast<uint32_t>(s * s);
+        d.data = s == 28 ? kIcons28[i] : s == 24 ? kIcons24[i] : kIcons16[i];
+        v.push_back(d);
+      }
+    }
+    return v;
+  }();
+  return &all[static_cast<size_t>((size == 28 ? 0 : size == 24 ? 1 : 2) * kIconCount + static_cast<int>(icon))];
+}
+}  // namespace
+
+void set_icon(lv_obj_t* image, Icon icon, int size, uint32_t c) {
+  if (icon == Icon::None) return lv_obj_add_flag(image, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_remove_flag(image, LV_OBJ_FLAG_HIDDEN);
+  if (const void* now = icon_image(icon, size); lv_image_get_src(image) != now) lv_image_set_src(image, now);
+  lv_obj_set_style_image_recolor(image, lv_color_hex(c), 0);
+  lv_obj_set_style_image_recolor_opa(image, LV_OPA_COVER, 0);
+}
+
+lv_obj_t* make_icon(lv_obj_t* parent, Icon icon, int size, uint32_t c) {
+  lv_obj_t* i = lv_image_create(parent);
+  lv_obj_set_size(i, size, size);
+  set_icon(i, icon, size, c);
+  return i;
+}
+
 lv_obj_t* make_label(lv_obj_t* parent, const lv_font_t* font, uint32_t c, const std::string& text) {
   lv_obj_t* l = lv_label_create(parent);
   lv_obj_set_style_text_font(l, font, 0);
@@ -173,6 +212,9 @@ ListView::ListView(lv_obj_t* parent, const Fonts& f, int x, int y, int w, int h,
     lv_obj_set_style_bg_opa(s.dot, LV_OPA_COVER, 0);
     lv_obj_align(s.dot, LV_ALIGN_LEFT_MID, 5, 0);
     lv_obj_add_flag(s.dot, LV_OBJ_FLAG_HIDDEN);
+
+    s.icon = make_icon(s.box, Icon::None, 16, color::kDim);
+    lv_obj_align(s.icon, LV_ALIGN_LEFT_MID, 4, 0);
 
     const lv_font_t* font = mono ? f.mono : f.normal;
     s.left = make_label(s.box, font, color::kText, "");
@@ -296,7 +338,9 @@ void ListView::redraw() {
     lv_label_set_text(s.left, r.text.c_str());
     lv_label_set_text(s.right, r.right.c_str());
     lv_obj_set_style_text_color(s.right, lv_color_hex(r.right_color ? r.right_color : color::kDim), 0);
-    const int indent = r.dot ? 11 : 0;
+    const int before = r.icon == Icon::None ? 0 : 20, indent = before + (r.dot ? 11 : 0);
+    set_icon(s.icon, r.icon, 16, r.icon_color);
+    lv_obj_align(s.dot, LV_ALIGN_LEFT_MID, 5 + before, 0);
     if (r.dot) {
       lv_obj_set_style_bg_color(s.dot, lv_color_hex(r.dot), 0);
       lv_obj_remove_flag(s.dot, LV_OBJ_FLAG_HIDDEN);

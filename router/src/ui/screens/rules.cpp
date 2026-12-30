@@ -62,7 +62,10 @@ class RulesScreen : public LiveList {
  private:
   void fill() {
     const auto count = [&](const char* k) { return std::to_string(app_.config[k].size()); };
-    list_.set_rows({{"Port forwards", count("forwards"), false, 0, 0}, {"1:1 addresses", count("maps"), false, 0, 0}, {"Names", count("names"), false, 0, 0}, {"All firewall rules as text", "nftables", false, 0, 0}}, true);
+    std::vector<ListView::Row> rows{{"Port forwards", count("forwards"), false, 0, 0}, {"1:1 addresses", count("maps"), false, 0, 0}, {"Names", count("names"), false, 0, 0}, {"All firewall rules as text", "", false, 0, 0}};
+    const Icon icons[] = {Icon::Rules, Icon::Networks, Icon::Globe, Icon::Events};
+    for (size_t i = 0; i < rows.size(); ++i) rows[i].icon = icons[i], rows[i].icon_color = color::kAccent;
+    list_.set_rows(std::move(rows), true);
   }
 };
 }  // namespace

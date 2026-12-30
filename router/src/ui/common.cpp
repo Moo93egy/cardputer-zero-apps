@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
+#include <random>
 
 #include "net/ip.h"
 
@@ -16,14 +17,72 @@ std::string speed_text(double bytes) {
   return b;
 }
 
+std::string short_speed(double bytes) {
+  const double v = bytes * 8;
+  char b[32];
+  if (v >= 1e6) std::snprintf(b, sizeof(b), v < 1e7 ? "%.1f M" : "%.0f M", v / 1e6);
+  else std::snprintf(b, sizeof(b), "%.0f k", v / 1e3);
+  return b;
+}
+
+std::string size_text(double v) {
+  char b[32];
+  if (v >= 1e9) std::snprintf(b, sizeof(b), "%.1f GB", v / 1e9);
+  else if (v >= 1e6) std::snprintf(b, sizeof(b), "%.0f MB", v / 1e6);
+  else std::snprintf(b, sizeof(b), "%.0f kB", v / 1e3);
+  return b;
+}
+
+std::string new_password() {
+  constexpr char kLetters[] = "abcdefghjkmnpqrstuvwxyz23456789";  // nothing that looks alike
+  std::random_device r;
+  std::uniform_int_distribution<size_t> pick(0, sizeof(kLetters) - 2);
+  std::string s;
+  for (int i = 0; i < 8; ++i) s += kLetters[pick(r)], s += i == 3 ? "-" : "";
+  return s;
+}
+
+Icon port_icon(const json& p) { return p["wifi"].get<bool>() ? Icon::Wifi : p["built_in"].get<bool>() ? Icon::Ports : Icon::Usb; }
+void add_asleep(const App& app, std::vector<ListView::Row>& rows) {
+  for (const auto& a : app.status.value("asleep", json::array())) {
+    rows.push_back({"USB Wi-Fi " + a["name"].get<std::string>(), a["driver"].get<bool>() ? "didn't start" : "no driver", true, 0, color::kWarn});
+    rows.back().icon = Icon::Wifi, rows.back().icon_color = color::kWarn;
+  }
+}
+void explain_asleep(App& app, size_t which) {
+  const json list = app.status.value("asleep", json::array());
+  if (which >= list.size()) return;
+  const std::string name = list[which]["name"];
+  app.show_text(name, list[which]["driver"].get<bool>()
+                          ? "The Zero sees this USB Wi-Fi and has a driver for it, but it didn't start.\n\n1. Unplug it for 10 seconds, then plug it in again.\n2. Use a USB hub with its own power supply. Many dongles need more power than the Zero's port gives.\n3. Try it in another computer. If it fails there too, the dongle is broken."
+                          : "The Zero sees this USB Wi-Fi, but its Linux has no driver for it. Dongles with a MediaTek MT7612U or MT7921U chip have one.");
+}
+
+void choose_wifi(App& app, const Worker::Alive& alive, const std::string& key, std::function<void(std::string, bool)> chosen) {
+  app.info("Looking around...");
+  app.ask(alive, {{"do", "scan"}, {"port", key}}, [&app, chosen = std::move(chosen)](json r) {
+    if (!r.value("ok", false)) return app.error(r.value("error", ""));
+    if (r["networks"].empty()) return app.error("No Wi-Fi found. Try again");
+    std::vector<std::string> names;
+    for (const auto& n : r["networks"]) names.push_back(n["name"].get<std::string>() + "  " + std::to_string(n["signal"].get<int>()) + "%" + (n["five"].get<bool>() ? ", 5 GHz" : "") + (n["open"].get<bool>() ? ", open" : ""));
+    app.nav->push(make_picker_screen(app, "Choose a Wi-Fi", names, [&app, chosen, list = r["networks"]](int i) {
+      const json& n = list[static_cast<size_t>(i)];
+      if (n["company"].get<bool>()) return app.error("Company Wi-Fi with a user name: join it in the Zero's own settings");
+      chosen(n["name"], n["open"]);
+    }, 0));
+  });
+}
+
 std::string job_text(const App& app, const std::string& key) {
   if (app.config["out"].value("port", "") == key) return "Internet side";
+  if (app.config["out"].value("backup", "") == key) return "Backup internet";
   for (const auto& n : app.config["networks"]) for (const auto& p : n["ports"]) if (p == key) return n.value("name", "");
   return "not used";
 }
 
 void free_port(json& c, const std::string& key) {
   if (c["out"].value("port", "") == key) c["out"]["port"] = "";
+  if (c["out"].value("backup", "") == key) c["out"]["backup"] = "";
   for (auto& n : c["networks"]) {
     json keep = json::array();
     for (const auto& p : n["ports"]) if (p != key) keep.push_back(p);
@@ -85,6 +144,52 @@ bool LiveList::on_key(const KeyEvent& k) {
   if (k.key == Key::Char && letter(static_cast<char>(std::tolower(static_cast<unsigned char>(k.ch))))) return true;
   return list_.handle_key(k);
 }
+
+// ---------- menus ----------
+
+void save_now(App& app, const Worker::Alive& alive, std::function<void(json&)> edit, const std::string& said) {
+  app.change(alive, std::move(edit), [&app, said](const std::string& e) { e.empty() ? app.info(said) : app.error(e); });
+}
+
+namespace {
+class MenuScreen : public LiveList {
+ public:
+  MenuScreen(App& app, std::function<Menu(const Worker::Alive&)> read) : LiveList(app, "", "Enter: open"), read_(std::move(read)) { fill(); }
+
+ protected:
+  void refresh() override {
+    app_.refresh(alive_, [this](bool ok) {
+      loaded();
+      if (ok) fill();
+    });
+  }
+  void open(size_t row) override {
+    if (row < menu_.lines.size() && menu_.lines[row].open) menu_.lines[row].open();
+  }
+
+ private:
+  void fill() {
+    if (!app_.config.is_object() || !app_.status.contains("ports")) return;
+    menu_ = read_(alive_);
+    if (menu_.lines.empty()) {
+      if (app_.nav->top() == this) app_.nav->pop();
+      return;
+    }
+    header_.set_title(menu_.title);
+    foot(menu_.foot);
+    std::vector<ListView::Row> rows;
+    for (const auto& l : menu_.lines) {
+      rows.push_back({l.text, l.now, false, 0, 0});
+      rows.back().icon = l.icon, rows.back().icon_color = color::kAccent;
+    }
+    list_.set_rows(std::move(rows), true);
+  }
+  std::function<Menu(const Worker::Alive&)> read_;
+  Menu menu_;
+};
+}  // namespace
+
+std::unique_ptr<Screen> make_menu_screen(App& app, std::function<Menu(const Worker::Alive&)> read) { return std::make_unique<MenuScreen>(app, std::move(read)); }
 
 // ---------- entries ----------
 

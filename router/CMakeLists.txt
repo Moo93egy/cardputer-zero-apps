@@ -42,6 +42,7 @@ add_library(zerorouter_core STATIC
   src/net/env.cpp
   src/router/config.cpp
   src/router/plan.cpp
+  src/router/remote.cpp
   src/router/router.cpp
   src/web/auth.cpp
   src/web/http.cpp
@@ -92,7 +93,11 @@ if(ZEROROUTER_BUILD_APP)
     src/ui/form.cpp
     src/ui/common.cpp
     src/ui/screens/home.cpp
+    src/ui/screens/setup.cpp
+    src/ui/screens/connect.cpp
+    src/ui/screens/traffic.cpp
     src/ui/screens/ports.cpp
+    src/ui/screens/remote.cpp
     src/ui/screens/networks.cpp
     src/ui/screens/machines.cpp
     src/ui/screens/rules.cpp
@@ -118,6 +123,8 @@ if(ZEROROUTER_BUILD_APP)
       target_include_directories(zerorouter PRIVATE ${SDL2_INCLUDE_DIRS})
       target_link_libraries(zerorouter PRIVATE ${SDL2_LIBRARIES})
     endif()
+    add_executable(zerorouter-demo tools/demo_service.cpp src/ui/demo.cpp)
+    target_link_libraries(zerorouter-demo PRIVATE zerorouter_core lvgl)
   else()
     target_link_options(zerorouter PRIVATE -rdynamic)
     include(cmake/package.cmake)

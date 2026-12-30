@@ -46,7 +46,7 @@ int main() {
     loop.run_once(router.on() ? 250 : 1000);
     const int64_t now = steady_ms();
     if (now - last >= 500) last = now, router.tick();
-    if (!router.on() && !control.connected() && now - control.last_used() > 15000) break;
+    if (router.idle() && !control.connected() && now - control.last_used() > 15000) break;
   }
   log::info("ending");
   return 0;

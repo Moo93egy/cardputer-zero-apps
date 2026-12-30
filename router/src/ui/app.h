@@ -92,6 +92,8 @@ class App {
   // The helper that passes our port settings to NetworkManager runs in the person's session.
   void start_helper(const Worker::Alive& alive);
   bool demo = false;
+  bool advanced() const { return config.is_object() && config.value("advanced", false); }
+  std::string web_password;  // chosen for the person in this session, to show it to them
 };
 
 std::string wrap_text(const std::string& text, size_t width);
@@ -105,6 +107,11 @@ std::unique_ptr<Screen> make_machines_screen(App& app);
 std::unique_ptr<Screen> make_rules_screen(App& app);
 std::unique_ptr<Screen> make_routes_screen(App& app);
 std::unique_ptr<Screen> make_settings_screen(App& app);
+std::unique_ptr<Screen> make_setup_screen(App& app);
+std::unique_ptr<Screen> make_connect_screen(App& app);  // the web page: address, QR code, password
+std::unique_ptr<Screen> make_traffic_screen(App& app);
+std::unique_ptr<Screen> make_events_screen(App& app);
+std::unique_ptr<Screen> make_remote_screen(App& app);  // access from home
 
 int run();
 

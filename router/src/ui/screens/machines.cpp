@@ -20,13 +20,18 @@ std::unique_ptr<Screen> make_machine_form(App& app, const json& m) {
   f.push_back(text_field("ip", "Fixed address", m.value("fixed", ""), add || m.value("ip", "").empty() ? "Empty: any free one" : "Empty: any free one. Now " + m.value("ip", "")));
   f.push_back(toggle_field("blocked", "Blocked", m.value("blocked", false), "It gets nothing through the Zero"));
   f.push_back(button_field("save", add ? "Add" : "Save"));
+  if (!add && !m.value("here", false)) f.push_back(button_field("wake", "Wake it up"));
   if (m.value("known", false)) f.push_back(button_field("forget", "Forget what I set"));
   if (!add) {
     f.push_back(note_field(mac + (m.value("maker", "").empty() ? "" : "  " + m.value("maker", ""))));
+    if (m.value("down", 0.0) + m.value("up", 0.0) > 0) f.push_back(note_field("Since the start: " + size_text(m.value("down", 0.0)) + " down, " + size_text(m.value("up", 0.0)) + " up"));
     if (!m.value("own_name", "").empty()) f.push_back(note_field("Calls itself " + m.value("own_name", "")));
     f.push_back(note_field("A fixed address counts from its next DHCP request on."));
   }
   return std::make_unique<FormScreen>(app, add ? "Add a machine" : title_of(m), std::move(f), [&app, add, mac](FormScreen& fs, const std::string& button) {
+    if (button == "wake") {
+      return app.ask(fs.alive(), {{"do", "wake"}, {"mac", mac}}, [&fs](json r) { fs.set_status(r.value("ok", false) ? "Called. It needs Wake on LAN switched on." : r.value("error", ""), !r.value("ok", false)); });
+    }
     const json n = {{"mac", add ? fs.value("mac") : mac}, {"name", fs.value("name")}, {"ip", fs.value("ip")}, {"blocked", fs.on("blocked")}};
     const bool keep = button != "forget" && (add || n["name"] != "" || n["ip"] != "" || n["blocked"] == true);
     save_form(app, fs, [=](json& c) {
@@ -54,8 +59,10 @@ class MachinesScreen : public LiveList {
       int here = 0;
       for (const auto& m : items_) {
         const bool blocked = m["blocked"], now = m["here"];
+        const double rate = m.value("down_rate", 0.0);
         here += now;
-        rows.push_back({title_of(m), blocked ? "blocked" : m["ip"].get<std::string>(), !now, blocked ? color::kBad : now ? color::kGood : color::kStopped, blocked ? color::kBad : 0});
+        rows.push_back({title_of(m), blocked ? "blocked" : (rate > 5000 ? "\xE2\x96\xBC " + short_speed(rate) + "   " : "") + m["ip"].get<std::string>(), !now, 0, blocked ? color::kBad : 0});
+        rows.back().icon = Icon::Machines, rows.back().icon_color = blocked ? color::kBad : now ? color::kGood : color::kStopped;
       }
       list_.set_rows(std::move(rows), true);
       for (size_t n = 0; n < items_.size(); ++n) if (!chosen.empty() && items_[n]["mac"] == chosen) list_.select(static_cast<int>(n));

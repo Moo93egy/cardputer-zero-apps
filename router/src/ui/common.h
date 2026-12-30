@@ -13,6 +13,15 @@ namespace zerorouter::ui {
 using nlohmann::json;
 
 std::string speed_text(double bytes_per_second);  // "12.4 Mbit/s"
+std::string short_speed(double bytes_per_second);  // "12.4 M"
+std::string size_text(double bytes);               // "3.4 GB"
+std::string new_password();                       // easy to type: "k7mp-4xwt"
+Icon port_icon(const json& port);
+// USB Wi-Fis that are plugged in but did not start: their lines below the ports, and what to do about them.
+void add_asleep(const App& app, std::vector<ListView::Row>& rows);
+void explain_asleep(App& app, size_t which);
+// Shows the Wi-Fi networks around `key` and gives the chosen one: name, and whether it is open.
+void choose_wifi(App& app, const Worker::Alive& alive, const std::string& key, std::function<void(std::string, bool)> chosen);
 // What a port is used for: "Internet side", the network's name, or "not used".
 std::string job_text(const App& app, const std::string& key);
 // Takes a port away from whatever uses it.
@@ -30,6 +39,21 @@ struct EntryKind {
   std::function<json(FormScreen&)> read;
 };
 std::unique_ptr<Screen> make_entries_screen(App& app, EntryKind kind);
+
+// Changes one setting right away and says so, without a form.
+void save_now(App& app, const Worker::Alive& alive, std::function<void(json&)> edit, const std::string& said = "Saved");
+
+// A short menu: each line says how it is set now and leads one step deeper. It is asked for its lines again every second.
+struct MenuLine {
+  std::string text, now;  // `now` on the right
+  Icon icon;
+  std::function<void()> open;
+};
+struct Menu {
+  std::string title, foot;
+  std::vector<MenuLine> lines;  // none: what the menu was about is gone, and it closes
+};
+std::unique_ptr<Screen> make_menu_screen(App& app, std::function<Menu(const Worker::Alive&)> read);
 
 // A screen with a list that is filled again every second.
 class LiveList : public Screen {

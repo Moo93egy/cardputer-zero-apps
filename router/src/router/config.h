@@ -9,7 +9,7 @@
 namespace zerorouter {
 
 // A port is named by its hardware address ("00:e0:4c:68:01:02"), so that an adapter keeps its job in another USB socket.
-// Wi-Fi goes by its name ("wlan0"), because its address may change. "/20" at the end means VLAN 20 on that port.
+// The built-in Wi-Fi is "wlan0", a Wi-Fi dongle is "wl" and its address without colons. "/20" at the end means VLAN 20 on that port.
 struct PortKey {
   std::string base;
   int vlan = 0;
@@ -25,6 +25,8 @@ struct Outside {  // the internet side, or the plant's network
   bool nat = true;   // the machines share the Zero's address
   bool main = true;  // the Zero's own internet goes this way too
   bool ssh = true;   // SSH to the Zero from there
+  std::string backup;  // the port that takes over when this one has no internet
+  std::string wifi_name, wifi_password;  // Wi-Fi: the network to join. Empty: the one the Zero is in
 };
 
 struct Network {  // a network behind the Zero
@@ -39,11 +41,16 @@ struct Network {  // a network behind the Zero
   bool open = false;       // the outside may open connections to the machines
   bool no_gateway = false; // machines don't know the Zero as their router: they see its address as the sender
   int limit = 0;           // Mbit/s towards the machines; 0: none
+  int limit_up = 0;        // and from them
+  bool guest = false;      // internet only: not the Zero, not other private networks
+  std::string away;        // from home the machines have these addresses, "10.77.1.0/24". Empty: their own ones
 };
 
 struct Hotspot {
   std::string port, name, password;
   bool five = false;  // 5 GHz
+  int channel = 0;    // 0: automatic
+  bool hidden = false;
 };
 
 struct Machine {
@@ -77,6 +84,19 @@ struct Dynamic {  // open source routing protocols, by FRRouting
   std::string peer;
 };
 
+struct Share {  // what can be reached from home: a whole network, a machine, or one port of a machine
+  int net = 0;
+  std::string ip;
+  int port = 0;
+  bool udp = false;
+  int at = 0;  // the Zero's port that leads there
+};
+struct Remote {
+  std::vector<Share> shares;
+  int hours = 8;      // closes by itself after that. 0: never
+  bool keep = false;  // open again after a restart of the Zero
+};
+
 struct Web {
   bool on = false;
   int port = 80;
@@ -86,7 +106,10 @@ struct Web {
 };
 
 struct Config {
+  bool advanced = false;  // which settings the screen and the web page show
   bool boot = false;
+  bool probe = true;      // look regularly whether the internet answers
+  std::string dns;        // name servers for the machines. Empty: those of the internet side
   bool tailnet = false;  // machines in the person's Tailscale network may reach the networks
   Outside out;
   std::vector<Network> networks;
@@ -98,6 +121,7 @@ struct Config {
   std::vector<Route> routes;
   std::vector<Name> names;
   Dynamic dyn;
+  Remote remote;
   Web web;
   int64_t revision = 0;
 };
@@ -106,6 +130,9 @@ nlohmann::json to_json(const Config& c);
 Config from_json(const nlohmann::json& j);
 // Tidies the settings. Returns "" or what is wrong, in words for the person.
 std::string check(Config& c);
+// The guided setup: `from` is the internet side, `to` the ports with machines. Returns what is wrong, or "".
+// `used`: networks the Zero is in, like "192.168.10.0/24", which must not be chosen again.
+std::string quick_setup(Config& c, const nlohmann::json& how, const std::vector<std::string>& used);
 
 struct Range {
   uint32_t first = 0, last = 0;

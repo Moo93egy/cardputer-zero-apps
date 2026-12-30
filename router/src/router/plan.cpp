@@ -46,18 +46,45 @@ std::string host_label(const std::string& name) {
   return o.substr(0, 40);
 }
 
+std::string address_from_home(const Config& c, const std::string& ip) {
+  const uint32_t a = parse(ip).ip;
+  const Network* n = network_of(c, a);
+  if (!n || n->away.empty()) return ip;
+  const Net away = parse(n->away);
+  return ip_to_text(away.ip | (a & ~mask_of(away.prefix)));
+}
+
+std::vector<std::string> remote_routes(const Config& c) {
+  std::vector<std::string> v;
+  for (const auto& s : c.remote.shares) {
+    if (s.port) continue;
+    if (!s.net) v.push_back(address_from_home(c, s.ip) + "/32");
+    for (const auto& n : c.networks) {
+      const Net x = parse(n.away.empty() ? n.address : n.away);
+      if (n.id == s.net) v.push_back(net_text(x.ip, x.prefix));
+    }
+  }
+  return v;
+}
+
 std::string nft_rules(const Config& c, const Live& live) {
   const std::string out = iface_of(c.out.port, live.ports);
   std::string r = "table inet zerorouter\ndelete table inet zerorouter\ntable inet zerorouter {\n";
   std::string blocked;
   for (const auto& m : c.machines) if (m.blocked) blocked += (blocked.empty() ? "" : ", ") + m.mac;
+  // Who used how much: the kernel counts, the machines' list shows it.
+  for (const char* s : {"up", "down"}) r += std::string("  set ") + s + " { type ipv4_addr; size 2048; flags dynamic; counter; }\n";
   if (!blocked.empty()) r += "  set blocked { type ether_addr; elements = { " + blocked + " }; }\n";
   const std::string block = blocked.empty() ? "" : "    iifname \"zr*\" ether saddr @blocked drop\n";
   const std::string web = "tcp dport " + std::to_string(c.web.port);
 
   // To the Zero itself.
-  r += "  chain input {\n    type filter hook input priority filter; policy accept;\n    iifname \"lo\" accept\n" + block + "    iifname \"zr*\" accept\n";
-  if (!out.empty()) r += "    iifname " + q(out) + " goto outside\n";
+  r += "  chain input {\n    type filter hook input priority filter; policy accept;\n    iifname \"lo\" accept\n" + block;
+  std::string guests;
+  for (const auto& n : c.networks) if (n.guest) guests += (guests.empty() ? "" : ", ") + q(bridge_of(n));
+  if (!guests.empty()) r += "    iifname { " + guests + " } goto guest\n";
+  r += "    iifname \"zr*\" accept\n";
+  for (const auto& i : {out, live.standby}) if (!i.empty()) r += "    iifname " + q(i) + " goto outside\n";
   if (c.web.on) r += "    " + web + (c.web.tailscale ? " iifname != \"tailscale0\"" : "") + " drop\n";
   r += "  }\n  chain outside {\n    ct state established,related accept\n    meta l4proto { 1, 58 } accept\n    udp sport 67 udp dport 68 accept\n    udp dport 546 accept\n";
   if (c.out.ssh) r += "    tcp dport 22 accept\n    udp dport 5353 accept\n";
@@ -66,23 +93,35 @@ std::string nft_rules(const Config& c, const Live& live) {
   if (c.dyn.protocol == "rip") r += "    udp dport 520 accept\n";
   if (c.dyn.protocol == "bgp") r += "    ip saddr " + c.dyn.peer + " tcp dport 179 accept\n";
   r += "    drop\n  }\n";
+  if (!guests.empty()) r += "  chain guest {\n    ct state established,related accept\n    meta l4proto 1 accept\n    udp dport { 53, 67 } accept\n    tcp dport 53 accept\n    drop\n  }\n";
 
   // Through the Zero. What has nothing to do with our ports stays as it was before.
   r += "  chain forward {\n    type filter hook forward priority filter; policy accept;\n" + block;
   std::string other = "    iifname != \"zr*\" oifname != \"zr*\"";
-  if (!out.empty()) other += " iifname != " + q(out) + " oifname != " + q(out);
+  for (const auto& i : {out, live.standby}) if (!i.empty()) other += " iifname != " + q(i) + " oifname != " + q(i);
   r += other + (live.forwarding_before ? " accept\n" : " drop\n");
-  r += "    tcp flags syn / syn,rst tcp option maxseg size set rt mtu\n    ct state established,related accept\n";
+  for (const auto& n : c.networks) if (n.limit_up) r += "    iifname " + q(bridge_of(n)) + " limit rate over " + std::to_string(n.limit_up * 125) + " kbytes/second burst " + std::to_string(std::max(64, n.limit_up * 12)) + " kbytes drop\n";
+  r += "    iifname \"zr*\" update @up { ip saddr counter }\n    oifname \"zr*\" update @down { ip daddr counter }\n";
+  r += "    tcp flags syn / syn,rst tcp option maxseg size set rt mtu\n    iifname \"tailscale0\" oifname \"zr*\" goto remote\n    ct state established,related accept\n";
   if (!out.empty() && (!c.forwards.empty() || !c.maps.empty())) r += "    iifname " + q(out) + " ct status dnat accept\n";
   for (const auto& n : c.networks) {
     const std::string br = q(bridge_of(n));
     r += "    iifname " + br + " oifname " + br + " accept\n";
+    if (n.guest) r += "    iifname " + br + " ip daddr { 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16 } drop\n";
     if (!out.empty() && n.internet) r += "    iifname " + br + " oifname " + q(out) + " accept\n";
     if (!out.empty() && n.open) r += "    iifname " + q(out) + " oifname " + br + " accept\n";
     if (n.reach) r += "    iifname " + br + " oifname \"zr*\" accept\n";
   }
-  if (c.tailnet) r += "    iifname \"tailscale0\" oifname \"zr*\" accept\n";
   r += "    drop\n  }\n";
+  // From home, through Tailscale. Before "established", so that closing it also ends what is open.
+  r += "  chain remote {\n";
+  if (live.remote) {
+    for (const auto& s : c.remote.shares) {
+      if (s.net) r += "    oifname \"zr" + std::to_string(s.net) + "\" accept\n";
+      else r += "    ip daddr " + s.ip + (s.port ? (s.udp ? " udp dport " : " tcp dport ") + std::to_string(s.port) : "") + " accept\n";
+    }
+  }
+  r += c.tailnet ? "    accept\n  }\n" : "    drop\n  }\n";
 
   // Other destinations: port forwards and 1:1.
   r += "  chain prerouting {\n    type nat hook prerouting priority dstnat; policy accept;\n";
@@ -96,12 +135,18 @@ std::string nft_rules(const Config& c, const Live& live) {
     r += "    iifname != " + br + " ip daddr " + text(o) + (one ? " dnat ip to " + text(i) : " dnat ip prefix to ip daddr map { " + text(o) + " : " + text(i) + " }") + "\n";
     if (!out.empty()) snat += "    iifname " + br + " oifname " + q(out) + " ip saddr " + text(i) + (one ? " snat ip to " + text(o) : " snat ip prefix to ip saddr map { " + text(i) + " : " + text(o) + " }") + "\n";
   }
+  if (live.remote) {
+    for (const auto& s : c.remote.shares) if (s.port) r += std::string("    iifname \"tailscale0\" fib daddr type local ") + (s.udp ? "udp" : "tcp") + " dport " + std::to_string(s.at) + " dnat ip to " + s.ip + ":" + std::to_string(s.port) + "\n";
+    for (const auto& n : c.networks) if (!n.away.empty()) r += "    iifname \"tailscale0\" ip daddr " + n.away + " dnat ip prefix to ip daddr map { " + n.away + " : " + text(Net{parse(n.address).ip & mask_of(parse(n.address).prefix), parse(n.address).prefix}) + " }\n";
+  }
   for (const auto& f : c.forwards) {
     if (out.empty()) break;
     r += "    iifname " + q(out) + " fib daddr type local " + (f.udp ? "udp" : "tcp") + " dport " + std::to_string(f.port) + " dnat ip to " + f.ip + ":" + std::to_string(f.to) + "\n";
   }
   r += "  }\n  chain postrouting {\n    type nat hook postrouting priority srcnat; policy accept;\n" + snat;
   if (!out.empty() && c.out.nat) r += "    iifname \"zr*\" oifname " + q(out) + " masquerade\n";
+  // Machines answer the Zero, also when they have no router set.
+  if (live.remote || c.tailnet) r += "    iifname \"tailscale0\" oifname \"zr*\" masquerade\n";
   for (const auto& n : c.networks) if (n.no_gateway) r += "    iifname != " + q(bridge_of(n)) + " oifname " + q(bridge_of(n)) + " masquerade\n";
   return r + "  }\n}\n";
 }
@@ -109,7 +154,15 @@ std::string nft_rules(const Config& c, const Live& live) {
 std::string dnsmasq_conf(const Config& c, const Live& live, const std::string& lease_file) {
   const std::string out = iface_of(c.out.port, live.ports);
   std::string r = "# Made by ZeroRouter\nbind-dynamic\nexcept-interface=lo\nno-hosts\nno-resolv\ndomain-needed\nbogus-priv\ncache-size=1000\nlog-facility=-\nquiet-dhcp\ndhcp-authoritative\ndhcp-lease-max=1000\ndhcp-leasefile=" + lease_file + "\n";
-  for (const auto& d : live.dns) if (!out.empty()) r += "server=" + d + "@" + out + "\n";
+  std::vector<std::string> servers = live.dns;
+  if (!c.dns.empty()) {
+    servers.clear();
+    for (size_t at = 0; at < c.dns.size();) {
+      const size_t end = std::min(c.dns.find(", ", at), c.dns.size());
+      servers.push_back(c.dns.substr(at, end - at)), at = end + 2;
+    }
+  }
+  for (const auto& d : servers) if (!out.empty()) r += "server=" + d + "@" + out + "\n";
   for (const auto& n : c.networks) {
     const std::string br = bridge_of(n);
     r += "interface=" + br + "\ninterface-name=zerorouter.lan," + br + "\n";
@@ -232,13 +285,25 @@ NmPlan nm_plan(const Config& c, const std::map<std::string, std::string>& ports)
       if (h == c.hotspots.end() || !ports.count(key)) continue;
       Args a{"ssid", h->name, "802-11-wireless.mode", "ap", "802-11-wireless.band", h->five ? "a" : "bg", "802-11-wireless-security.key-mgmt", "wpa-psk",
              "802-11-wireless-security.proto", "rsn", "802-11-wireless-security.pairwise", "ccmp", "802-11-wireless-security.psk", h->password};
-      if (h->five) a.insert(a.end(), {"802-11-wireless.channel", "36"});
+      if (h->channel || h->five) a.insert(a.end(), {"802-11-wireless.channel", std::to_string(h->channel ? h->channel : 36)});
+      if (h->hidden) a.insert(a.end(), {"802-11-wireless.hidden", "yes"});
       const Args m = member(br);
       a.insert(a.end(), m.begin(), m.end());
-      add("wifi", br + "-" + key, key, a);
+      add("wifi", br + "-" + key, ports.at(key), a);
     }
   }
   const Outside& o = c.out;
+  // The built-in Wi-Fi keeps the profile that the person made, unless a network to join is given.
+  const auto join = [&](const std::string& key, const std::string& name, const char* metric) {
+    if (o.wifi_name.empty() || !ports.count(key)) return;
+    Args a{"ssid", o.wifi_name, "ipv6.method", "disabled", "ipv4.route-metric", metric};
+    if (!o.main) a.insert(a.end(), {"ipv4.dns-priority", "200"});
+    if (!o.wifi_password.empty()) a.insert(a.end(), {"802-11-wireless-security.key-mgmt", "wpa-psk", "802-11-wireless-security.psk", o.wifi_password});
+    add("wifi", name, ports.at(key), a);
+  };
+  if (is_wifi_key(o.port)) join(o.port, "outside", o.main ? "50" : "20700");
+  if (is_wifi_key(o.backup)) join(o.backup, "backup", o.main ? "60" : "20710");
+  else if (!o.backup.empty()) add_port(o.backup, "backup", {"ipv6.method", "disabled", "ipv4.method", "auto", "ipv4.route-metric", o.main ? "60" : "20710"});
   if (!o.port.empty() && !is_wifi_key(o.port)) {
     Args a{"ipv6.method", "disabled", "ipv4.route-metric", o.main ? "50" : "20700"};
     if (!o.main) a.insert(a.end(), {"ipv4.dns-priority", "200"});
@@ -257,7 +322,7 @@ NmPlan nm_plan(const Config& c, const std::map<std::string, std::string>& ports)
     const PortKey k = split_key(key);
     if (k.vlan && !cables.count(k.base) && ports.count(k.base)) below.insert(k.base);
   };
-  need(o.port);
+  need(o.port), need(o.backup);
   for (const auto& n : c.networks) for (const auto& k : n.ports) need(k);
   for (const auto& b : below) add_port(b, "below-" + file_name(b), no_ip);
   return plan;

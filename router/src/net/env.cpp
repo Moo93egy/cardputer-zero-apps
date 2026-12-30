@@ -15,6 +15,8 @@
 #include <sys/prctl.h>
 #include <sys/random.h>
 #include <sys/socket.h>
+#include <sys/un.h>
+#include <sys/utsname.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -35,6 +37,7 @@
 
 namespace zerorouter::net {
 namespace {
+const char* const kWifiWords[] = {"802.11", "wlan", "wi-fi", "wifi", "wireless lan"};
 std::string read_file(const std::string& path) {
   std::ifstream f(path);
   std::stringstream s;
@@ -63,7 +66,8 @@ std::vector<Port> read_ports() {
     if (std::atoi(read_file(dir + "/type").c_str()) != 1) continue;  // 1: Ethernet, and Wi-Fi
     Port p;
     p.iface = name, p.wifi = exists(dir + "/wireless") || exists(dir + "/phy80211");
-    p.key = p.wifi ? name : lower(line_of(dir + "/address"));
+    // The address of a Wi-Fi interface may be a random one, that of its radio stays.
+    p.key = lower(line_of(dir + (p.wifi ? "/phy80211/macaddress" : "/address")));
     if (!p.wifi && mac_from_text(p.key).empty()) continue;
     char real[PATH_MAX];
     if (realpath((dir + "/device").c_str(), real)) {
@@ -72,6 +76,7 @@ std::vector<Port> read_ports() {
       // The Zero's own port sits at the first place of its inner USB hub; adapters come after it.
       p.built_in = p.wifi ? !exists(usb + "/devpath") : !exists(usb + "/devpath") || line_of(usb + "/devpath") == "1.1";
     }
+    if (const ssize_t n = readlink((dir + "/device/driver").c_str(), real, sizeof(real) - 1); n > 0) p.driver = std::string(real, static_cast<size_t>(n)), p.driver.erase(0, p.driver.rfind('/') + 1);
     // Reading these fails while the port is switched off.
     p.cable = std::atoi(read_file(dir + "/carrier").c_str()) == 1;
     p.speed = p.cable && !p.wifi ? std::max(0, std::atoi(read_file(dir + "/speed").c_str())) : 0;
@@ -80,6 +85,12 @@ std::vector<Port> read_ports() {
   }
   closedir(d);
   std::sort(out.begin(), out.end(), [](const Port& a, const Port& b) { return std::make_tuple(a.wifi, !a.built_in, a.iface) < std::make_tuple(b.wifi, !b.built_in, b.iface); });
+  bool first = true;
+  for (auto& p : out) {
+    if (!p.wifi) continue;
+    if (p.built_in && first) p.key = "wlan0", first = false;
+    else p.key.erase(std::remove(p.key.begin(), p.key.end(), ':'), p.key.end()), p.key = p.key.empty() ? p.iface : "wl" + p.key;
+  }
   return out;
 }
 
@@ -287,6 +298,93 @@ class DhcpSearch {
   uint8_t mac_[6]{};
   std::function<void(Search)> done_;
 };
+
+// Is the internet there? Opens a connection to two well-known addresses and closes it again. Nothing is sent.
+class Prober {
+ public:
+  explicit Prober(Loop& loop) : loop_(loop) {}
+  void start(const std::string& iface, std::function<void(int)> done) {
+    end(-1);
+    done_ = std::move(done), began_ = steady_ms();
+    const char* own = std::getenv("ZEROROUTER_PROBE");  // "address:port ...", for the test lab
+    std::stringstream list(own ? own : "1.1.1.1:443 9.9.9.9:443");
+    for (std::string s; list >> s;) {
+      const size_t c = s.find(':');
+      sockaddr_in to{};
+      to.sin_family = AF_INET, to.sin_port = htons(static_cast<uint16_t>(std::atoi(s.c_str() + c + 1)));
+      const int fd = socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+      if (fd < 0) continue;
+      if (inet_pton(AF_INET, s.substr(0, c).c_str(), &to.sin_addr) != 1 || setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE, iface.c_str(), static_cast<socklen_t>(iface.size())) != 0 ||
+          (connect(fd, reinterpret_cast<const sockaddr*>(&to), sizeof(to)) != 0 && errno != EINPROGRESS)) {
+        close(fd);
+        continue;
+      }
+      if (const uint64_t id = loop_.add(fd, EPOLLOUT, [this, fd](uint32_t) { hear(fd); })) io_[fd] = id;
+    }
+  }
+  void step() {
+    if (done_ && (io_.empty() || steady_ms() - began_ > 4000)) end(-1);
+  }
+
+ private:
+  void hear(int fd) {
+    int error = 0;
+    socklen_t len = sizeof(error);
+    getsockopt(fd, SOL_SOCKET, SO_ERROR, &error, &len);
+    // "Refused" is an answer as well.
+    if (!error || error == ECONNREFUSED) return end(static_cast<int>(std::max<int64_t>(1, steady_ms() - began_)));
+    loop_.remove(io_[fd]), io_.erase(fd);
+  }
+  void end(int ms) {
+    for (const auto& [fd, id] : io_) loop_.remove(id);
+    io_.clear();
+    if (const auto d = std::move(done_)) done_ = nullptr, d(ms);
+  }
+  Loop& loop_;
+  std::map<int, uint64_t> io_;
+  int64_t began_ = 0;
+  std::function<void(int)> done_;
+};
+
+bool wake_up(const std::string& iface, const std::string& mac) {
+  uint8_t m[6];
+  const int fd = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0), yes = 1;
+  if (fd < 0) return false;
+  sockaddr_in to{};
+  to.sin_family = AF_INET, to.sin_port = htons(9), to.sin_addr.s_addr = INADDR_BROADCAST;
+  std::string b(6, '\xFF');
+  bool ok = mac_to_bytes(mac, m) && setsockopt(fd, SOL_SOCKET, SO_BROADCAST, &yes, sizeof(yes)) == 0 && setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE, iface.c_str(), static_cast<socklen_t>(iface.size())) == 0;
+  for (int i = 0; ok && i < 16; ++i) b.append(reinterpret_cast<const char*>(m), 6);
+  ok = ok && sendto(fd, b.data(), b.size(), 0, reinterpret_cast<const sockaddr*>(&to), sizeof(to)) == static_cast<ssize_t>(b.size());
+  close(fd);
+  return ok;
+}
+// Tailscale's own way in for programs of this device: HTTP over a local socket.
+int ask_tailscale(const std::string& method, const std::string& path, const std::string& body, std::string& out) {
+  out.clear();
+  const char* other = std::getenv("ZEROROUTER_TAILSCALE");
+  const std::string where = other && *other ? other : "/run/tailscale/tailscaled.sock";
+  sockaddr_un a{};
+  a.sun_family = AF_UNIX;
+  if (where.size() >= sizeof(a.sun_path)) return 0;
+  std::strcpy(a.sun_path, where.c_str());
+  const int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+  if (fd < 0) return 0;
+  const timeval wait{2, 0};
+  setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &wait, sizeof(wait)), setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &wait, sizeof(wait));
+  const std::string ask = method + " /localapi/v0/" + path + " HTTP/1.0\r\nHost: local-tailscaled.sock\r\nContent-Type: application/json\r\nContent-Length: " + std::to_string(body.size()) + "\r\n\r\n" + body;
+  std::string all;
+  if (connect(fd, reinterpret_cast<const sockaddr*>(&a), sizeof(a)) == 0 && send(fd, ask.data(), ask.size(), MSG_NOSIGNAL) == static_cast<ssize_t>(ask.size())) {
+    char b[8192];
+    for (ssize_t n; all.size() < 1024 * 1024 && (n = recv(fd, b, sizeof(b), 0)) > 0;) all.append(b, static_cast<size_t>(n));
+  }
+  close(fd);
+  const size_t head = all.find("\r\n\r\n");
+  if (all.rfind("HTTP/1.", 0) != 0 || head == std::string::npos) return 0;
+  out = all.substr(head + 4);
+  return std::atoi(all.c_str() + 9);
+}
+
 }  // namespace
 
 bool Child::start(const std::vector<std::string>& argv, int fd, bool plain) {
@@ -348,10 +446,81 @@ uint32_t parse_gateway(const std::string& text, const std::string& iface) {
   return best;
 }
 
+namespace {
+// Whether the kernel has a Wi-Fi driver for this USB device ("v0CF3p9271"), by the lists that depmod wrote.
+bool wifi_driver(const std::string& modules, const std::string& id) {
+  std::ifstream aliases(modules + "/modules.alias");
+  const std::string start = "alias usb:" + id;
+  std::set<std::string> drivers;
+  for (std::string l; std::getline(aliases, l);) if (l.compare(0, start.size(), start) == 0) drivers.insert(l.substr(l.rfind(' ') + 1));
+  if (drivers.empty()) return false;
+  std::ifstream files(modules + "/modules.dep");
+  for (std::string l; std::getline(files, l);) {
+    l.erase(std::min(l.find(':'), l.size()));
+    if (l.find("/net/wireless/") == std::string::npos) continue;
+    std::string name = l.substr(l.rfind('/') + 1);
+    name.erase(std::min(name.find(".ko"), name.size()));
+    std::replace(name.begin(), name.end(), '-', '_');
+    if (drivers.count(name)) return true;
+  }
+  return false;
+}
+std::vector<std::string> names_in(const std::string& dir) {
+  std::vector<std::string> out;
+  if (DIR* d = opendir(dir.c_str())) {
+    while (const dirent* e = readdir(d)) if (e->d_name[0] != '.') out.emplace_back(e->d_name);
+    closedir(d);
+  }
+  return out;
+}
+}  // namespace
+
+std::vector<Asleep> AsleepSearch::step(int64_t now) {
+  std::vector<Asleep> out;
+  if (now >= next_) {
+    next_ = now + 2000;
+    for (const auto& place : names_in(usb_)) {
+      const std::string dir = usb_ + "/" + place;
+      if (place.find(':') != std::string::npos || !exists(dir + "/idVendor")) continue;
+      std::string id = "v" + line_of(dir + "/idVendor") + "p" + line_of(dir + "/idProduct");
+      for (char& c : id) if (c != 'v' && c != 'p') c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+      bool works = false, input = false;
+      for (const auto& part : names_in(dir)) {
+        if (part.compare(0, place.size() + 1, place + ":") != 0) continue;
+        works = works || exists(dir + "/" + part + "/net"), input = input || line_of(dir + "/" + part + "/bInterfaceClass") == "03";
+      }
+      if (works) {
+        seen_.erase(place);
+        continue;
+      }
+      Seen& s = seen_[place];
+      if (s.id != id) {
+        s = {id, "", wifi_driver(modules_, id), false, now, now};
+        for (const char c : line_of(dir + "/product")) if (c >= ' ' && c <= '~' && s.name.size() < 24) s.name += c;
+        const std::string text = lower(s.name);
+        s.wifi = s.driver || (!input && std::any_of(std::begin(kWifiWords), std::end(kWifiWords), [&](const char* w) { return text.find(w) != std::string::npos; }));
+        if (s.name.empty()) s.name = "USB Wi-Fi";
+      }
+      s.last = now;
+    }
+    // One that keeps dropping off the bus is gone for a moment each time.
+    for (auto it = seen_.begin(); it != seen_.end();) it = now - it->second.last > 8000 ? seen_.erase(it) : std::next(it);
+  }
+  for (const auto& [place, s] : seen_) if (s.wifi && now - s.since >= 10000) out.push_back({s.name, s.driver});
+  return out;
+}
+
 Env system_env(Loop& loop) {
   Env e;
   const auto search = std::make_shared<DhcpSearch>(loop);
-  e.ports = [search] { return search->step(), read_ports(); };
+  const auto prober = std::make_shared<Prober>(loop);
+  e.ports = [search, prober] { return search->step(), prober->step(), read_ports(); };
+  utsname kernel{};
+  uname(&kernel);
+  e.asleep = [found = std::make_shared<AsleepSearch>("/sys/bus/usb/devices", std::string("/lib/modules/") + kernel.release)] { return found->step(steady_ms()); };
+  e.probe = [prober](const std::string& i, std::function<void(int)> done) { prober->start(i, std::move(done)); };
+  e.wake = wake_up;
+  e.tailscale = ask_tailscale;
   e.address = read_address;
   e.gateway = [](const std::string& i) { return i.empty() ? 0 : parse_gateway(read_file("/proc/net/route"), i); };
   e.neighbours = [] { return parse_arp(read_file("/proc/net/arp")); };

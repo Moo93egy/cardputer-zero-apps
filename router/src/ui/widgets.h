@@ -26,7 +26,11 @@ constexpr uint32_t kWarn = 0xF0A030;
 constexpr uint32_t kBad = 0xE5534B;
 constexpr uint32_t kInfo = 0x4C9AFF;
 constexpr uint32_t kStopped = 0x6B7685;
+constexpr uint32_t kUp = 0xD9703A;    // the two lines in graphs
+constexpr uint32_t kDown = 0x22A2BA;
 }  // namespace color
+
+#include "ui/icons_list.inc"
 
 struct Fonts {
   const lv_font_t* small = nullptr;   // 12 px
@@ -40,6 +44,10 @@ struct Fonts {
 // Loads DejaVu Sans Condensed with FreeType. Any font that fails falls back to built-in Montserrat,
 // so a missing file never stops the app.
 Fonts load_fonts();
+
+// The app's own icons, see tools/make_ui_icons.py. `size` is 28, 24 or 16.
+lv_obj_t* make_icon(lv_obj_t* parent, Icon icon, int size, uint32_t color);
+void set_icon(lv_obj_t* image, Icon icon, int size, uint32_t color);
 
 // Header bar: title on the left, small hint on the right. 18 px tall.
 class Header {
@@ -63,6 +71,8 @@ class ListView {
     bool dim = false;
     uint32_t dot = 0;   // a status dot before the text (0xRRGGBB); 0: none
     uint32_t right_color = 0;  // 0: the default dim colour
+    Icon icon = static_cast<Icon>(-1);  // before the text
+    uint32_t icon_color = color::kDim;
   };
 
   ListView(lv_obj_t* parent, const Fonts& f, int x, int y, int w, int h, int row_h = 19, bool mono = false);
@@ -90,6 +100,7 @@ class ListView {
   struct Slot {
     lv_obj_t* box;
     lv_obj_t* dot;
+    lv_obj_t* icon;
     lv_obj_t* left;
     lv_obj_t* right;
   };

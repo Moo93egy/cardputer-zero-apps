@@ -1,0 +1,13 @@
+# The guided setup, from nothing.
+wait 1500
+shot 00-new
+key enter
+wait 300
+shot 02-setup
+key enter
+wait 300
+shot 03-setup-machines
+key enter
+wait 300
+shot 03-setup-ready
+quit

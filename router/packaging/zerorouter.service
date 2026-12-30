@@ -1,7 +1,8 @@
 [Unit]
 Description=ZeroRouter, the router managed by its app
 Documentation=https://github.com/Moo93egy/cardputer-zero-apps
-After=network.target NetworkManager.service
+# Tailscale ends after us, so that it can still be told that nothing is shared any more.
+After=network.target NetworkManager.service tailscaled.service
 
 [Service]
 # Started by the socket, when the app or the ports' helper connects. While the router is off, it ends by itself after
@@ -28,7 +29,9 @@ ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes
 # Not ProtectKernelTunables: passing packets on is switched in /proc/sys/net.
-ProtectKernelModules=yes
+# Instead of ProtectKernelModules, which would hide the list of drivers too.
+SystemCallFilter=~@module
+SystemCallErrorNumber=EPERM
 ProtectKernelLogs=yes
 ProtectControlGroups=yes
 ProtectClock=yes

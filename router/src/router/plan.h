@@ -17,9 +17,11 @@ struct Live {
   std::map<std::string, std::string> ports;  // hardware address or Wi-Fi name -> "eth0"
   uint32_t out_ip = 0;                       // the Zero's address on the outside port, 0: none yet
   int out_prefix = 24;
+  std::string standby;                       // the other port to the outside (main or backup), not in use now
   std::vector<std::string> dns;              // name servers of the outside
   std::set<int> dhcp_paused;                 // networks where somebody else hands out addresses
   bool forwarding_before = false;            // the system passed packets on before we did
+  bool remote = false;                       // access from home is open
 };
 
 inline std::string bridge_of(const Network& n) { return "zr" + std::to_string(n.id); }
@@ -44,6 +46,10 @@ NmPlan nm_plan(const Config& c, const std::map<std::string, std::string>& ports)
 
 // Addresses the Zero must also have outside, for 1:1 mappings inside the outside port's own network.
 std::vector<uint32_t> extra_addresses(const Config& c, const Live& live);
+// The networks and machines that Tailscale shall lead here, like "192.168.10.0/24" and "192.168.20.11/32".
+std::vector<std::string> remote_routes(const Config& c);
+// The address that a machine has from home.
+std::string address_from_home(const Config& c, const std::string& ip);
 std::string host_label(const std::string& name);  // "PLC line 1" -> "plc-line-1"
 
 }  // namespace zerorouter
