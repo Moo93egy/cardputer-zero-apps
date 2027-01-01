@@ -129,7 +129,7 @@ curl -fLo /tmp/keezero.deb https://raw.githubusercontent.com/Moo93egy/cardputer-
 **ZeroShark** 0.4.0 (Modbus, PROFINET, OPC UA, content filters, follow stream, live view in Wireshark); the store has 0.3.0
 
 ```sh
-curl -fLo /tmp/zeroshark.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/03e5b30202d82466b90f6232772daddf5b6a9a5e/dist/zeroshark_0.3.0_arm64.deb && sudo apt install -y /tmp/zeroshark.deb
+curl -fLo /tmp/zeroshark.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/9a07ba4460ab813521a6ee94413cd6a2d8d6dce0/dist/zeroshark_0.4.0_arm64.deb && sudo apt install -y /tmp/zeroshark.deb
 ```
 
 **ESP32Flasher** 0.1.4, store review pending

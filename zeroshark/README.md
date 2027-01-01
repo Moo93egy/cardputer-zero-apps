@@ -20,7 +20,7 @@ Dark theme (Settings > Theme):
 From the store app on the Cardputer Zero: search for **ZeroShark** (0.3.0 for now). Or paste this into a terminal on the device for 0.4.0:
 
 ```sh
-curl -fLo /tmp/zeroshark.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/03e5b30202d82466b90f6232772daddf5b6a9a5e/dist/zeroshark_0.4.0_arm64.deb && sudo apt install -y /tmp/zeroshark.deb
+curl -fLo /tmp/zeroshark.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/9a07ba4460ab813521a6ee94413cd6a2d8d6dce0/dist/zeroshark_0.4.0_arm64.deb && sudo apt install -y /tmp/zeroshark.deb
 ```
 
 The same command updates an older version.
