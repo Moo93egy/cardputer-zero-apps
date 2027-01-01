@@ -94,7 +94,7 @@ Bytes tcp(uint16_t sp, uint16_t dp, uint32_t seq, uint32_t ack, uint8_t flags, c
   put32(b, seq);
   put32(b, ack);
   const bool syn = flags & SYN;
-  b.push_back(syn ? 0x80 : 0x50);  // 32 or 20 byte header
+  b.push_back(syn ? 0xa0 : 0x50);  // 40 or 20 byte header
   b.push_back(flags);
   put16(b, win);
   put16(b, 0);
@@ -430,7 +430,7 @@ Frame frame(uint64_t i) {
       Bytes resp;
       put(resp, std::string("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 42\r\n\r\n"
                             "{\"uptime\":86400,\"disks\":\"ok\",\"temp\":41.5}"));
-      f.data = eth(M, kNas.mac, 0x0800, ipv4(kNas.ip, kMe.ip, 6, tcp(8080, hport, ss + 1, cs + 103, PSH | ACK, resp, 509)));
+      f.data = eth(M, kNas.mac, 0x0800, ipv4(kNas.ip, kMe.ip, 6, tcp(8080, hport, ss + 1, cs + 108, PSH | ACK, resp, 509)));
       break;
     }
     case 21: {

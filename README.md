@@ -38,7 +38,7 @@ Each app has its own folder, and its README explains the keys and features.
 |---|---|---|---|
 | **ProxZero** | Manage Proxmox VE: VMs, containers, consoles, backups and snapshots | [`proxmox/`](proxmox/) | Store |
 | **KeeZero** | KeePass password manager with editing, 2FA codes and a web console | [`keepass/`](keepass/) | Store |
-| **ZeroShark** | Wireshark-style packet capture that saves `.pcap` to SD card or USB | [`zeroshark/`](zeroshark/) | Store |
+| **ZeroShark** | Wireshark-style packet capture with Modbus, PROFINET and OPC UA decoding; saves `.pcap` to SD card or USB | [`zeroshark/`](zeroshark/) | Store (0.3.0), 0.4.0 on GitHub |
 | **FieldRack** | Modbus, PROFINET and OPC (UA, DA, AE) simulator: plays a device or connects to one over Ethernet or RS-485, with your own signals and values | [`fieldrack/`](fieldrack/) | [`dist/`](dist/) |
 | **ZeroRouter** | Router for the Ethernet ports: NAT, firewall, DHCP, VLANs, 1:1 addresses, OSPF, BGP and RIP, with a web page | [`router/`](router/) | [`dist/`](dist/) |
 | **Zutty** | Terminal in the manner of PuTTY: USB serial consoles, SSH, Telnet and raw TCP, with saved sessions | [`zutty/`](zutty/) | [`dist/`](dist/) |
@@ -126,10 +126,10 @@ curl -fLo /tmp/proxzero.deb https://raw.githubusercontent.com/Moo93egy/cardputer
 curl -fLo /tmp/keezero.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/67381070af057fa59791547c7affcafe6e2b24aa/dist/KeeZero_0.2.0_rev1_arm64.deb && sudo apt install -y /tmp/keezero.deb
 ```
 
-**ZeroShark** 0.3.0, also in the store
+**ZeroShark** 0.4.0 (Modbus, PROFINET, OPC UA, content filters, follow stream, live view in Wireshark); the store has 0.3.0
 
 ```sh
-curl -fLo /tmp/zeroshark.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/03e5b30202d82466b90f6232772daddf5b6a9a5e/dist/zeroshark_0.3.0_arm64.deb && sudo apt install -y /tmp/zeroshark.deb
+curl -fLo /tmp/zeroshark.deb https://raw.githubusercontent.com/Moo93egy/cardputer-zero-apps/9a07ba4460ab813521a6ee94413cd6a2d8d6dce0/dist/zeroshark_0.4.0_arm64.deb && sudo apt install -y /tmp/zeroshark.deb
 ```
 
 **ESP32Flasher** 0.1.4, store review pending

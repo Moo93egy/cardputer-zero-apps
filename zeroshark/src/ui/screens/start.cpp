@@ -3,8 +3,11 @@
 #include <cctype>
 #include <csignal>
 #include <cstdlib>
+#include <pwd.h>
+#include <unistd.h>
 
 #include "platform/platform.h"
+#include "cli/remote.h"
 #include "ui/app.h"
 #include "ui/form.h"
 
@@ -91,6 +94,10 @@ class StartScreen : public Screen {
       tap.right = "pass-through capture";
     }
     rows.push_back(tap);
+    ListView::Row remote;
+    remote.text = "Live view on a PC (Wireshark)";
+    remote.right = "over SSH";
+    rows.push_back(remote);
     ListView::Row open;
     open.text = "Open a capture file";
     rows.push_back(open);
@@ -120,7 +127,8 @@ class StartScreen : public Screen {
       if (c == 's' || c == ' ') return activate(0), true;
       if (c == 'i') return activate(1), true;
       if (c == 't') return activate(4), true;
-      if (c == 'o') return activate(5), true;
+      if (c == 'l') return activate(5), true;
+      if (c == 'o') return activate(6), true;
       if (c == 'h' || c == '?') return help(), true;
       if (c == 'r') return on_show(), true;
     }
@@ -144,7 +152,8 @@ class StartScreen : public Screen {
                     "Start page: Enter picks, S starts.",
                     "Packet list: Enter details, / display",
                     "filter, Tab columns, T statistics,",
-                    "W save, Space stop/start, G follow.",
+                    "W save, Space stop/start, G follow,",
+                    "V the conversation as text (Follow).",
                     "T on the start page: network tap. The",
                     "Zero sits between two devices on two",
                     "Ethernet ports and captures both ways.",
@@ -160,10 +169,70 @@ class StartScreen : public Screen {
                     "Filters use pcap syntax (tcp port 443,",
                     "host 10.0.0.2) and shortcuts like dns,",
                     "http, tls, dhcp, ip.addr==10.0.0.2.",
+                    "Display filters also test fields and",
+                    "contents: modbus.func_code == 3,",
+                    "pn_dcp.name contains \"plc\",",
+                    "frame contains \"GET\", opcua.",
+                    "",
+                    "Industrial: Modbus/TCP, PROFINET (DCP,",
+                    "cyclic data, alarms, connect/read/",
+                    "write) and OPC UA are decoded.",
+                    "",
+                    "Wireshark on a PC: Start page > Live",
+                    "view on a PC shows the SSH settings.",
                     "",
                     "Unofficial app. Not affiliated with the",
                     "Wireshark Foundation."},
                    false);
+  }
+
+  // How to watch the Zero's capture live in Wireshark on a PC (sshdump runs our headless mode).
+  void remote_help() {
+    std::vector<std::string> ips;
+    for (const auto& i : cap::list_interfaces()) {
+      if (!i.up || i.kind == cap::Interface::Kind::Loopback || i.kind == cap::Interface::Kind::Demo ||
+          i.name == cap::kTapBridge)
+        continue;
+      for (const auto& a : i.addresses)
+        if (a.find(':') == std::string::npos) ips.push_back(a.substr(0, a.find('/')) + " (" + i.name + ")");
+    }
+    // Demo mode (screenshots, no real network): show what an installed Zero would show.
+    const bool demo = app_.config.iface == "demo";
+    if (demo) ips = {"192.168.1.42 (eth0)"};
+    const char* u = std::getenv("USER");
+    const passwd* pw = getpwuid(getuid());
+    const std::string user = u && *u ? u : pw ? pw->pw_name : "your user";
+    const bool tap = app_.tap.running();
+    const std::string iface = tap ? "tap" : app_.config.iface.empty() || app_.config.iface == "demo" ? "eth0" : app_.config.iface;
+    std::vector<std::string> l = {
+        "Wireshark on a PC can show what the",
+        "Zero captures, live, over SSH.",
+        "",
+        "1 Wireshark: Capture > Options, pick",
+        "  SSH remote capture: sshdump, then",
+        "  its settings (the cog).",
+        "2 Server: the Zero's address, port 22"};
+    for (const auto& ip : ips) l.push_back("    " + ip);
+    if (ips.empty()) l.push_back("    (no network connection now)");
+    l.insert(l.end(), {
+        "3 Authentication: user " + user + ",",
+        "  its password or an SSH key",
+        "4 Capture: command selection Other,",
+        "  remote capture command:",
+        "",
+        demo ? "/usr/share/APPLaunch/bin/zeroshark -i " + iface + " -w -" : cli::remote_command(iface),
+        "",
+        "5 Start. " + std::string(tap ? "The tap is running: both" : "For the network tap (both"),
+        std::string(tap ? "  directions come to the PC." : "  directions) start the tap first, T,"),
+        std::string(tap ? "" : "  and use -i tap in the command."),
+        "",
+        "Other interfaces: -i eth0, -i wlan0.",
+        "A capture filter can follow: ... -w -",
+        "  tcp port 502",
+        "The PC's own SSH session is left out.",
+        "Without Wireshark, to a file:",
+        "  ssh " + user + "@ZERO '<command>' > x.pcap"});
+    app_.show_text("Live view on a PC", l, false);
   }
 
   void activate(int row) {
@@ -195,8 +264,9 @@ class StartScreen : public Screen {
       }
       case 3: app_.nav->push(make_storage_screen(app_)); break;
       case 4: app_.nav->push(make_tap_screen(app_)); break;
-      case 5: app_.nav->push(make_files_screen(app_)); break;
-      case 6: app_.nav->push(make_settings_screen(app_)); break;
+      case 5: remote_help(); break;
+      case 6: app_.nav->push(make_files_screen(app_)); break;
+      case 7: app_.nav->push(make_settings_screen(app_)); break;
       default: break;
     }
   }
@@ -397,6 +467,7 @@ class FilterScreen : public Screen {
         field_(root_, app.fonts, 5, 20, 310, "Type a filter. Enter applies, empty clears it."),
         list_(root_, app.fonts, 0, 63, 320, 88, 15, true),
         presets_(std::move(presets)),
+        display_(title.rfind("Display", 0) == 0),
         check_(std::move(check)),
         done_(std::move(done)) {
     header_.set_hint("Tab/Up/Down: examples");
@@ -426,6 +497,9 @@ class FilterScreen : public Screen {
     if (field_.text().empty()) {
       lv_label_set_text(status_, "No filter: every packet");
       lv_obj_set_style_text_color(status_, lv_color_hex(color::kDim), 0);
+    } else if (err.empty() && display_ && cap::parse_field_filter(field_.text(), field_err_)) {
+      lv_label_set_text(status_, "Valid: checks the decoded fields of each packet");
+      lv_obj_set_style_text_color(status_, lv_color_hex(color::kGoodText), 0);
     } else if (err.empty()) {
       const std::string bpf = cap::to_bpf(field_.text());
       lv_label_set_text(status_, (bpf == field_.text() ? std::string("Valid filter") : "Valid: " + bpf).c_str());
@@ -475,6 +549,8 @@ class FilterScreen : public Screen {
   ListView list_;
   lv_obj_t* status_;
   std::vector<std::string> presets_;
+  bool display_ = false;
+  std::string field_err_;
   std::function<std::string(const std::string&)> check_;
   std::function<void(const std::string&)> done_;
   bool ok_ = true;

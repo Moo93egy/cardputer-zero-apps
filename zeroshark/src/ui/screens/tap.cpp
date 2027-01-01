@@ -142,6 +142,7 @@ class TapScreen : public Screen {
       std::snprintf(t, sizeof t, "%02lld:%02lld", static_cast<long long>(st.running_s / 60), static_cast<long long>(st.running_s % 60));
       s += "\nDropped by the Zero: " + cap::human_count(drops) + "    running " + t;
       for (const auto& w : st.warnings) s += "\n" + w;
+      if (st.warnings.empty()) s += "\nWireshark on a PC: Start page > Live view (L)";
       if (drops) c = color::kWarn;
     } else if (busy) {
       s = "Listening on both ports for a moment. The Zero sends nothing while it listens.";
