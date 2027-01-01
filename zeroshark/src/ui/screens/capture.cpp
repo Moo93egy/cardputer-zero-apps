@@ -23,13 +23,18 @@ struct Column {
 };
 
 // Two column sets: Tab switches. Wireshark shows them all; 320 px holds one set at a time.
-const Column kInfoCols[kCols] = {{"No.", 2, 32}, {"Time", 36, 58}, {"Protocol", 96, 46}, {"Info", 144, 176}, {"", 0, 0}};
+const Column kInfoCols[kCols] = {{"No.", 2, 32}, {"Time", 36, 58}, {"Protocol", 96, 54}, {"Info", 152, 168}, {"", 0, 0}};
 const Column kAddrCols[kCols] = {
     {"No.", 2, 30}, {"Source", 34, 99}, {"Destination", 136, 99}, {"Protocol", 238, 48}, {"Len", 289, 30}};
 constexpr int kSpark = 30;  // seconds in the toolbar's packet-rate sparkline
 
 const char* const kDisplayPresets[] = {"tcp", "udp", "dns", "http", "tls", "arp", "icmp or icmp6", "dhcp",
-                                       "not arp and not mdns and not ssdp", "tcp[tcpflags] & tcp-rst != 0",
+                                       "modbus", "modbus.func_code == 3", "modbus.exception_code",
+                                       "profinet", "pn_dcp", "pn_rt.ds_ok == 0", "pn_io.alarm_type", "opcua",
+                                       "opcua.ServiceResult != 0", "frame contains \"GET\"",
+                                       "tcp.payload contains 01:03", "dns.qry.name contains \"google\"",
+                                       "tcp.port in {502 4840}", "ip.addr == 192.168.0.0/16",
+                                       "not arp and not mdns and not ssdp", "tcp.flags.reset == 1",
                                        "ip.addr==192.168.1.1", "tcp.port==443", "frame.len>1000"};
 
 bool is_mac(const std::string& s) { return s.size() == 17 && std::count(s.begin(), s.end(), ':') == 5; }
@@ -181,6 +186,9 @@ class CaptureScreen : public Screen {
       case 't': app_.nav->push(make_stats_screen(app_)); return true;
       case 'w': save(); return true;
       case 'g': follow(); return true;
+      case 'v':
+        if (const cap::Packet* p = current()) follow_packet(app_, *p);
+        return true;
       case 'i': info(); return true;
       default: return false;
     }
@@ -405,7 +413,7 @@ class CaptureScreen : public Screen {
         [linktype](const std::string& f) {
           cap::Filter t;
           std::string err;
-          return t.compile(f, linktype, err) ? std::string() : err;
+          return t.compile(f, linktype, err, cap::Filter::Kind::Display) ? std::string() : err;
         },
         [&app](const std::string& f) {
           std::string err;

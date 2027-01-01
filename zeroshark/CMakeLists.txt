@@ -44,6 +44,9 @@ add_library(zeroshark_core STATIC
   src/cap/dissect.cpp
   src/cap/packets.cpp
   src/cap/filter.cpp
+  src/cap/fieldfilter.cpp
+  src/cap/follow.cpp
+  src/cli/remote.cpp
   src/cap/capture.cpp
   src/cap/demo.cpp
   src/cap/system.cpp
@@ -78,7 +81,8 @@ if(ZEROSHARK_BUILD_APP)
     src/ui/screens/capture.cpp
     src/ui/screens/detail.cpp
     src/ui/screens/stats.cpp
-    src/ui/screens/tap.cpp)
+    src/ui/screens/tap.cpp
+    src/ui/screens/follow.cpp)
   if(USE_DESKTOP)
     find_package(SDL2 REQUIRED)
     list(APPEND ZEROSHARK_APP_SOURCES src/platform/platform_sdl.cpp)
@@ -112,4 +116,6 @@ if(ZEROSHARK_BUILD_TESTS)
   add_test(NAME zeroshark_tests COMMAND zeroshark_tests)
   add_executable(zeroshark_taptool tests/taptool.cpp)
   target_link_libraries(zeroshark_taptool PRIVATE zeroshark_core)
+  add_executable(zeroshark_dump tests/dumptool.cpp)
+  target_link_libraries(zeroshark_dump PRIVATE zeroshark_core)
 endif()

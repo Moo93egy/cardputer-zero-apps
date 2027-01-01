@@ -3,7 +3,11 @@
 #include <algorithm>
 #include <cstdarg>
 #include <cstdio>
+#include <cctype>
+#include <cstdlib>
 #include <cstring>
+#include <ctime>
+#include <vector>
 
 namespace zeroshark::cap {
 
@@ -12,8 +16,15 @@ namespace {
 const char* const kNames[] = {"Unknown", "Frame", "Ethernet", "802.1Q", "SLL", "Radiotap", "802.11", "LLC", "ARP",
                               "IPv4", "IPv6", "ICMP", "ICMPv6", "IGMP", "TCP", "UDP", "DNS", "MDNS", "LLMNR", "DHCP",
                               "DHCPv6", "NTP", "SSDP", "HTTP", "TLS", "QUIC", "SSH", "NBNS", "SNMP", "Syslog", "STP",
-                              "LLDP", "EAPOL", "GRE", "Data"};
+                              "LLDP", "EAPOL", "GRE", "Modbus/TCP", "PN-RT", "PN-DCP", "PN-PTCP",
+                              "PNIO-AL", "PNIO", "OPC UA", "Data"};
 static_assert(sizeof(kNames) / sizeof(kNames[0]) == static_cast<size_t>(Proto::Count), "names");
+const char* const kFilterNames[] = {"", "frame", "eth", "vlan", "sll", "radiotap", "wlan", "llc", "arp", "ip", "ipv6",
+                                    "icmp", "icmpv6", "igmp", "tcp", "udp", "dns", "mdns", "llmnr", "dhcp", "dhcpv6",
+                                    "ntp", "ssdp", "http", "tls", "quic", "ssh", "nbns", "snmp", "syslog", "stp", "lldp",
+                                    "eapol", "gre", "mbtcp", "pn_rt", "pn_dcp", "pn_ptcp", "pn_alarm", "pn_cm", "opcua",
+                                    "data"};
+static_assert(sizeof(kFilterNames) / sizeof(kFilterNames[0]) == static_cast<size_t>(Proto::Count), "filter names");
 
 std::string fmt(const char* f, ...) __attribute__((format(printf, 1, 2)));
 std::string fmt(const char* f, ...) {
@@ -97,10 +108,14 @@ const char* dns_type_name(uint16_t t) {
 
 class Decoder {
  public:
-  Decoder(const uint8_t* d, size_t cap, size_t len, Dissection& r, bool f) : d_(d), cap_(cap), len_(len), r_(r), f_(f) {}
+  Decoder(const uint8_t* d, size_t cap, size_t len, Dissection& r, bool f, bool v)
+      : d_(d), cap_(cap), len_(len), r_(r), f_(f), v_(v) {}
 
   void run(int linktype) {
     push(Proto::Frame);
+    num("frame.len", static_cast<int64_t>(len_));
+    num("frame.cap_len", static_cast<int64_t>(cap_));
+    bytes("frame", 0, cap_);
     if (f_) {
       layer(fmt("Frame: %zu bytes on wire, %zu bytes captured", len_, cap_), 0, static_cast<uint32_t>(cap_));
       if (cap_ < len_) field("[Packet truncated by the capture length]", 0, 0);
@@ -150,10 +165,43 @@ class Decoder {
   size_t clamp_len(size_t off, size_t len) const { return off >= cap_ ? 0 : std::min(len, cap_ - off); }
   void truncated(size_t off) { field("[Truncated]", off, 0); }
 
+  // Named values for display filters.
+  void num(const char* name, int64_t n, size_t off = 0, size_t len = 0) {
+    if (!v_) return;
+    Value x;
+    x.name = name;
+    x.num = n;
+    x.is_num = true;
+    x.text = std::to_string(n);
+    x.off = static_cast<uint32_t>(std::min(off, cap_));
+    x.len = static_cast<uint32_t>(clamp_len(off, len));
+    r_.values.push_back(std::move(x));
+  }
+  void str(const char* name, std::string t, size_t off = 0, size_t len = 0) {
+    if (!v_) return;
+    Value x;
+    x.name = name;
+    x.text = std::move(t);
+    x.off = static_cast<uint32_t>(std::min(off, cap_));
+    x.len = static_cast<uint32_t>(clamp_len(off, len));
+    r_.values.push_back(std::move(x));
+  }
+  void bytes(const char* name, size_t off, size_t len) {
+    if (!v_) return;
+    Value x;
+    x.name = name;
+    x.off = static_cast<uint32_t>(std::min(off, cap_));
+    x.len = static_cast<uint32_t>(clamp_len(off, len));
+    r_.values.push_back(std::move(x));
+  }
+
   void data(size_t o, size_t n) {
     n = clamp_len(o, n);
     if (n == 0) return;
     push(Proto::Data);
+    bytes("data", o, n);
+    bytes("data.data", o, n);
+    num("data.len", static_cast<int64_t>(n));
     layer(fmt("Data (%zu bytes)", n), o, n);
     if (f_) field(printable(d_ + o, std::min<size_t>(n, 48)), o, n);
   }
@@ -172,6 +220,11 @@ class Decoder {
     r_.dst = dst;
     r_.broadcast = (d_[o] & 1) != 0;
     uint16_t type = be16(o + 12);
+    str("eth.dst", dst, o, 6);
+    str("eth.src", src, o + 6, 6);
+    str("eth.addr", dst, o, 6);
+    str("eth.addr", src, o + 6, 6);
+    num("eth.type", type, o + 12, 2);
     layer("Ethernet II, Src: " + src + ", Dst: " + dst, o, 14);
     field("Destination: " + dst + (dst == "ff:ff:ff:ff:ff:ff" ? " (Broadcast)" : (d_[o] & 1) ? " (Multicast)" : ""), o, 6);
     field("Source: " + src, o + 6, 6);
@@ -194,6 +247,7 @@ class Decoder {
       case 0x88A8: vlan(o); break;
       case 0x88CC: lldp(o); break;
       case 0x888E: eapol(o); break;
+      case 0x8892: profinet(o); break;
       default: {
         const char* tn = ether_type_name(type);
         r_.info = tn ? fmt("%s", tn) : fmt("Ethertype 0x%04x", type);
@@ -207,6 +261,9 @@ class Decoder {
     if (!have(o, 4)) return truncated(o);
     const uint16_t tci = be16(o), type = be16(o + 2);
     layer(fmt("802.1Q Virtual LAN, PRI: %u, ID: %u", tci >> 13, tci & 0x0fff), o, 4);
+    num("vlan.id", tci & 0x0fff, o, 2);
+    num("vlan.priority", tci >> 13, o, 1);
+    num("vlan.etype", type, o + 2, 2);
     field(fmt("Priority: %u", tci >> 13), o, 2);
     field(fmt("ID: %u", tci & 0x0fff), o, 2);
     const char* tn = ether_type_name(type);
@@ -405,6 +462,11 @@ class Decoder {
     const std::string sha = mac_str(d_ + o + 8), spa = ipv4_str(d_ + o + 14), tha = mac_str(d_ + o + 18),
                       tpa = ipv4_str(d_ + o + 24);
     layer(fmt("Address Resolution Protocol (%s)", op == 1 ? "request" : op == 2 ? "reply" : "?"), o, 28);
+    num("arp.opcode", op, o + 6, 2);
+    str("arp.src.hw_mac", sha, o + 8, 6);
+    str("arp.src.proto_ipv4", spa, o + 14, 4);
+    str("arp.dst.hw_mac", tha, o + 18, 6);
+    str("arp.dst.proto_ipv4", tpa, o + 24, 4);
     field(fmt("Opcode: %s (%u)", op == 1 ? "request" : op == 2 ? "reply" : "?", op), o + 6, 2);
     field("Sender MAC address: " + sha, o + 8, 6);
     field("Sender IP address: " + spa, o + 14, 4);
@@ -428,6 +490,17 @@ class Decoder {
     r_.dst = r_.net_dst = dst;
     if (dst == "255.255.255.255" || (u8(o + 16) & 0xF0) == 0xE0) r_.broadcast = true;
     layer("Internet Protocol Version 4, Src: " + src + ", Dst: " + dst, o, ihl);
+    str("ip.src", src, o + 12, 4);
+    str("ip.dst", dst, o + 16, 4);
+    str("ip.addr", src, o + 12, 4);
+    str("ip.addr", dst, o + 16, 4);
+    num("ip.ttl", ttl, o + 8, 1);
+    num("ip.proto", proto, o + 9, 1);
+    num("ip.len", total, o + 2, 2);
+    num("ip.id", id, o + 4, 2);
+    num("ip.dsfield.dscp", u8(o + 1) >> 2, o + 1, 1);
+    num("ip.flags.df", (frag & 0x4000) ? 1 : 0, o + 6, 1);
+    num("ip.flags.mf", (frag & 0x2000) ? 1 : 0, o + 6, 1);
     field(fmt("Header length: %u bytes", ihl), o, 1);
     field(fmt("DSCP: %u, ECN: %u", u8(o + 1) >> 2, u8(o + 1) & 3), o + 1, 1);
     field(fmt("Total length: %u", total), o + 2, 2);
@@ -469,6 +542,12 @@ class Decoder {
     r_.dst = r_.net_dst = dst;
     if (u8(o + 24) == 0xff) r_.broadcast = true;
     layer("Internet Protocol Version 6, Src: " + src + ", Dst: " + dst, o, 40);
+    str("ipv6.src", src, o + 8, 16);
+    str("ipv6.dst", dst, o + 24, 16);
+    str("ipv6.addr", src, o + 8, 16);
+    str("ipv6.addr", dst, o + 24, 16);
+    num("ipv6.hlim", hop, o + 7, 1);
+    num("ipv6.nxt", next, o + 6, 1);
     field(fmt("Traffic class: 0x%02x, Flow label: 0x%05x", (be16(o) >> 4) & 0xff, be32(o) & 0xfffff), o, 4);
     field(fmt("Payload length: %u", plen), o + 4, 2);
     const char* pn = ip_proto_name(next);
@@ -540,6 +619,8 @@ class Decoder {
     r_.l4 = Proto::Icmp;
     if (!have(o, 4)) return truncated(o);
     const uint8_t type = u8(o), code = u8(o + 1);
+    num("icmp.type", type, o, 1);
+    num("icmp.code", code, o + 1, 1);
     std::string what;
     switch (type) {
       case 0: what = "Echo (ping) reply"; break;
@@ -644,6 +725,20 @@ class Decoder {
     const uint16_t win = be16(o + 14);
     r_.sport = sp;
     r_.dport = dp;
+    r_.tcp_seq = seq;
+    num("tcp.srcport", sp, o, 2);
+    num("tcp.dstport", dp, o + 2, 2);
+    num("tcp.port", sp, o, 2);
+    num("tcp.port", dp, o + 2, 2);
+    num("tcp.seq_raw", seq, o + 4, 4);
+    num("tcp.ack_raw", ack, o + 8, 4);
+    num("tcp.window_size_value", win, o + 14, 2);
+    num("tcp.flags", flags, o + 12, 2);
+    num("tcp.flags.syn", (flags & 0x02) ? 1 : 0, o + 13, 1);
+    num("tcp.flags.ack", (flags & 0x10) ? 1 : 0, o + 13, 1);
+    num("tcp.flags.fin", (flags & 0x01) ? 1 : 0, o + 13, 1);
+    num("tcp.flags.reset", (flags & 0x04) ? 1 : 0, o + 13, 1);
+    num("tcp.flags.push", (flags & 0x08) ? 1 : 0, o + 13, 1);
     r_.tcp_syn = flags & 0x02;
     r_.tcp_fin = flags & 0x01;
     r_.tcp_rst = flags & 0x04;
@@ -679,7 +774,7 @@ class Decoder {
       const uint8_t l = u8(p + 1);
       if (l < 2 || !have(p, l)) break;
       if (k == 2 && l == 4) opts += fmt(" MSS=%u", be16(p + 2)), field(fmt("Option: Maximum segment size: %u", be16(p + 2)), p, l, 2);
-      else if (k == 3 && l == 3) opts += fmt(" WS=%u", 1u << u8(p + 2)), field(fmt("Option: Window scale: %u", u8(p + 2)), p, l, 2);
+      else if (k == 3 && l == 3) opts += fmt(" WS=%u", 1u << std::min<unsigned>(u8(p + 2), 14u)), field(fmt("Option: Window scale: %u", u8(p + 2)), p, l, 2);
       else if (k == 4) opts += " SACK_PERM", field("Option: SACK permitted", p, l, 2);
       else if (k == 8 && l == 10) opts += fmt(" TSval=%u TSecr=%u", be32(p + 2), be32(p + 6)), field(fmt("Option: Timestamps: TSval %u, TSecr %u", be32(p + 2), be32(p + 6)), p, l, 2);
       else if (k == 5) field("Option: SACK", p, l, 2);
@@ -690,7 +785,11 @@ class Decoder {
     if (flags & 0x10) r_.info += fmt(" Ack=%u", ack);
     r_.info += fmt(" Win=%u Len=%zu", win, payload);
     if (r_.tcp_syn) r_.info += opts;
+    num("tcp.len", static_cast<int64_t>(payload));
     if (payload == 0) return;
+    r_.payload_off = static_cast<uint32_t>(o + hl);
+    r_.payload_len = static_cast<uint32_t>(payload);
+    bytes("tcp.payload", o + hl, payload);
     app_tcp(o + hl, payload, sp, dp);
   }
 
@@ -704,6 +803,11 @@ class Decoder {
     const uint16_t sp = be16(o), dp = be16(o + 2), ulen = be16(o + 4);
     r_.sport = sp;
     r_.dport = dp;
+    num("udp.srcport", sp, o, 2);
+    num("udp.dstport", dp, o + 2, 2);
+    num("udp.port", sp, o, 2);
+    num("udp.port", dp, o + 2, 2);
+    num("udp.length", ulen, o + 4, 2);
     layer(fmt("User Datagram Protocol, Src Port: %u, Dst Port: %u", sp, dp), o, 8);
     field(fmt("Source port: %u", sp), o, 2);
     field(fmt("Destination port: %u", dp), o + 2, 2);
@@ -714,6 +818,9 @@ class Decoder {
     else pl = 0;
     r_.info = fmt("%u \xE2\x86\x92 %u Len=%zu", sp, dp, pl);
     if (pl == 0) return;
+    r_.payload_off = static_cast<uint32_t>(o + 8);
+    r_.payload_len = static_cast<uint32_t>(clamp_len(o + 8, pl));
+    bytes("udp.payload", o + 8, pl);
     app_udp(o + 8, pl, sp, dp);
   }
 
@@ -731,6 +838,7 @@ class Decoder {
     if (either(sp, dp, 161) || either(sp, dp, 162)) return simple(o, n, Proto::Snmp, "Simple Network Management Protocol");
     if (either(sp, dp, 514)) return syslog(o, n);
     if (either(sp, dp, 443) && have(o, 1)) return quic(o, n);
+    if (either(sp, dp, 34964)) return pn_cm(o, n);
     data(o, n);
   }
 
@@ -755,6 +863,8 @@ class Decoder {
       return;
     }
     if (either(sp, dp, 53) && n > 2) return dns(o + 2, n - 2, Proto::Dns, true);
+    if (either(sp, dp, 502)) return modbus(o, n, dp == 502);
+    if (either(sp, dp, 4840) || looks_opcua(o, n)) return opcua(o, n);
     data(o, n);
   }
 
@@ -790,9 +900,41 @@ class Decoder {
         break;
       }
       field(printable(d_ + s, te - s, 100), s, e + 1 - s);
+      if (v_ && p == Proto::Http) http_values(s, te, lines == 0);
       s = e + 1;
     }
     r_.info = line_at(o, n);
+  }
+
+  // Display filter values for one HTTP header line.
+  void http_values(size_t s, size_t e, bool first) {
+    const std::string line(reinterpret_cast<const char*>(d_ + s), e - s);
+    if (first) {
+      if (line.rfind("HTTP/", 0) == 0) {
+        num("http.response", 1);
+        const size_t sp = line.find(' ');
+        if (sp != std::string::npos) num("http.response.code", std::atoi(line.c_str() + sp + 1), s + sp + 1, 3);
+      } else {
+        num("http.request", 1);
+        const size_t a = line.find(' '), b = a == std::string::npos ? a : line.find(' ', a + 1);
+        str("http.request.method", line.substr(0, a), s, a == std::string::npos ? e - s : a);
+        if (b != std::string::npos) str("http.request.uri", line.substr(a + 1, b - a - 1), s + a + 1, b - a - 1);
+      }
+      return;
+    }
+    const size_t colon = line.find(':');
+    if (colon == std::string::npos) return;
+    std::string key = line.substr(0, colon);
+    for (auto& c : key) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    size_t vs = colon + 1;
+    while (vs < line.size() && line[vs] == ' ') ++vs;
+    const std::string val = line.substr(vs);
+    if (key == "host") str("http.host", val, s + vs, val.size());
+    else if (key == "user-agent") str("http.user_agent", val, s + vs, val.size());
+    else if (key == "content-type") str("http.content_type", val, s + vs, val.size());
+    else if (key == "server") str("http.server", val, s + vs, val.size());
+    else if (key == "location") str("http.location", val, s + vs, val.size());
+    else if (key == "cookie") str("http.cookie", val, s + vs, val.size());
   }
 
   void simple(size_t o, size_t n, Proto p, const char* name) {
@@ -848,6 +990,9 @@ class Decoder {
     const uint16_t id = be16(o), flags = be16(o + 2), qd = be16(o + 4), an = be16(o + 6), ns = be16(o + 8), ar = be16(o + 10);
     const bool resp = flags & 0x8000;
     const uint8_t rcode = flags & 0xf;
+    num("dns.id", id, o, 2);
+    num("dns.flags.response", resp ? 1 : 0, o + 2, 1);
+    num("dns.flags.rcode", rcode, o + 3, 1);
     layer(std::string(title) + (resp ? " (response)" : " (query)"), o, n);
     field(fmt("Transaction ID: 0x%04x", id), o, 2);
     field(fmt("Flags: 0x%04x %s%s", flags, resp ? "Standard query response" : "Standard query",
@@ -868,6 +1013,8 @@ class Decoder {
       const char* tn = dns_type_name(t);
       const std::string ts = tn ? tn : fmt("TYPE%u", t);
       field("Query: " + name + ": type " + ts, s, q + 4 - s);
+      str("dns.qry.name", name, s, q - s);
+      num("dns.qry.type", t, q, 2);
       info += " " + ts + " " + name;
       q += 4;
     }
@@ -1034,6 +1181,7 @@ class Decoder {
         std::string sni = client_hello_sni(p, rl);
         field("Handshake Type: Client Hello (1)", p, 1, 2);
         if (!sni.empty()) field("Server Name Indication: " + sni, p, rl, 2);
+        if (!sni.empty()) str("tls.handshake.extensions_server_name", sni, p, rl);
         return sni.empty() ? "Client Hello" : "Client Hello (SNI=" + sni + ")";
       }
       case 2: return "Server Hello";
@@ -1089,14 +1237,22 @@ class Decoder {
     }
   }
 
+#include "cap/dissect_industrial.inc"
+
   const uint8_t* d_;
   size_t cap_;
   size_t len_;
   Dissection& r_;
   bool f_;
+  bool v_;
 };
 
 }  // namespace
+
+const char* proto_filter_name(Proto p) {
+  const size_t i = static_cast<size_t>(p);
+  return i < static_cast<size_t>(Proto::Count) ? kFilterNames[i] : "";
+}
 
 const char* proto_name(Proto p) {
   const auto i = static_cast<size_t>(p);
@@ -1145,16 +1301,19 @@ std::string ipv6_str(const uint8_t* p) {
   return s;
 }
 
-Dissection dissect(const uint8_t* data, size_t caplen, size_t len, int linktype, bool with_fields) {
+Dissection dissect(const uint8_t* data, size_t caplen, size_t len, int linktype, bool with_fields, bool with_values) {
   Dissection r;
   if (len < caplen) len = caplen;
-  Decoder(data, caplen, len, r, with_fields).run(linktype);
+  Decoder(data, caplen, len, r, with_fields, with_values).run(linktype);
   return r;
 }
 
 Coloring coloring(const Dissection& d) {
   // Wireshark's default colorfilters, highest priority first.
   if (d.bad) return {0x12272E, 0xF78787, "Bad TCP"};
+  // Not in Wireshark's defaults: industrial problems stand out the same way.
+  if (d.pn_problem) return {0x12272E, 0xFFC36B, "PROFINET problem"};
+  if (d.opcua_bad) return {0x12272E, 0xFFC36B, "OPC UA error"};
   if (d.top == Proto::Stp) return {0xFFF3D6, 0x12272E, "Spanning Tree"};
   if (d.icmp_error) return {0x12272E, 0xB7F774, "ICMP errors"};
   if (d.top == Proto::Arp) return {0xFAF0D7, 0x12272E, "ARP"};

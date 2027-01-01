@@ -201,7 +201,7 @@ std::string App::start_on(const std::string& iface, const std::string& label, bo
   // The display filter is compiled for the link type of this capture.
   if (!display.empty()) {
     std::string ignored;
-    display.compile(display.expr(), capture.linktype(), ignored);
+    display.compile(display.expr(), capture.linktype(), ignored, cap::Filter::Kind::Display);
   }
   save();
   ++generation;
@@ -240,14 +240,14 @@ std::string App::open_file(const std::string& path) {
   }
   if (!display.empty()) {
     std::string ignored;
-    if (!display.compile(display.expr(), capture.linktype(), ignored)) display.compile("", 1, ignored);
+    if (!display.compile(display.expr(), capture.linktype(), ignored, cap::Filter::Kind::Display)) display.compile("", 1, ignored);
   }
   ++generation;
   return {};
 }
 
 bool App::set_display_filter(const std::string& expr, std::string& err) {
-  if (!display.compile(expr, capture.linktype(), err)) return false;
+  if (!display.compile(expr, capture.linktype(), err, cap::Filter::Kind::Display)) return false;
   shown.clear();
   for (size_t i = 0; i < packets.size(); ++i)
     if (display.match(packets.at(i))) shown.push_back(packets.at(i).number);

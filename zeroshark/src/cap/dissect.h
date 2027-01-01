@@ -43,11 +43,20 @@ enum class Proto : uint8_t {
   Lldp,
   Eapol,
   Gre,
+  ModbusTcp,  // Modbus/TCP (port 502)
+  PnRt,       // PROFINET cyclic IO data (real-time frames)
+  PnDcp,      // PROFINET discovery and configuration
+  PnPtcp,     // PROFINET time and delay measurement
+  PnAlarm,    // PROFINET alarms (real-time acyclic)
+  PnCm,       // PROFINET connect, read, write, control (DCE/RPC over UDP 34964)
+  OpcUa,      // OPC UA binary (TCP, usually port 4840)
   Data,
   Count
 };
 
 const char* proto_name(Proto p);  // "TCP", "DNS", ...
+// The name display filters use for a protocol ("tcp", "mbtcp", "pn_dcp", ...), as in Wireshark.
+const char* proto_filter_name(Proto p);
 
 // Wireshark's default colouring rules, in the same order of precedence.
 struct Coloring {
@@ -62,6 +71,16 @@ struct Field {
   std::string text;
   uint32_t off = 0;
   uint32_t len = 0;
+};
+
+// A named field value, for display filters ("tcp.dstport", "modbus.func_code", ...). Numbers also
+// carry their text; `off`/`len` point at the bytes (used by "contains" on byte strings).
+struct Value {
+  std::string name;
+  std::string text;
+  int64_t num = 0;
+  bool is_num = false;
+  uint32_t off = 0, len = 0;
 };
 
 struct Dissection {
@@ -80,8 +99,16 @@ struct Dissection {
   bool broadcast = false;
   bool icmp_error = false;
   bool routing = false;  // OSPF, RIP, ...
+  bool pn_problem = false;  // PROFINET: invalid data, stop, station problem, error answers, alarms
+  bool opcua_bad = false;   // OPC UA: a Bad status or an error message
+  // The TCP or UDP payload (for "Follow stream"): where it starts and how long it is.
+  uint32_t payload_off = 0, payload_len = 0;
+  uint32_t tcp_seq = 0;
+
   // The details tree (only when asked for: it costs time on every packet).
   std::vector<Field> fields;
+  // Named values for display filters (only when asked for).
+  std::vector<Value> values;
 };
 
 // DLT_ link types we decode (pcap's numbers).
@@ -101,7 +128,8 @@ constexpr int kLinuxSll2 = 276;
 
 // Decodes one frame. `caplen` bytes are present, the frame was `len` bytes on the wire.
 // Never reads past caplen; a truncated or malformed packet decodes as far as it can.
-Dissection dissect(const uint8_t* data, size_t caplen, size_t len, int linktype, bool with_fields);
+Dissection dissect(const uint8_t* data, size_t caplen, size_t len, int linktype, bool with_fields,
+                   bool with_values = false);
 
 Coloring coloring(const Dissection& d);
 

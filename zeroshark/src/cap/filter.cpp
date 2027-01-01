@@ -129,7 +129,7 @@ Filter::~Filter() {
   if (have_) pcap_freecode(prog_.get());
 }
 
-bool Filter::compile(const std::string& expr, int linktype, std::string& error) {
+bool Filter::compile(const std::string& expr, int linktype, std::string& error, Kind kind) {
   std::string trimmed = expr;
   while (!trimmed.empty() && std::isspace(static_cast<unsigned char>(trimmed.back()))) trimmed.pop_back();
   while (!trimmed.empty() && std::isspace(static_cast<unsigned char>(trimmed.front()))) trimmed.erase(0, 1);
@@ -138,7 +138,21 @@ bool Filter::compile(const std::string& expr, int linktype, std::string& error) 
     have_ = false;
     expr_.clear();
     bpf_.clear();
+    fields_.reset();
     return true;
+  }
+  // Display filters: Wireshark's field syntax first, BPF when it is not that.
+  std::string field_error;
+  if (kind == Kind::Display) {
+    if (auto f = parse_field_filter(trimmed, field_error)) {
+      if (have_) pcap_freecode(prog_.get());
+      have_ = false;
+      fields_ = std::move(f);
+      linktype_ = linktype;
+      expr_ = trimmed;
+      bpf_.clear();
+      return true;
+    }
   }
   const std::string bpf = to_bpf(trimmed);
   pcap_t* dead = pcap_open_dead(linktype, 262144);
@@ -149,11 +163,21 @@ bool Filter::compile(const std::string& expr, int linktype, std::string& error) 
   bpf_program p{};
   if (pcap_compile(dead, &p, bpf.c_str(), 1, PCAP_NETMASK_UNKNOWN) != 0) {
     error = pcap_geterr(dead);
+    // A display filter that looks like the field syntax gets that parser's message.
+    if (kind == Kind::Display && !field_error.empty() &&
+        (trimmed.find('.') != std::string::npos || trimmed.find("==") != std::string::npos ||
+         trimmed.find("contains") != std::string::npos || trimmed.find('"') != std::string::npos))
+      error = field_error;
+    else if (kind == Kind::Capture && (trimmed.find("contains") != std::string::npos ||
+                                       trimmed.find("matches") != std::string::npos ||
+                                       parse_field_filter(trimmed, field_error) != nullptr))
+      error = "This only works as a display filter (/ on the packet list); capture filters use pcap syntax";
     pcap_close(dead);
     return false;
   }
   pcap_close(dead);
   if (have_) pcap_freecode(prog_.get());
+  fields_.reset();
   *prog_ = p;
   have_ = true;
   expr_ = trimmed;
@@ -162,6 +186,10 @@ bool Filter::compile(const std::string& expr, int linktype, std::string& error) 
 }
 
 bool Filter::match(const Packet& p) const {
+  if (fields_) {
+    const Dissection d = dissect(p.data.data(), p.data.size(), p.len, linktype_, false, true);
+    return match_fields(*fields_, d, p.number, p.data.data(), p.data.size());
+  }
   if (!have_) return true;
   pcap_pkthdr h{};
   h.caplen = static_cast<bpf_u_int32>(p.data.size());

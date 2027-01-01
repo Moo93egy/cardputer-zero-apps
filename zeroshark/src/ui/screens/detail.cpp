@@ -74,6 +74,10 @@ class DetailScreen : public Screen {
       if (c == 'p' || c == ',') return step(-1), true;
       if (c == ' ') return toggle(), true;
       if (c == 'e') return expand_all(true), true;
+      if (c == 'v') {
+        if (const cap::Packet* p = app_.packet(number_)) follow_packet(app_, *p);
+        return true;
+      }
       if (c == 'w') return expand_all(false), true;
     }
     if (mode_ == 2) {

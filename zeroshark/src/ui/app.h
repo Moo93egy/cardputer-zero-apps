@@ -141,6 +141,8 @@ std::unique_ptr<Screen> make_detail_screen(App& app, uint64_t number);
 std::unique_ptr<Screen> make_stats_screen(App& app);
 std::unique_ptr<Screen> make_files_screen(App& app);
 std::unique_ptr<Screen> make_tap_screen(App& app);
+// Follow stream: opens the conversation `p` belongs to (or says why it cannot).
+void follow_packet(App& app, const cap::Packet& p);
 std::unique_ptr<Screen> make_filter_screen(App& app, const std::string& title, const std::string& initial,
                                            std::vector<std::string> presets,
                                            std::function<std::string(const std::string&)> check,

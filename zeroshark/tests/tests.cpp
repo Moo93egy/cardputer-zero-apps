@@ -12,6 +12,8 @@
 #include "cap/capture.h"
 #include "cap/demo.h"
 #include "cap/dissect.h"
+#include "cap/follow.h"
+#include "industrial_frames.h"
 #include "cap/filter.h"
 #include "cap/packets.h"
 #include "cap/system.h"
@@ -422,6 +424,201 @@ static void test_tap() {
   CHECK(!c.looped && !c.same_network);
 }
 
+
+static Dissection ind(const std::vector<uint8_t>& f, bool fields = true) {
+  return dissect(f.data(), f.size(), f.size(), link::kEthernet, fields, true);
+}
+
+static const Dissection* find_info(const std::vector<std::vector<uint8_t>>& frames, const std::string& info,
+                                   std::vector<Dissection>& keep) {
+  keep.clear();
+  for (const auto& f : frames) keep.push_back(ind(f));
+  for (const auto& d : keep)
+    if (d.info == info) return &d;
+  return nullptr;
+}
+
+static bool has_value(const Dissection& d, const std::string& name, const std::string& text) {
+  for (const auto& v : d.values)
+    if (v.name == name && v.text == text) return true;
+  return false;
+}
+
+static void test_industrial() {
+  std::vector<Dissection> k;
+  // Modbus/TCP (real pymodbus traffic).
+  const Dissection* d = find_info(kModbusFrames, "Query: Read Holding Registers 100, 10 registers", k);
+  CHECK(d && d->top == Proto::ModbusTcp);
+  CHECK(d && has_value(*d, "modbus.func_code", "3") && has_value(*d, "mbtcp.unit_id", "1"));
+  CHECK(find_info(kModbusFrames, "Response: Read Holding Registers, 10 registers: 101, 102, 103, 104, 105, 106, 107, 108 ...", k));
+  CHECK(find_info(kModbusFrames, "Query: Write Single Coil 12 = ON", k));
+  CHECK(find_info(kModbusFrames, "Query: Write Multiple Registers 200, 3 registers: 1, 2, 3", k));
+  d = find_info(kModbusFrames, "Response: Read Holding Registers, exception: Illegal data address", k);
+  CHECK(d && has_value(*d, "modbus.exception_code", "2"));
+  CHECK(find_info(kModbusFrames, "Response: Read Discrete Inputs: 01101101", k));
+  // OPC UA (real asyncua traffic).
+  CHECK(find_info(kOpcuaFrames, "Hello opc.tcp://127.0.0.1:4840/zs/", k));
+  CHECK(find_info(kOpcuaFrames, "ActivateSessionRequest: anonymous", k));
+  d = find_info(kOpcuaFrames, "ReadRequest: ns=2;s=Temperature", k);
+  CHECK(d && d->top == Proto::OpcUa && has_value(*d, "opcua.nodeid", "ns=2;s=Temperature"));
+  CHECK(find_info(kOpcuaFrames, "ReadResponse: 21.5", k));
+  CHECK(find_info(kOpcuaFrames, "WriteRequest: ns=2;s=Setpoint = 55", k));
+  d = find_info(kOpcuaFrames, "WriteResponse: BadNotWritable", k);
+  CHECK(d && d->opcua_bad && std::string(coloring(*d).rule) == "OPC UA error");
+  CHECK(find_info(kOpcuaFrames, "PublishResponse (subscription 78, #1): 201=21.5, 202=55", k));
+  CHECK(find_info(kOpcuaFrames, "ReadResponse: null [BadNodeIdUnknown]", k));
+  bool browse = false;
+  for (const auto& f : kOpcuaFrames) browse = browse || ind(f).info.find("BrowseResponse, 4 references: Locations") == 0;
+  CHECK(browse);
+  // PROFINET (frames built to the specification, same decoding as Wireshark).
+  const std::vector<std::string> pn = {
+      "Identify request: all stations, Xid 0x1001",
+      "Identify response: name \"plc-line1\", IP 192.168.0.10/24, vendor 0x002a device 0x0101, S7-1200, Xid 0x1001",
+      "Set request: name \"io-device-7\" (permanent), Xid 0x1002",
+      "Set response: Name of station: OK, Xid 0x1002",
+      "Set request: flash LED, Xid 0x1003",
+      "Set response: IP parameter: suboption not set, Xid 0x1004",
+      "Get request: Name of station, IP parameter, Xid 0x1005",
+      "RTC1, ID:0x8001, Len:40, Cycle:1234 (Valid,Primary,Ok,Run)",
+      "RTC1, ID:0x8002, Len:40, Cycle:1266 (Valid,Primary,Ok,Stop)",
+      "RTC1(legacy), ID:0xc000, Len:40, Cycle:7 (Valid,Primary,Problem,Run)",
+      "Alarm High: Diagnosis, slot 1 subslot 0x0001",
+      "PTCP Delay request, FrameID 0xff40",
+      "Read request, slot 0 subslot 0x0001, index 0xaff0 I&M0, 4096 bytes",
+      "Read response, slot 0 subslot 0x0001, index 0xaff0 I&M0, 60 bytes, order 6ES7 214-1AG40-0XB0, serial S C-X4U12345",
+      "Connect request, from \"plc-line1\"",
+      "Read response, error 0xde80b000"};
+  CHECK(kPnFrames.size() == pn.size());
+  for (size_t i = 0; i < pn.size() && i < kPnFrames.size(); ++i) {
+    const Dissection x = ind(kPnFrames[i]);
+    if (x.info != pn[i]) std::printf("  PN frame %zu: %s\n", i + 1, x.info.c_str());
+    CHECK(x.info == pn[i]);
+    CHECK(!x.stack.empty());
+  }
+  CHECK(ind(kPnFrames[7]).top == Proto::PnRt && !ind(kPnFrames[7]).pn_problem);
+  CHECK(ind(kPnFrames[8]).pn_problem && std::string(coloring(ind(kPnFrames[8])).rule) == "PROFINET problem");
+  CHECK(has_value(ind(kPnFrames[1]), "pn_dcp.name", "plc-line1"));
+  // Every field range stays inside the frame, and cut or damaged frames never read past the end.
+  std::vector<const std::vector<std::vector<uint8_t>>*> sets = {&kModbusFrames, &kOpcuaFrames, &kPnFrames};
+  uint32_t seed = 7;
+  for (const auto* set : sets)
+    for (const auto& f : *set) {
+      for (size_t cut = 0; cut <= f.size(); cut += std::max<size_t>(1, f.size() / 40)) {
+        std::vector<uint8_t> part(f.begin(), f.begin() + static_cast<long>(cut));
+        const Dissection x = dissect(part.data(), part.size(), f.size(), link::kEthernet, true, true);
+        for (const auto& fld : x.fields) CHECK(fld.off + fld.len <= part.size());
+        for (const auto& v : x.values) CHECK(v.off + v.len <= part.size());
+      }
+      for (int m = 0; m < 30; ++m) {
+        std::vector<uint8_t> bad = f;
+        for (int j = 0; j < 4; ++j) {
+          seed = seed * 1103515245u + 12345u;
+          const size_t at = 14 + (seed >> 8) % (bad.size() > 14 ? bad.size() - 14 : 1);
+          if (at < bad.size()) bad[at] = static_cast<uint8_t>(seed >> 3);
+        }
+        const Dissection x = dissect(bad.data(), bad.size(), bad.size(), link::kEthernet, true, true);
+        for (const auto& fld : x.fields) CHECK(fld.off + fld.len <= bad.size());
+      }
+    }
+}
+
+static Packet pkt(uint64_t n, const std::vector<uint8_t>& f) {
+  return make_packet(n, static_cast<int64_t>(n) * 1000, f.data(), static_cast<uint32_t>(f.size()), static_cast<uint32_t>(f.size()), link::kEthernet);
+}
+
+static bool fmatch(const std::string& expr, const std::vector<uint8_t>& f, uint64_t n = 1) {
+  Filter flt;
+  std::string err;
+  if (!flt.compile(expr, link::kEthernet, err, Filter::Kind::Display)) {
+    std::printf("  filter error for %s: %s\n", expr.c_str(), err.c_str());
+    return false;
+  }
+  return flt.match(pkt(n, f));
+}
+
+static void test_field_filters() {
+  const auto& rd = kOpcuaFrames;
+  std::vector<uint8_t> mq, mx, ureq, uwr, dcp_id, rt_stop;
+  for (const auto& f : kModbusFrames) {
+    const std::string i = ind(f, false).info;
+    if (i == "Query: Read Holding Registers 100, 10 registers") mq = f;
+    if (i == "Response: Read Holding Registers, exception: Illegal data address") mx = f;
+  }
+  for (const auto& f : rd) {
+    const std::string i = ind(f, false).info;
+    if (i == "ReadRequest: ns=2;s=Temperature") ureq = f;
+    if (i == "WriteResponse: BadNotWritable") uwr = f;
+  }
+  dcp_id = kPnFrames[1];
+  rt_stop = kPnFrames[8];
+  CHECK(!mq.empty() && !mx.empty() && !ureq.empty() && !uwr.empty());
+  CHECK(fmatch("modbus", mq) && fmatch("mbtcp", mq) && !fmatch("opcua", mq));
+  CHECK(fmatch("modbus.func_code == 3", mq) && !fmatch("modbus.func_code == 4", mq));
+  CHECK(fmatch("modbus.func_code eq 3 and modbus.reference_num >= 100", mq));
+  CHECK(fmatch("modbus.exception_code", mx) && !fmatch("modbus.exception_code", mq));
+  CHECK(fmatch("modbus.exception_code == 2", mx));
+  CHECK(fmatch("tcp.port in {502 4840}", mq) && fmatch("tcp.port in {4840, 502}", ureq));
+  CHECK(fmatch("tcp.payload contains 00:64:00:0a", mq) && !fmatch("tcp.payload contains 00:64:00:0b", mq));
+  CHECK(fmatch("frame contains \"Temperature\"", ureq) && !fmatch("frame contains \"Pressure\"", ureq));
+  CHECK(fmatch("opcua.nodeid contains \"temp\"", ureq));
+  CHECK(fmatch("opcua.nodeid matches \"^ns=2;s=T\"", ureq));
+  CHECK(fmatch("opcua.servicenodeid.numeric == 631", ureq));
+  CHECK(fmatch("opcua.value == \"BadNotWritable\" || opcua.service == \"WriteResponse\"", uwr));
+  CHECK(fmatch("ip.addr == 127.0.0.0/8", mq) && !fmatch("ip.addr == 10.0.0.0/8", mq));
+  CHECK(fmatch("ip.src == 127.0.0.1 && !(tcp.srcport == 502)", mq));
+  CHECK(fmatch("tcp.dstport != 80", mq) && !fmatch("tcp.port != 502", mq));  // "!=": no occurrence equal
+  CHECK(fmatch("pn_dcp.name == \"plc-line1\"", dcp_id) && fmatch("pn_dcp.name contains \"LINE\"", dcp_id));
+  CHECK(fmatch("profinet", dcp_id) && fmatch("pn_rt", dcp_id) && fmatch("pn_dcp.suboption_vendor_id == 0x2a", dcp_id));
+  CHECK(fmatch("eth.dst == 00:0c:29:aa:bb:01", dcp_id) && fmatch("eth.dst == 00-0C-29-AA-BB-01", dcp_id));
+  CHECK(fmatch("pn_rt.ds_operate == 0", rt_stop) && fmatch("vlan.priority == 6", rt_stop));
+  CHECK(fmatch("frame.number == 5", mq, 5) && !fmatch("frame.number == 5", mq, 6));
+  CHECK(fmatch("frame.len > 60", mq));
+  // Still BPF when it is BPF, and clear errors otherwise.
+  Filter f;
+  std::string err;
+  CHECK(f.compile("tcp port 502", link::kEthernet, err, Filter::Kind::Display) && !f.uses_fields());
+  CHECK(f.compile("modbus.func_code == 3", link::kEthernet, err, Filter::Kind::Display) && f.uses_fields());
+  CHECK(!f.compile("modbus.funk == 3", link::kEthernet, err, Filter::Kind::Display) && err.find("unknown field") != std::string::npos);
+  CHECK(!f.compile("frame contains \"x", link::kEthernet, err, Filter::Kind::Display));
+  CHECK(!f.compile("modbus.func_code == 3", link::kEthernet, err) && err.find("display filter") != std::string::npos);
+  CHECK(!f.compile("opcua.nodeid matches \"(\"", link::kEthernet, err, Filter::Kind::Display));
+}
+
+static void test_follow() {
+  PacketStore store;
+  uint64_t n = 0;
+  size_t mid = 0;
+  for (const auto& f : kModbusFrames) {
+    store.add(pkt(++n, f));
+    if (n == 12) mid = n;
+  }
+  // A retransmission: the same data segment again.
+  store.add(pkt(++n, kModbusFrames[5]));
+  Stream s;
+  std::string why;
+  CHECK(follow_stream(store, link::kEthernet, store.at(mid - 1), s, why));
+  CHECK(s.l4 == Proto::Tcp && s.server_port == 502 && s.client == "127.0.0.1");
+  // Wireshark's Follow TCP Stream shows 129 bytes each way for this conversation.
+  CHECK(s.client_bytes == 129 && s.server_bytes == 129);
+  CHECK(s.retransmissions == 1);
+  CHECK(s.chunks.size() >= 20 && s.chunks.front().from_client);
+  CHECK(s.filter.find("tcp.srcport==502") != std::string::npos);
+  Filter f;
+  std::string err;
+  CHECK(f.compile(s.filter, link::kEthernet, err, Filter::Kind::Display));
+  size_t shown = 0;
+  for (size_t i = 0; i < store.size(); ++i) shown += f.match(store.at(i));
+  CHECK(shown == store.size() - 7);  // the 7 packets of the second, empty connection are left out
+  PacketStore ua;
+  n = 0;
+  for (const auto& fr : kOpcuaFrames) ua.add(pkt(++n, fr));
+  CHECK(follow_stream(ua, link::kEthernet, ua.at(10), s, why));
+  CHECK(s.client_bytes == 2359 && s.server_bytes == 2067);
+  PacketStore pn;
+  pn.add(pkt(1, kPnFrames[0]));
+  CHECK(!follow_stream(pn, link::kEthernet, pn.at(0), s, why) && !why.empty());
+}
+
 int main() {
   test_demo_frames();
   test_bounds_and_fuzz();
@@ -433,6 +630,9 @@ int main() {
   test_volumes();
   test_interfaces();
   test_tap();
+  test_industrial();
+  test_field_filters();
+  test_follow();
   std::printf("%d checks, %d failed\n", g_checks, g_failed);
   return g_failed ? 1 : 0;
 }
